@@ -43,7 +43,15 @@ function fixture() {
   window.openbuddy = { invoke, listen: (event, callback) => { listeners.set(event, callback); return () => listeners.delete(event); }, dialog: { open: async () => null, save: async () => null, ask: async () => false }, window: { minimize: async () => {}, close: async () => {}, toggleMaximize: async () => {}, isMaximized: async () => false, onResized: () => () => {} }, getPathForFile: file => file.name } satisfies OpenBuddyBridge;
   return { invoke, emit: (event: string, payload: unknown) => act(() => { listeners.get(event)?.(payload); }) };
 }
-const picker = () => screen.getByRole("button", { name: /选择模型：/ });
+// §9.1：模型选择器已收进「会话设置」胶囊，先展开再查询（幂等）。
+const openComposerSettings = () => {
+  const trigger = screen.queryByTestId("composer-settings-trigger");
+  if (trigger && trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+};
+const picker = () => {
+  openComposerSettings();
+  return screen.getByRole("button", { name: /选择模型：/ });
+};
 
 describe("App model runtime flow", () => {
   it("restores the configured provider-qualified default after remount", async () => {

@@ -8,6 +8,7 @@ import { FilePreview } from "./FilePreview";
 import { MermaidView } from "./MermaidView";
 import { DeckPreview } from "./DeckPreview";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
+import { SandboxFrame } from "@/shared/sandbox/SandboxFrame";
 import { benchKind, fence, imageMime, isBinaryLoaded, isTextKind, KIND_LABEL, parseCsv, type BenchKind } from "./bench-kind";
 
 const TEXT_LIMIT = 2 * 1024 * 1024;
@@ -43,13 +44,16 @@ const DEVICES = [
 ] as const;
 
 /** The body of an artifact tab: a real preview for each kind of file. */
-export function ArtifactPreview({ path, version, mode, onModeChange, onSelectText }: {
+export function ArtifactPreview({ path, version, mode, onModeChange, onSelectText, picker, onSelectElement }: {
   path: string;
   version: number;
   mode: PreviewMode;
   onModeChange: (mode: PreviewMode) => void;
   /** Text the reader selected inside a text preview (for "让 Buddy 改这段"). */
   onSelectText?: (text: string) => void;
+  /** §10.4: html 选中修改模式（由 SandboxFrame 的运行时回传元素选择器）。 */
+  picker?: boolean;
+  onSelectElement?: (info: { selector: string; label?: string; text?: string }) => void;
 }) {
   const kind = benchKind(path);
   const loaded = useFileContent(path, kind, version);
@@ -94,14 +98,7 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
       <div className="bench-preview bench-preview--frame">
         {toolbar}
         <div className="bench-frame-stage">
-          <iframe
-            key={version}
-            className="bench-frame"
-            style={{ width }}
-            src={previewUrl(path)}
-            title={`预览：${name}`}
-            sandbox="allow-scripts allow-forms allow-modals allow-popups"
-          />
+          <SandboxFrame key={version} className="bench-frame" style={{ width }} src={previewUrl(path)} title={`预览：${name}`} picker={picker} onSelectElement={onSelectElement} />
         </div>
       </div>
     );

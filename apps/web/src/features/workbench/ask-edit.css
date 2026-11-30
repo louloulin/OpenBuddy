@@ -1,0 +1,37 @@
+/* §10.4 「让 AI 修改这里」输入条（workbench 组件内样式）。 */
+.bench-ask-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 12px;
+  padding: 10px 12px;
+  border: var(--wb-hairline) solid color-mix(in srgb, var(--ob-focus, #3875c7) 45%, var(--ob-card-border, #ddd));
+  border-radius: 12px;
+  background: var(--ob-card, #fff);
+  box-shadow: var(--ob-shadow-card, 0 2px 10px rgba(0, 0, 0, 0.08));
+  animation: ob-pop-in var(--ob-dur, 0.2s) var(--ob-ease-out, ease) both;
+}
+.bench-ask-edit__target {
+  font-size: 12px;
+  color: var(--wb-text-weak, rgba(0, 0, 0, 0.5));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bench-ask-edit__input {
+  width: 100%;
+  min-height: 52px;
+  max-height: 30vh;
+  resize: vertical;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: var(--wb-hairline) solid var(--ob-card-border, #ddd);
+  border-radius: 8px;
+  background: var(--ob-surface, transparent);
+  color: var(--wb-text-strong, inherit);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.bench-ask-edit__input:focus-visible { outline: var(--wb-outline-2, 2px) solid var(--ob-focus, #3875c7); outline-offset: 1px; }
+.bench-ask-edit__actions { display: flex; justify-content: flex-end; gap: 8px; }

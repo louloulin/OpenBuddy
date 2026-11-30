@@ -1,0 +1,30 @@
+/* §9.2 首页「最近任务」空态（一行提示 + 应用入口）。 */
+
+.home__recent-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--wb-text-tertiary, #8a8a8a);
+  background: var(--wb-bg-secondary, #fafafa);
+  border: 1px dashed var(--wb-border, #e6e6e6);
+  border-radius: var(--wb-radius-lg, 14px);
+}
+
+.home__recent-empty-action {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--wb-border, #e6e6e6);
+  border-radius: var(--wb-radius-pill, 999px);
+  background: var(--wb-bg-elevated, #fff);
+  color: var(--wb-text-secondary, #555);
+  font-size: 12px;
+  cursor: pointer;
+}
+.home__recent-empty-action:hover {
+  background: var(--wb-bg-hover, rgb(0 0 0 / 0.05));
+  color: var(--wb-text-primary, #171614);
+}

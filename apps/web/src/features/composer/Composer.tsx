@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, X, type LucideIcon } from "lucide-react";
 import { ModelRuntimeContext, ModelSelector, type ModelOption } from "../models/ModelSelector";
 import { ThumbImg } from "../../shared/ui/ThumbImg";
@@ -86,7 +86,7 @@ export function Composer({
   /** Session id powering the context-usage pill (omit on the home page). */
   usageSessionId,
   usageMsgCount,
-  sceneProp,
+  sceneProp, dockSlot,
 }: {
   streaming: boolean;
   disabled?: boolean;
@@ -160,7 +160,7 @@ export function Composer({
   /** Triggers pill re-fetch when messages change. */
   usageMsgCount?: number;
   /** 当前场景（首页的设计创意 = "design"）；省略时用 store 里的最近一次选择。 */
-  sceneProp?: HomeModeId | null;
+  sceneProp?: HomeModeId | null; dockSlot?: ReactNode;
 }) {
   const modelControls = useContext(ModelRuntimeContext);
   const { t, locale } = useLocale();
@@ -364,9 +364,9 @@ export function Composer({
         "wb-composer-wrap" + (showMeta ? " wb-composer-wrap--home" : "")
       }
     >
-      {/* WorkBuddy 的招牌：输入卡片右上角探出的小机器人（从卡片后面探出，下半部被卡片挡住）。
-          实机里它只出现在首页的输入区，聊天页没有，故只在 showMeta（首页）时渲染。 */}
+      {/* WorkBuddy 的招牌：输入卡片右上角探出的小机器人（仅首页渲染，下半部被卡片挡住）。 */}
       {showMeta && <img className="wb-composer__mascot" src={mascotUrl} alt="" aria-hidden="true" draggable={false} />}
+      <div className="wb-composer-dock" data-testid="composer-dock">{dockSlot}</div>
       <section
         className={composerCls}
         onDragOver={event => { event.preventDefault(); if (apiReady && !disabled && (!streaming || onEnqueue)) setDragActive(true); }}

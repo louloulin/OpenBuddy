@@ -54,6 +54,11 @@ export function previewUrl(absPath: string): string {
   return `ob-preview://local/${segments.join("/")}`;
 }
 
+/** Same isolated origin for HTML that only exists in the chat (20261128-ui §10.3). */
+export function inlinePreviewUrl(html: string): string {
+  return `ob-preview://inline/doc?html=${encodeURIComponent(html)}`;
+}
+
 // ---------- plain file reads (B3d) ----------
 
 export interface PathStat {

@@ -1,36 +1,43 @@
 import { createContext, memo, useContext } from "react";
 import type { ArtifactInfo } from "@openbuddy/client/agent-client";
-import { KIND_GLYPH, KIND_LABEL, benchKind, formatSize } from "../workbench/bench-kind";
+import { KIND_GLYPH, KIND_LABEL, benchKind, formatSize } from "../workbench";
+import { InlineArtifact, hasInlinePreview } from "./InlineArtifact";
+import type { ArtifactsApi } from "./artifact-api";
 
 /**
  * Artifacts of the open session, for in-turn cards (20261115-ui §5.1, U1.5).
  * Provided by ChatView; the value only changes when the artifact index does.
  */
-export interface ArtifactsApi {
-  all: ArtifactInfo[];
-  open: (path: string) => void;
-  openChanges: (path: string) => void;
-  openList: () => void;
-  /** WorkBuddy 产物块「添加到对话」：把文件路径作为引用写进输入框。 */
-  addToChat?: (path: string) => void;
-  /** WorkBuddy 产物块「下载」：导出到用户选择的位置。 */
-  export?: (path: string) => void;
-  revert: (toolCallIds: string[], files: ArtifactInfo[]) => void;
-}
+export type { ArtifactsApi } from "./artifact-api";
 export const ArtifactsContext = createContext<ArtifactsApi | null>(null);
 export const useArtifacts = () => useContext(ArtifactsContext);
 
 const MAX = 3;
 const name = (p: string) => p.split(/[\\/]/).pop() || p;
+/** Binary office documents render a type thumbnail (InlineArtifact owns the card). */
+const THUMB_KINDS: ReadonlySet<string> = new Set(["pdf", "docx", "pptx", "sheet", "deck"]);
 
-/** Files this turn created or changed: up to 3 cards + "查看所有产物（N）". */
-export const ArtifactCards = memo(function ArtifactCards({ items, total, api }: { items: ArtifactInfo[]; total: number; api: ArtifactsApi }) {
+/** §10.1: created or modified artifacts that can render a full inline card. */
+export function isInlineCard(item: ArtifactInfo): boolean {
+  return item.exists && (hasInlinePreview(item.path) || THUMB_KINDS.has(benchKind(item.path)));
+}
+
+/**
+ * Files this turn created or changed (20261128-ui §10.1): new and modified files
+ * that can be previewed render as inline cards (all of them when ≤3 items, else the
+ * first 2); the rest stay compact rows, then "查看所有产物（N）".
+ */
+export const ArtifactCards = memo(function ArtifactCards({ items, total, api, onAskFix }: { items: ArtifactInfo[]; total: number; api: ArtifactsApi; onAskFix?: (prompt: string) => void }) {
   if (!items.length) return null;
   const shown = items.slice(0, MAX);
   const more = items.length - shown.length;
+  const previews = shown.filter(isInlineCard).slice(0, items.length > MAX ? 2 : MAX);
+  const rows = shown.filter((a) => !previews.includes(a));
   return (
+    <div className="artifact-turn">
+    {previews.map((a) => <InlineArtifact key={a.path} item={a} api={api} onAskFix={onAskFix} />)}
     <div className="artifact-cards" aria-label="本回合产物">
-      {shown.map((a) => {
+      {rows.map((a) => {
         const kind = benchKind(a.path);
         return (
           <div key={a.path} className={"artifact-card" + (a.exists ? "" : " artifact-card--gone")}>
@@ -58,6 +65,7 @@ export const ArtifactCards = memo(function ArtifactCards({ items, total, api }: 
       <button type="button" className="artifact-cards__all" onClick={api.openList}>
         {more > 0 ? `还有 ${more} 个 · ` : ""}查看所有产物（{total}）<span aria-hidden> →</span>
       </button>
+    </div>
     </div>
   );
 });

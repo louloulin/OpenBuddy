@@ -52,6 +52,11 @@ export interface MarkdownHost {
   askDialog(message: string, options?: MarkdownAskDialogOptions): Promise<boolean>;
   /** In-app confirm dialog. */
   confirm(options: MarkdownConfirmOptions): Promise<boolean>;
+  /**
+   * 渲染 ```ai2ui 代码块 (§8.5 M2-5)：宿主把校验后的 surface 交给应用侧渲染器。
+   * 未安装时 Markdown 包回退为 ai2uiToMarkdown 的简化文本。
+   */
+  renderAi2ui?(surface: unknown): ReactNode;
 }
 
 const unavailable = (capability: string) => () => Promise.reject(new Error(`Markdown host has no ${capability}`));

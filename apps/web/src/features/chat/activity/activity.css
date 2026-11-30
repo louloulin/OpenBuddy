@@ -1,0 +1,128 @@
+/*
+ * §7.1 活动行。只作用于 `.activityline` 作用域，不向全局样式表新增规则。
+ * 设计令牌 M0 尚未落地时回退到现有 `--wb-*` 变量。
+ */
+
+.activityline {
+  margin: 2px 0 6px;
+}
+
+/* 收起态：一行叙述，无边框无背景 */
+.activityline__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+}
+.activityline__head:hover {
+  background: var(--ob-hover, var(--wb-hover));
+}
+
+.activityline__state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+.activityline--error .activityline__state,
+.activityline--error .activityline__label {
+  color: var(--ob-danger);
+}
+
+.activityline__spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: activityline-spin 0.8s linear infinite;
+}
+.activityline__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ob-danger);
+}
+
+.activityline__label {
+  flex: none;
+  white-space: nowrap;
+}
+.activityline__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  font-size: 0.8125rem;
+}
+.activityline__go {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  transition: transform 0.15s ease;
+}
+.activityline__go--open {
+  transform: rotate(0deg);
+}
+
+/* 展开态：步骤列表，去掉工具行的卡片边框/背景 */
+.activityline__body {
+  padding: 2px 0 2px 10px;
+  border-left: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+  margin: 2px 0 4px 6px;
+}
+.activitysteps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.activitysteps[data-depth="1"] {
+  padding-left: 16px;
+  border-left: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+}
+.activitysteps[data-depth="2"] {
+  padding-left: 16px;
+  border-left: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+  opacity: 0.92;
+}
+.activityline .toolrow {
+  border: 0;
+  background: none;
+}
+.activityline .thought {
+  margin: 0;
+}
+/* §7.7 失败步骤的重试动作（在工具详情底部） */
+.activitystep__retry {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--ob-card-border, var(--wb-border-default));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.activitystep__retry:hover {
+  background: var(--ob-hover, var(--wb-hover));
+}
+
+@keyframes activityline-spin {
+  to { transform: rotate(360deg); }
+}

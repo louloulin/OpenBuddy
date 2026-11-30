@@ -1,0 +1,150 @@
+/* §7.7 引用来源：正文角标胶囊、来源胶囊行与弹层。只作用于 `.turn` 作用域。 */
+
+/* 正文 [n] → 16px 圆形数字胶囊 */
+.turn .markdown-body a[href^="openbuddy-cite:"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  margin: 0 1px;
+  border-radius: 999px;
+  background: var(--ob-hover, var(--wb-hover));
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  vertical-align: super;
+  transform: translateY(-2px);
+}
+.turn .markdown-body a[href^="openbuddy-cite:"]:hover,
+.turn .markdown-body a[href^="openbuddy-cite:"]:focus-visible {
+  background: var(--ob-active, var(--wb-hover));
+  color: var(--ob-ink, var(--wb-text-strong));
+}
+
+/* 正文末尾的来源胶囊行 */
+.turn-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.cite-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 320px;
+  height: 26px;
+  padding: 0 10px 0 6px;
+  border: 1px solid var(--ob-card-border, var(--wb-border-default));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cite-pill:hover,
+.cite-pill:focus-visible {
+  background: var(--ob-hover, var(--wb-hover));
+}
+.cite-pill__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--ob-hover, var(--wb-hover));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cite-pill__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cite-pill__meta {
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 来源弹层（不是右栏） */
+.cite-pop__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+.cite-pop {
+  position: fixed;
+  z-index: 61;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  padding: 12px;
+  border: 1px solid var(--ob-card-border, var(--wb-border-default));
+  border-radius: 12px;
+  background: var(--ob-surface, var(--wb-surface));
+  box-shadow: var(--ob-shadow-pop, 0 8px 24px rgba(0, 0, 0, 0.18));
+}
+.cite-pop__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cite-pop__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--ob-hover, var(--wb-hover));
+  font-size: 11px;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+.cite-pop__title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ob-ink, var(--wb-text-strong));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cite-pop__meta {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cite-pop__snippet {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+.cite-pop__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cite-pop__btn {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--ob-card-border, var(--wb-border-default));
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cite-pop__btn:hover {
+  background: var(--ob-hover, var(--wb-hover));
+}

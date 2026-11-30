@@ -4,7 +4,7 @@ import { readWorkBuddyZip } from "../src/agents/workbuddy";
 import { readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, type PptxSpec } from "../src/office/index";
+import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, PPTX_THEMES, type PptxSpec } from "../src/office/index";
 
 // Same DeckSpec the UpUp industry pipeline produces (upup: packages/pi-investment-analysis/test/fixtures/industry-deck.json).
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
@@ -530,6 +530,66 @@ describe("PPTX 版式块 (P2-1)", () => {
     expect(text(files, "xl/workbook.xml")).toContain("其他表格与图表数据");
   });
 
+  /** Slide XML without decorative objects (accent bars, page numbers), which sit on the edges by design. */
+  const content = (xml: string) => xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?name="ob-deco"[\s\S]*?<\/p:sp>/g, "");
+
+  it("leaves an untheme'd deck free of decorations, page numbers and slide backgrounds", async () => {
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx({ title: "封面", slides: [{ title: "要点", bullets: ["一"] }, { title: "指标", blocks: [{ kind: "kpi", items: [{ label: "收入", value: "12 亿" }] }] }] })));
+    const all = slideXml(files).join("\n");
+    expect(all).not.toContain("ob-deco");
+    expect(all).not.toContain("<p:bg>");
+  });
+
+  it("themes a deck: coloured cover, agenda, accent bars, page numbers, KPI cards and palette charts", async () => {
+    const spec: PptxSpec = {
+      title: "储能产业对比",
+      subtitle: "电池 / PCS / 集成",
+      asOf: "2026-10-31",
+      theme: "tech",
+      agenda: true,
+      sources: [{ id: "s1", name: "行业协会", asOf: "2026-09-30" }],
+      slides: [
+        { title: "一、市场", layout: "section", kicker: "PART 01" },
+        { title: "核心指标", blocks: [{ kind: "kpi", items: [{ label: "装机量", value: "68 GWh", delta: "+42%" }, { label: "均价", value: "0.62 元/Wh", delta: "-18%" }, { label: "CR5", value: "71%" }] }] },
+        { title: "装机结构", blocks: [{ kind: "chart", chartType: "doughnut", title: "技术路线占比", categories: ["磷酸铁锂", "三元", "其他"], series: [{ name: "占比", values: [92, 5, 3] }], unit: "%", sourceId: "s1" }] },
+        { title: "二、格局", layout: "section" },
+        { title: "装机趋势", blocks: [{ kind: "chart", chartType: "area", title: "年度装机", categories: ["2023", "2024", "2025"], series: [{ name: "装机", values: [22, 48, 68] }], unit: "GWh", sourceId: "s1" }] },
+        { title: "份额", blocks: [{ kind: "table", headers: ["企业", "份额"], rows: [["甲", "30%"], ["乙", "20%"], ["丙", "12%"]], sourceId: "s1" }] },
+      ],
+    };
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx(spec)));
+    wellFormed(files);
+    const xml = slideXml(files);
+    // Cover, agenda, then the six slides.
+    expect(xml).toHaveLength(8);
+    expect(xml[0]).toContain("<p:bg>");
+    expect(xml[0]).toContain("0F172A");
+    expect(xml[0]).toContain("数据截止 2026-10-31");
+    expect(xml[1]).toContain("目录");
+    for (const value of ["01", "02", "一、市场", "二、格局"]) expect(xml[1]).toContain(value);
+    // Section slides take the theme background; content slides stay light with an accent bar and page number.
+    expect(xml[2]).toContain("<p:bg>");
+    expect(xml[3]).not.toContain("<p:bg>");
+    expect(xml[3]).toContain('name="ob-deco"');
+    expect(xml[3]).toMatch(/<a:t>4<\/a:t>/);
+    expect(xml[3]).toContain("0369A1");
+    for (const value of ["68 GWh", "+42%", "装机量"]) expect(xml[3]).toContain(value);
+    expect(xml[7]).toContain("0369A1");
+    const charts = [...files.keys()].filter((name) => /ppt\/charts\/chart\d+\.xml$/.test(name)).map((name) => text(files, name)).join("\n");
+    expect(charts).toContain("<c:doughnutChart>");
+    expect(charts).toContain("<c:areaChart>");
+    expect(charts).toContain("06B6D4");
+    for (const [index, slide] of xml.entries()) expect(layoutProblems(content(slide)), `slide ${index + 1}`).toEqual([]);
+  });
+
+  it("falls back to the business palette for an unknown theme and skips the agenda with fewer than two sections", async () => {
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx({ title: "封面", theme: "neon" as never, agenda: true, slides: [{ title: "一、唯一", layout: "section" }, { title: "内容", bullets: ["要点"] }] })));
+    const xml = slideXml(files);
+    expect(xml).toHaveLength(3);
+    expect(xml.join("\n")).not.toContain("目录");
+    expect(xml[0]).toContain("1F4E79");
+  });
+
   it("exports the UpUp industry DeckSpec fixture as a well-formed deck", async () => {
     const bytes = await buildPptx(industryDeck);
     const files = readWorkBuddyZip(Buffer.from(bytes));
@@ -550,6 +610,22 @@ describe("PPTX 版式块 (P2-1)", () => {
     expect(chain.split('prst="rightArrow"').length - 1).toBe(2);
     expect(chain).toContain("材料与核心零部件");
     expect(chain).toContain("产业链上中下游；图形在工作台预览中可交互");
+  });
+
+  it("themes the industry DeckSpec in every preset without pushing content off the slide or into other objects", async () => {
+    const plain = slideXml(readWorkBuddyZip(Buffer.from(await buildPptx(industryDeck)))).map((xml) => layoutProblems(xml));
+    for (const theme of PPTX_THEMES) {
+      const files = readWorkBuddyZip(Buffer.from(await buildPptx({ ...industryDeck, theme, agenda: true })));
+      wellFormed(files);
+      const xml = slideXml(files);
+      // Agenda slide added after the cover; page numbers match the physical slide position.
+      expect(xml).toHaveLength(plain.length + 1);
+      expect(xml[1]).toContain("目录");
+      expect(xml[5]).toMatch(/<a:t>6<\/a:t>/);
+      // Theming adds no layout problems: content slides map one-to-one onto the plain deck (shifted by the agenda).
+      xml.slice(2).forEach((slide, index) => expect(layoutProblems(content(slide)), `${theme} slide ${index + 3}`).toEqual(plain[index + 1]));
+      expect(layoutProblems(content(xml[1]!)), `${theme} agenda`).toEqual([]);
+    }
   });
 
   it("exports the same DeckSpec as an xlsx: tables merged across continuation pages, chart data and sources", async () => {

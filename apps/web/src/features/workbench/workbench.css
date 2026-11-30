@@ -1,0 +1,101 @@
+/*
+ * 右侧工作台 §10.6 新增部分的组件内样式。
+ * 既有 .bench-* 基础布局在全局样式表里（本次不改），这里只补新增结构：
+ * 产物分组 / 缩略图 / 版本徽标、空态启动页、大纲列表、内嵌变更页。
+ * 颜色只用主题 token，配合亮/暗主题。
+ */
+
+/* ---------- 产物分组 ---------- */
+.bench-artifact-groups { display: flex; flex-direction: column; gap: 14px; padding: 12px 12px 20px; }
+.bench-artifact-group { display: flex; flex-direction: column; gap: 6px; }
+.bench-artifact-group__head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 2px; font-size: 12px; color: var(--wb-text-weak);
+}
+.bench-artifact-group__label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bench-artifact-group__count {
+  flex: none; min-width: 18px; padding: 0 6px; height: 18px; line-height: 18px; text-align: center;
+  border-radius: 999px; background: var(--ob-active, var(--wb-bg-active)); color: var(--wb-text-medium);
+  font-size: 11px; font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 缩略图 + 版本 ---------- */
+.bench-artifact-thumb {
+  flex: none; width: 36px; height: 36px; border-radius: 8px; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--ob-active, var(--wb-bg-active)); color: var(--wb-text-medium);
+  font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+}
+.bench-artifact-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bench-artifact-thumb--image { background: var(--ob-card, var(--wb-bg-primary)); }
+.bench-artifact-thumb--html, .bench-artifact-thumb--code { color: var(--wb-color-text-brand-default, #3875c7); }
+.bench-artifact-thumb--deck, .bench-artifact-thumb--pptx { color: #d4742a; }
+.bench-artifact-version { font-variant-numeric: tabular-nums; }
+
+/* ---------- 空态启动页 ---------- */
+.bench-start { display: flex; flex-direction: column; gap: 14px; padding: 24px 20px; }
+.bench-start__title { font-size: 15px; font-weight: 600; color: var(--wb-text-strong); }
+.bench-start__hint { font-size: 12.5px; line-height: 1.65; color: var(--wb-text-weak); max-width: 44ch; }
+.bench-start__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bench-start__recent { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.bench-start__recent-head { font-size: 12px; color: var(--wb-text-weak); }
+.bench-start__recent-empty { font-size: 12.5px; color: var(--wb-text-weak); padding: 6px 2px; }
+.bench-start__recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.bench-start__recent-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px;
+  border: none; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.bench-start__recent-item:hover { background: var(--ob-hover, var(--wb-bg-hover)); }
+.bench-start__recent-text { display: flex; flex-direction: column; min-width: 0; }
+.bench-start__recent-name { font-size: 13px; color: var(--wb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bench-start__recent-meta { font-size: 11.5px; color: var(--wb-text-weak); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 大纲 ---------- */
+.bench-outline { display: flex; flex-direction: column; gap: 16px; padding: 12px 12px 20px; }
+.bench-outline__section { display: flex; flex-direction: column; gap: 4px; }
+.bench-outline__head { font-size: 12px; color: var(--wb-text-weak); padding: 0 2px; }
+.bench-outline__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.bench-outline__item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px;
+  border: none; border-radius: 8px; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.bench-outline__item:hover { background: var(--ob-hover, var(--wb-bg-hover)); }
+.bench-outline__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--wb-text-strong); }
+.bench-outline__detail { flex: none; font-size: 11.5px; color: var(--wb-text-weak); }
+.bench-outline__dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--wb-text-weak); }
+.bench-outline__dot--running { background: var(--wb-color-text-brand-default, #3875c7); animation: ob-fade 1.2s var(--ob-ease, ease) infinite alternate; }
+.bench-outline__dot--done { background: var(--wb-color-text-success-default, #2f9e6b); }
+.bench-outline__dot--error { background: var(--wb-color-text-error-default, #e74856); }
+
+/* ---------- 内嵌变更页 ---------- */
+.bench-changes-host { display: flex; flex-direction: column; min-height: 0; }
+.bench-changes-host__back {
+  align-self: flex-start; margin: 8px 12px 0;
+}
+
+/* ---------- 版本条 (§10.5) ---------- */
+.bench-version-bar { display: flex; align-items: center; gap: 3px; flex: none; min-width: 0; overflow-x: auto; }
+.bench-version-bar__chip {
+  flex: none; min-width: 26px; height: 22px; padding: 0 6px; border: var(--wb-hairline) solid var(--ob-card-border);
+  border-radius: 6px; background: var(--ob-card, transparent); color: var(--wb-text-medium);
+  font-size: 11px; font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.bench-version-bar__chip:hover { background: var(--ob-hover, var(--wb-bg-hover)); color: var(--wb-text-strong); }
+.bench-version-bar__chip.is-latest { border-color: var(--ob-ink, var(--wb-text-strong)); color: var(--wb-text-strong); font-weight: 600; }
+.bench-version-bar__more { flex: none; font-size: 11px; color: var(--wb-text-weak); white-space: nowrap; }
+
+/* ---------- 与上一版对比 (§10.4) ---------- */
+.bench-compare-panel {
+  margin: 8px 12px;
+  border: var(--wb-hairline) solid var(--ob-card-border);
+  border-radius: 12px;
+  background: var(--ob-card, transparent);
+  overflow: hidden;
+}
+.bench-compare-panel__head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 6px 8px 6px 12px; font-size: 12px; color: var(--wb-text-medium);
+  border-bottom: 1px solid var(--ob-card-border);
+}
+
+

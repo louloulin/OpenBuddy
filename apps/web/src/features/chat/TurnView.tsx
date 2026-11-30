@@ -1,13 +1,21 @@
 import { ArtifactCards, useArtifacts } from "./ArtifactCards";
+import "./turn.css";
+import "./citation.css";
 import { agentAbortRetry, openUrl } from "@openbuddy/client/agent-client";
-import { filesTouchedBy } from "../workbench/revert";
+import { filesTouchedBy } from "../workbench";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { ChatMessage, RetryState, ToolCallView } from "@/features/chat/state/session-store";
-import { usePermissionStore } from "@/features/approvals/state/permission-store";
+import { usePermissionStore } from "../approvals";
 import { Markdown, type MarkdownConfig } from "@openbuddy/markdown";
-import { ToolCallCard } from "../../shared/agent-ui/ToolCallCard";
-import { PermissionCard } from "../approvals/PermissionDialog";
+import { InlineDecisionSlot } from "../decisions";
 import { LoadingRow } from "./LoadingRow";
+import { StreamingStatus, phaseForTool, type StreamingPhase } from "./StreamingStatus";
+import { ActivityLine } from "./activity/ActivityLine";
+import { groupActivity } from "@openbuddy/chat-core/activity-group";
+import { Ai2uiSurfaceView } from "../ai2ui";
+import type { RevertToolChange } from "../../shared/agent-ui/ToolCallCard";
+import type { Ai2uiAction, Ai2uiSurface } from "@openbuddy/protocol/ai2ui";
+import "./ai2ui-cards.css";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { copyText } from "@openbuddy/platform/clipboard";
 import { formatDuration } from "@openbuddy/chat-core/tool-summary";
@@ -15,18 +23,21 @@ import { useSmoothText } from "@/features/chat/use-smooth-text";
 import { splitMarkdownBlocks } from "@openbuddy/markdown/markdown-blocks";
 import { useUiPrefs } from "@/app/state/ui-prefs-store";
 import { extractToolCallText } from "@openbuddy/chat-core/extract-text";
-import { extractSources } from "@openbuddy/chat-core/extract-sources";
+import { collectCitations, linkCitations, type Citation } from "@openbuddy/chat-core/citations";
 import { financeCardsOf } from "@openbuddy/chat-core/finance-card";
 import { FinanceDataCards } from "./FinanceDataCards";
 import { AppRecommendCard, recommendationOf } from "./AppRecommendCard";
 import { suggestFollowUps } from "@openbuddy/chat-core/follow-up-suggestions";
-import { estimateConversationTokens } from "@openbuddy/chat-core/token-estimate";
+import { detectToolRenderer } from "@openbuddy/chat-core/tool-renderers";
+import { estimateConversationTokens, estimateTextTokens } from "@openbuddy/chat-core/token-estimate";
 import { selectFindFocus, useFindFocusStore } from "./state/find-focus-store";
 import { splitTurn, turnError, turnMarkdown, turnModel, turnTiming } from "@openbuddy/chat-core/turns";
 import { ErrorCard } from "./ErrorCard";
 import { FeedbackButtons } from "./FeedbackButtons";
+import { TurnFooter } from "./TurnFooter";
+import { FollowupChips } from "./FollowupChips";
 import { BranchMenuItems, BranchSwitcher, useBranchRefresh } from "./BranchSwitcher";
-import { ChevronGlyph, CopyGlyph, MoreGlyph, RetryGlyph } from "../../shared/agent-ui/icons";
+import { CopyGlyph, MoreGlyph, RetryGlyph } from "../../shared/agent-ui/icons";
 import { getActiveTts } from "../composer/voice-contract";
 import { useLocale } from "../../shared/i18n";
 import { Square, Volume2 } from "lucide-react";
@@ -48,57 +59,11 @@ function clock(ms?: number): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-/**
- * How long each thinking block ran, measured while it streams (keyed by part).
- * Replayed history has no per-block timing and keeps the plain label.
- */
-const thoughtTimes = new Map<string, { start: number; end?: number }>();
-const THOUGHT_TIMES_MAX = 400;
-
-function useThoughtDuration(key: string, live: boolean): number | undefined {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const record = thoughtTimes.get(key);
-    if (live) {
-      if (!record) {
-        thoughtTimes.set(key, { start: Date.now() });
-        // Oldest entries first (Map keeps insertion order).
-        if (thoughtTimes.size > THOUGHT_TIMES_MAX) thoughtTimes.delete(thoughtTimes.keys().next().value!);
-      }
-      return;
-    }
-    if (record && record.end === undefined) {
-      record.end = Date.now();
-      bump((n) => n + 1);
-    }
-  }, [key, live]);
-  const record = thoughtTimes.get(key);
-  return record?.end !== undefined ? record.end - record.start : undefined;
-}
-
-/** A thinking block: one line while folded; the live block previews its last line. */
-function ThoughtRow({ text, live, timingKey, markdownConfig, findHit }: { text: string; live: boolean; timingKey: string; markdownConfig?: MarkdownConfig; findHit?: boolean }) {
-  const [open, setOpen] = useState(false);
-  // U3.5: the in-chat find's current hit is in this thinking block — unfold it.
-  useEffect(() => { if (findHit) setOpen(true); }, [findHit]);
-  const { theme } = useTheme();
-  const took = useThoughtDuration(timingKey, live);
-  const preview = text.trim().split("\n").filter(Boolean).at(-1) ?? "";
-  const label = live ? "思考中" : took !== undefined && took >= 1000 ? `已思考 ${formatDuration(took)}` : "思考过程";
-  return (
-    <div className={"thought" + (open ? " thought--open" : "") + (live ? " thought--live" : "")}>
-      <button type="button" className="thought__head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <ChevronGlyph open={open} />
-        <span className={"thought__label" + (live ? " ob-shining-text" : "")}>{label}</span>
-        {!open && live && preview && <span className="thought__preview">{preview}</span>}
-      </button>
-      {open && (
-        <div className="thought__body">
-          <Markdown complete={!live} markdownTheme="reasoning" theme={theme} config={markdownConfig}>{text}</Markdown>
-        </div>
-      )}
-    </div>
-  );
+/** §8 M2-5: a successful `ob_render_ui` carries the validated surface in its details. */
+function renderedSurface(tc: ToolCallView): { surface: Ai2uiSurface; title?: string } | undefined {
+  if (tc.kind !== "ob_render_ui" || tc.status !== "completed") return undefined;
+  const details = tc.details as { ok?: boolean; surface?: Ai2uiSurface } | undefined;
+  return details?.ok && details.surface?.surfaceId ? { surface: details.surface, title: details.surface.title } : undefined;
 }
 
 /**
@@ -133,7 +98,8 @@ export interface TurnViewProps {
   turnStartedAt?: number | null;
   /** Session-level error to show at the end of the last turn. */
   error?: string | null;
-  onOpenTool?: (tc: ToolCallView) => void;
+  /** §7.2: tokens produced so far, from the session usage when available (else estimated). */
+  streamingTokens?: number;
   /** 重新生成；给了模型就换成那个模型重新生成（G1-27）。 */
   onRetry?: (modelId?: string) => void;
   /** G1-28: context overflow errors can compact the session in place. */
@@ -149,6 +115,14 @@ export interface TurnViewProps {
   onInsertPrompt?: (text: string) => void;
   /** G1-27: quote this whole answer into the composer (appended to the draft). */
   onQuoteAnswer?: (text: string) => void;
+  /** §7.3: send a follow-up suggestion directly (falls back to inserting it). */
+  onSendPrompt?: (text: string) => void;
+  /** §8 M2-6: send an AI2UI action as a user message. */
+  onAi2uiAction?: (action: Ai2uiAction) => void;
+  /** §8 M2-6: purely local AI2UI actions (export CSV / PNG …). */
+  onAi2uiLocal?: (action: Ai2uiAction) => void;
+  /** §10.1: put a repair prompt back into the composer when an inline preview fails. */
+  onAskFix?: (prompt: string) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -166,23 +140,45 @@ export const TurnView = memo(TurnViewInner, (prev, next) => {
 });
 
 function TurnViewInner(props: TurnViewProps) {
-  const { messages, user, running, isLast, sessionId, cwd, markdownConfig, retry, compacting, turnStartedAt, error, onOpenTool, onRetry, onCompact, onContinue, onDeleteTurn, models, onFork, onInsertPrompt, onQuoteAnswer, onToast } = props;
+  const { messages, user, running, isLast, sessionId, cwd, markdownConfig, retry, compacting, turnStartedAt, error, streamingTokens, onRetry, onCompact, onContinue, onDeleteTurn, models, onFork, onInsertPrompt, onQuoteAnswer, onSendPrompt, onAi2uiAction, onAi2uiLocal, onAskFix, onToast } = props;
   const concise = useUiPrefs((s) => s.conciseMode);
-  const [expanded, setExpanded] = useState(!concise);
-  useEffect(() => setExpanded(!concise), [concise]);
+  const followupsEnabled = useUiPrefs((s) => s.followupSuggestions);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const { locale } = useLocale();
   const [speaking, setSpeaking] = useState(false);
   const [followUpsHidden, setFollowUpsHidden] = useState(false);
+  const [allCardsShown, setAllCardsShown] = useState(false);
+  // §7.7: the citation popover opened from an inline [n] or a source pill.
+  const [citeOpen, setCiteOpen] = useState<{ index: number; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onCite = (event: Event) => {
+      const detail = (event as CustomEvent<{ index: number; x: number; y: number }>).detail;
+      if (detail && Number.isFinite(detail.index)) setCiteOpen(detail);
+    };
+    window.addEventListener("openbuddy:cite", onCite);
+    return () => window.removeEventListener("openbuddy:cite", onCite);
+  }, []);
   const ttsStopRef = useRef<(() => void) | null>(null);
   useEffect(() => () => { ttsStopRef.current?.(); }, []);
   const content = useMemo(() => splitTurn(messages), [messages]);
-  // U3.5: when the find bar's current hit lies in the folded steps, unfold them.
+  // §8 M2-5: successful ob_render_ui calls become cards, not activity steps.
+  const visibleProcess = useMemo(
+    () => content.process.filter((item) => !(item.part.kind === "tool_call" && renderedSurface(item.part.toolCall))),
+    [content.process],
+  );
+  // §7.1: consecutive thinking/tool steps between two body paragraphs fold into one activity group.
+  const segments = useMemo(() => groupActivity(visibleProcess), [visibleProcess]);
+  const activitySegments = useMemo(() => segments.filter((segment) => segment.kind === "activity"), [segments]);
+  const activityGroupCount = activitySegments.length;
+  const lastActivityKey = activitySegments.at(-1)?.key;
+  // U3.5: when the find bar's current hit lies in a folded group, unfold it.
   const findQuery = useFindFocusStore(useMemo(() => selectFindFocus(messages.map((m) => m.id)), [messages])).toLowerCase();
-  const stepHit = (part: (typeof content.process)[number]["part"]) => !!findQuery && (part.kind === "tool_call" ? extractToolCallText(part.toolCall) : part.text).toLowerCase().includes(findQuery);
-  const foldedHit = !!findQuery && content.process.some((item) => stepHit(item.part));
-  useEffect(() => { if (foldedHit) setExpanded(true); }, [foldedHit]);
+  const segmentHit = (segment: (typeof segments)[number]) => {
+    if (!findQuery) return false;
+    if (segment.kind === "text") return segment.text.toLowerCase().includes(findQuery);
+    return segment.steps.some((step) => (step.kind === "thought" ? step.text : extractToolCallText(step.toolCall)).toLowerCase().includes(findQuery));
+  };
   const artifactsApi = useArtifacts();
   const turnToolIds = useMemo(() => messages.flatMap((m) => m.parts).flatMap((p) => (p.kind === "tool_call" ? [p.toolCall.toolCallId] : [])), [messages]);
   const turnArtifacts = useMemo(() => (artifactsApi && turnToolIds.length ? filesTouchedBy(artifactsApi.all, turnToolIds) : []), [artifactsApi, turnToolIds]);
@@ -198,9 +194,6 @@ function TurnViewInner(props: TurnViewProps) {
   const truncated = !running && failure.stopReason === "length";
   const inlineError = (isLast ? error : null) ?? (failure.stopReason === "error" ? failure.errorMessage : undefined);
   const awaiting = running && (pending?.length ?? 0) > 0;
-  // Thinking is live only while it is the newest step (a tool call or the answer ends it).
-  const liveThoughtIndex = running && !content.answer && content.process.at(-1)?.part.kind === "thought" ? content.process.length - 1 : -1;
-  const showProcess = running || expanded;
   const hasAnything = content.process.length > 0 || !!content.answer;
   const userTimestamp = user?.meta?.pending ? undefined : user?.meta?.timestamp;
   useBranchRefresh(sessionId, isLast && !running, userTimestamp);
@@ -218,19 +211,26 @@ function TurnViewInner(props: TurnViewProps) {
   const lastChange = useRef(Date.now());
   useEffect(() => { lastChange.current = Date.now(); }, [messages, retry, compacting, pending]);
   const idleFor = running && !retry && !compacting && !awaiting ? now - lastChange.current : 0;
-  const status = retry
-    ? retryLeft > 0 ? `请求失败，${retryLeft} 秒后重试（${retry.attempt}/${retry.maxAttempts}）` : `请求失败，正在重试（${retry.attempt}/${retry.maxAttempts}）`
+  // §7.2: pick the phase for the streaming status line from existing state.
+  const lastProcessPart = content.process.at(-1)?.part;
+  const streamingPhase: StreamingPhase = retry
+    ? "retrying"
     : compacting
-      ? "正在压缩上下文"
+      ? "compacting"
       : awaiting
-        ? "等待你的确认"
-        : idleFor >= 60_000
-          ? `已有 ${Math.floor(idleFor / 60_000)} 分钟没有新进展`
-          : content.answer
-            ? "正在回答"
-            : content.process.length
-              ? "正在处理"
-              : "";
+        ? "awaiting"
+        : content.answer
+          ? "answering"
+          : lastProcessPart?.kind === "thought"
+            ? "thinking"
+            : lastProcessPart?.kind === "tool_call"
+              ? phaseForTool(lastProcessPart.toolCall.kind)
+              : "preparing";
+  const liveTokens = streamingTokens ?? (content.answer ? estimateTextTokens(content.answer) : undefined);
+  const retryStatus = retry
+    ? retryLeft > 0 ? `请求失败，${retryLeft} 秒后重试（${retry.attempt}/${retry.maxAttempts}）` : `请求失败，正在重试（${retry.attempt}/${retry.maxAttempts}）`
+    : "";
+  const idleStatus = idleFor >= 60_000 ? `已有 ${Math.floor(idleFor / 60_000)} 分钟没有新进展` : "";
   const answerText = content.answer || messages.flatMap((m) => m.parts).filter((p) => p.kind === "text").map((p) => (p.kind === "text" ? p.text : "")).join("\n\n");
   const tts = getActiveTts();
   const toggleSpeak = () => {
@@ -246,24 +246,100 @@ function TurnViewInner(props: TurnViewProps) {
     });
     setSpeaking(true);
   };
-  // 来源卡：只汇总 Pi 工具输出里真实出现的 http(s) 链接。
-  const sourceTexts = content.process.flatMap((item) =>
-    item.part.kind === "tool_call"
-      ? item.part.toolCall.content.flatMap((c) => (c.type === "text" ? [c.text] : c.type === "command_output" ? [c.output] : []))
-      : [],
-  );
-  const sources = extractSources(sourceTexts);
+  // 来源（§7.7）：web_search / search_knowledge / 读文件统一编号，正文 [n] 与之对应。
   const toolKinds = content.process.flatMap((item) => (item.part.kind === "tool_call" ? [item.part.toolCall.kind] : []));
+  // §7.3: a turn that edited files or ran commands gets no follow-up suggestions.
+  const toolTurn = toolKinds.some((kind) => {
+    const renderer = detectToolRenderer(kind);
+    return renderer === "edit" || renderer === "command" || renderer === "defer-execute";
+  });
   // 投研数据卡 (U5 / UP-5.2)：只认带来源信封的工具结果；推荐卡 (UP-6.2) 来自 ob_app_recommend 的 details。
   // 都在回答完成后展示；随会话记录保存，重开/分叉后仍在。
   const turnToolCalls = useMemo(() => messages.flatMap((m) => m.parts).flatMap((p) => (p.kind === "tool_call" ? [p.toolCall] : [])), [messages]);
   const financeCards = useMemo(() => (running ? [] : financeCardsOf(turnToolCalls)), [turnToolCalls, running]);
   const recommendation = useMemo(() => (running ? null : recommendationOf(turnToolCalls)), [turnToolCalls, running]);
-  const suggestions = !running && isLast && !inlineError
+  // §8 M2-5: one card per surfaceId (a later render of the same id replaces the earlier one).
+  const ai2uiCards = useMemo(() => {
+    if (running) return { cards: [] as Array<{ surface: Ai2uiSurface; title?: string; key: string }>, updated: [] as string[] };
+    const map = new Map<string, { surface: Ai2uiSurface; title?: string; key: string }>();
+    const updated = new Set<string>();
+    for (const tc of turnToolCalls) {
+      const rendered = renderedSurface(tc);
+      if (!rendered) continue;
+      if (map.has(rendered.surface.surfaceId)) updated.add(rendered.surface.surfaceId);
+      map.set(rendered.surface.surfaceId, { ...rendered, key: tc.toolCallId });
+    }
+    return { cards: [...map.values()], updated: [...updated] };
+  }, [turnToolCalls, running]);
+  const citations = useMemo(() => (running ? [] : collectCitations(turnToolCalls)), [turnToolCalls, running]);
+  const answerWithCitations = useMemo(() => linkCitations(content.answer, citations), [content.answer, citations]);
+  const activeCitation = citeOpen ? citations.find((citation) => citation.index === citeOpen.index) : undefined;
+  const openCitation = (citation: Citation, event: React.MouseEvent<HTMLElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setCiteOpen({ index: citation.index, x: rect.left, y: rect.bottom });
+  };
+  const openCitationTarget = (citation: Citation) => {
+    setCiteOpen(null);
+    if (citation.kind === "file" && citation.path) artifactsApi?.open(citation.path);
+    else if (citation.url) void openUrl(citation.url).catch(() => onToast?.("无法打开链接"));
+  };
+  const suggestions = !running && isLast && !inlineError && followupsEnabled && !toolTurn
     ? suggestFollowUps({ answer: answerText, artifactCount: turnArtifacts.length, toolKinds, hadError: !!inlineError })
     : [];
   // 逐轮 token 为本地估算（Pi 的累计 stats 无法精确切到单轮），UI 明确标注估算。
   const turnTokens = estimateConversationTokens(user ? [...messages, user] : messages);
+  // §7.3 回合尾统计：改动 = 被修改的文件，产物 = 新建的文件。
+  const changedFileCount = turnArtifacts.filter((artifact) => artifact.status === "modified").length;
+  const createdArtifactCount = turnArtifacts.filter((artifact) => artifact.status === "created").length;
+  const openChanges = artifactsApi && turnArtifacts.length
+    ? () => {
+        const first = turnArtifacts[0];
+        if (first) artifactsApi.openChanges(first.path);
+        else artifactsApi.openList();
+      }
+    : undefined;
+  // §7.6: tool-detail actions. The line number cannot be located by the current file preview,
+  // so only the path is forwarded; no terminal panel exists, so onOpenTerminal is not passed.
+  const openToolPath = (path: string) => artifactsApi?.open(path);
+  const showToolChanges = artifactsApi ? (path: string) => artifactsApi.openChanges(path) : undefined;
+  const revertToolChange = artifactsApi && !running
+    ? (change: RevertToolChange) => {
+        const files = turnArtifacts.filter((artifact) => !change.path || artifact.path === change.path);
+        artifactsApi.revert([change.toolCallId], files);
+      }
+    : undefined;
+  const sendFollowUp = (prompt: string) => {
+    if (onSendPrompt) onSendPrompt(prompt);
+    else onInsertPrompt?.(prompt);
+  };
+  // §7.7: stopped turn → continue with the unfinished steps as context.
+  const resumePrompt = () => {
+    const pending = content.process.flatMap((item) => {
+      if (item.part.kind !== "tool_call") return [];
+      const tc = item.part.toolCall;
+      if (tc.status === "completed") return [];
+      return [`- ${tc.title || tc.kind}（${tc.status === "failed" ? "失败" : "未完成"}）`];
+    });
+    return pending.length
+      ? `请继续完成上一条回答。未完成的步骤：\n${pending.slice(0, 8).join("\n")}`
+      : "请继续完成上一条回答。";
+  };
+  // §7.7: retry a failed tool step (read-only) or ask the model to redo it (side effects).
+  const retryStep = (tc: ToolCallView) => {
+    const renderer = detectToolRenderer(tc.kind);
+    const readOnly = renderer === "read" || renderer === "search";
+    const errorText = tc.content
+      .flatMap((c) => (c.type === "text" ? [c.text] : c.type === "command_output" ? [c.output] : []))
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 300);
+    const prompt = readOnly
+      ? `请重试上一条回答里失败的工具步骤：${tc.title || tc.kind}。`
+      : `上一条回答里的工具步骤「${tc.title || tc.kind}」失败了${errorText ? `：${errorText}` : ""}。请重新处理这一步，并说明如何避免同样的失败。`;
+    if (onSendPrompt) onSendPrompt(prompt);
+    else onInsertPrompt?.(prompt);
+  };
   /** 逐条回答 (W1.8): collect question lines from this answer into a numbered prompt. */
   const askOneByOne = () => {
     if (!onInsertPrompt) return;
@@ -283,10 +359,18 @@ function TurnViewInner(props: TurnViewProps) {
       <div className="turn__head">
         <img className="msg__avatar msg__avatar--logo" src={logoMarkUrl} alt="" aria-hidden="true" draggable={false} />
         <span className="msg__name">Buddy</span>
-        {running && status && (
+        {running && retryStatus && (
           <span className="turn__status" role="status">
-            <span className={awaiting || idleFor >= 60_000 ? "" : "ob-shining-text"}>{status}</span>
+            <span className={retryLeft > 0 ? "" : "ob-shining-text"}>{retryStatus}</span>
             {elapsed !== undefined && elapsed >= 1000 && <span className="turn__elapsed"> · {formatDuration(elapsed)}</span>}
+          </span>
+        )}
+        {running && !retryStatus && idleStatus && (
+          <span className="turn__status" role="status">{idleStatus}</span>
+        )}
+        {running && !retryStatus && !idleStatus && (content.process.length > 0 || !!content.answer || !!compacting || awaiting) && (
+          <span className="turn__status">
+            <StreamingStatus phase={streamingPhase} elapsedMs={elapsed} tokens={liveTokens} shining={!awaiting} />
           </span>
         )}
         {running && retry && (
@@ -298,30 +382,36 @@ function TurnViewInner(props: TurnViewProps) {
         )}
       </div>
       <div className="turn__body">
-        {!running && content.process.length > 0 && (
-          <button type="button" className="turn__fold" onClick={() => setExpanded((v) => !v)} aria-expanded={expanded}>
-            <span>{aborted ? "已停止" : inlineError ? "已中断" : "已完成"}{elapsed !== undefined && elapsed >= 1000 ? ` · 用时 ${formatDuration(elapsed)}` : ""}</span>
-            <ChevronGlyph open={expanded} />
-          </button>
-        )}
-        {showProcess && content.process.length > 0 && (
+        {content.process.length > 0 && (
           <div className={"turn__process" + (running ? "" : " turn__process--folded")}>
-            {content.process.map((item, index) => {
-              const part = item.part;
-              if (part.kind === "thought") return <ThoughtRow key={item.key} timingKey={item.key} text={part.text} live={index === liveThoughtIndex} markdownConfig={markdownConfig} findHit={stepHit(part)} />;
-              if (part.kind === "tool_call") {
-                const request = pendingByTool.get(part.toolCall.toolCallId);
+            {segments.map((segment) => {
+              if (segment.kind === "text") {
                 return (
-                  <div key={item.key} className="turn__step">
-                    <ToolCallCard tc={part.toolCall} cwd={cwd} onOpen={onOpenTool} stopped={!running && part.toolCall.status !== "completed" && (aborted || part.toolCall.status === "in_progress")} />
-                    {request && <PermissionCard request={request} cwd={cwd} />}
+                  <div key={segment.key} className="turn__interim">
+                    <LiveMarkdown text={segment.text} live={running} markdownConfig={markdownConfig} />
                   </div>
                 );
               }
               return (
-                <div key={item.key} className="turn__interim">
-                  <LiveMarkdown text={part.text} live={running} markdownConfig={markdownConfig} />
-                </div>
+                <ActivityLine
+                  key={segment.key}
+                  group={segment}
+                  running={running}
+                  stopped={aborted}
+                  elapsedMs={activityGroupCount === 1 ? elapsed : undefined}
+                  defaultOpen={running ? segment.key === lastActivityKey : !concise}
+                  cwd={cwd}
+                  onOpenPath={openToolPath}
+                  onShowChanges={showToolChanges}
+                  onRevertChange={revertToolChange}
+                  markdownConfig={markdownConfig}
+                  findHit={segmentHit(segment)}
+                  findQuery={findQuery || undefined}
+                  renderToolExtra={(tc) => (
+                    <InlineDecisionSlot toolCallId={tc.toolCallId} request={pendingByTool.get(tc.toolCallId)} cwd={cwd} />
+                  )}
+                  onRetryStep={retryStep}
+                />
               );
             })}
           </div>
@@ -333,31 +423,62 @@ function TurnViewInner(props: TurnViewProps) {
             aria-live={running ? "polite" : undefined}
             aria-atomic="false"
           >
-            <LiveMarkdown text={content.answer} live={running} markdownConfig={markdownConfig} />
+            <LiveMarkdown text={answerWithCitations} live={running} markdownConfig={markdownConfig} />
+          </div>
+        )}
+        {ai2uiCards.cards.length > 0 && (
+          <div className="turn-ai2ui" aria-label="AI2UI 卡片">
+            {(allCardsShown ? ai2uiCards.cards : ai2uiCards.cards.slice(0, 4)).map((card) => (
+              <div className="turn-ai2ui__card" key={card.key}>
+                {ai2uiCards.updated.includes(card.surface.surfaceId) && (
+                  <button
+                    type="button"
+                    className="turn-ai2ui__updated"
+                    onClick={() => document.querySelector(`[data-ai2ui-surface="${card.surface.surfaceId}"]`)?.scrollIntoView({ block: "center" })}
+                  >
+                    已更新上方的『{card.title ?? "卡片"}』卡片 ↑
+                  </button>
+                )}
+                <Ai2uiSurfaceView surface={card.surface} onSubmit={onAi2uiAction} onLocal={onAi2uiLocal} />
+              </div>
+            ))}
+            {!allCardsShown && ai2uiCards.cards.length > 4 && (
+              <button type="button" className="turn-ai2ui__more" onClick={() => setAllCardsShown(true)}>
+                还有 {ai2uiCards.cards.length - 4} 张卡片
+              </button>
+            )}
           </div>
         )}
         {financeCards.length > 0 && <FinanceDataCards cards={financeCards} onInsertPrompt={onInsertPrompt} onToast={onToast} />}
         {recommendation && <AppRecommendCard key={recommendation.toolCallId} rec={recommendation.rec} onInsertPrompt={onInsertPrompt} onToast={onToast} />}
         {running && !hasAnything && !retry && !compacting && <LoadingRow />}
         {aborted && !content.process.length && <div className="turn__stopped">已停止</div>}
-        {!running && artifactsApi && turnArtifacts.length > 0 && <ArtifactCards items={turnArtifacts} total={artifactsApi.all.length} api={artifactsApi} />}
+        {!running && artifactsApi && turnArtifacts.length > 0 && <ArtifactCards items={turnArtifacts} total={artifactsApi.all.length} api={artifactsApi} onAskFix={onAskFix} />}
         {inlineError && !running && <ErrorCard error={inlineError} onRetry={isLast ? onRetry : undefined} onCompact={isLast ? onCompact : undefined} onToast={onToast} />}
-        {!running && sources.length > 0 && (
-          <details className="turn-sources">
-            <summary>来源（{sources.length}）</summary>
-            <ul>
-              {sources.map((source) => (
-                <li key={source.url}>
-                  <button type="button" className="turn-sources__link" onClick={() => { void openUrl(source.url).catch(() => onToast?.("无法打开链接")); }}>
-                    {source.title}
-                  </button>
-                  <span className="turn-sources__host">{source.url}</span>
-                </li>
-              ))}
-            </ul>
-          </details>
+        {!running && citations.length > 0 && (
+          <div className="turn-citations" aria-label="引用来源">
+            {citations.map((citation) => (
+              <button
+                key={`${citation.kind}-${citation.url ?? citation.path}`}
+                type="button"
+                className={"cite-pill cite-pill--" + citation.kind}
+                onClick={(event) => openCitation(citation, event)}
+                title={[citation.title, citation.domain ?? citation.path, citation.snippet].filter(Boolean).join(" · ")}
+              >
+                <span className="cite-pill__num">{citation.index}</span>
+                <span className="cite-pill__title">{citation.title}</span>
+                {(citation.domain ?? citation.path) && <span className="cite-pill__meta">{citation.domain ?? citation.path}</span>}
+              </button>
+            ))}
+          </div>
+        )}
+        {!running && !followUpsHidden && suggestions.length > 0 && (
+          <FollowupChips suggestions={suggestions} onSend={sendFollowUp} onHide={() => setFollowUpsHidden(true)} />
         )}
         {!running && hasAnything && (
+          <TurnFooter
+            stats={{ changedFiles: changedFileCount, artifacts: createdArtifactCount, durationMs: elapsed, onOpenChanges: openChanges, onOpenArtifacts: artifactsApi?.openList }}
+          >
           <div className="turn__actions">
             <BranchSwitcher sessionId={sessionId} userTimestamp={userTimestamp} onToast={onToast} />
             <button type="button" className="turn-action" onClick={() => copyText(answerText).then(() => onToast?.("已复制"), () => onToast?.("复制失败"))} aria-label="复制" data-tip="复制"><CopyGlyph /></button>
@@ -368,6 +489,7 @@ function TurnViewInner(props: TurnViewProps) {
             )}
             {isLast && onRetry && <button type="button" className="turn-action" onClick={() => onRetry()} aria-label="重试" data-tip="重新生成"><RetryGlyph /></button>}
             {truncated && onContinue && <button type="button" className="turn-action turn-action--text" onClick={onContinue} aria-label="继续生成">继续生成</button>}
+            {aborted && onSendPrompt && <button type="button" className="turn-action turn-action--text" onClick={() => onSendPrompt(resumePrompt())} aria-label="继续">继续</button>}
             <FeedbackButtons sessionId={sessionId} turnKey={turnKey} />
             <div className="turn-action__menu" ref={menuRef}>
               <button type="button" className="turn-action" onClick={() => setMenuOpen((v) => !v)} aria-label="更多" aria-expanded={menuOpen} data-tip="更多"><MoreGlyph /></button>
@@ -397,18 +519,33 @@ function TurnViewInner(props: TurnViewProps) {
               {[clock(timing.end ?? timing.start), elapsed !== undefined && elapsed >= 1000 ? `用时 ${formatDuration(elapsed)}` : "", model, turnTokens > 0 ? `≈${turnTokens} tokens` : ""].filter(Boolean).join(" · ")}
             </span>
           </div>
-        )}
-        {!followUpsHidden && onInsertPrompt && suggestions.length > 0 && (
-          <div className="turn-followups" aria-label="下一步建议">
-            {suggestions.map((suggestion) => (
-              <button key={suggestion.id} type="button" className="turn-followups__chip" onClick={() => onInsertPrompt(suggestion.prompt)}>
-                {suggestion.label}<span className="turn-followups__arrow" aria-hidden>↗</span>
-              </button>
-            ))}
-            <button type="button" className="turn-followups__close" aria-label="隐藏建议" onClick={() => setFollowUpsHidden(true)}>×</button>
-          </div>
+          </TurnFooter>
         )}
       </div>
+      {citeOpen && activeCitation && (
+        <>
+          <div className="cite-pop__backdrop" onClick={() => setCiteOpen(null)} />
+          <div
+            className="cite-pop"
+            role="dialog"
+            aria-label={`来源 ${activeCitation.index}`}
+            style={{ left: Math.min(citeOpen.x, (typeof window !== "undefined" ? window.innerWidth : 800) - 340), top: citeOpen.y + 8 }}
+          >
+            <div className="cite-pop__head">
+              <span className="cite-pop__num">{activeCitation.index}</span>
+              <span className="cite-pop__title">{activeCitation.title}</span>
+            </div>
+            <div className="cite-pop__meta">{activeCitation.domain ?? activeCitation.path}</div>
+            {activeCitation.snippet && <p className="cite-pop__snippet">{activeCitation.snippet}</p>}
+            <div className="cite-pop__actions">
+              <button type="button" className="cite-pop__btn" onClick={() => openCitationTarget(activeCitation)}>
+                {activeCitation.kind === "file" ? "打开文件" : "打开链接"}
+              </button>
+              <button type="button" className="cite-pop__btn" onClick={() => setCiteOpen(null)}>关闭</button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

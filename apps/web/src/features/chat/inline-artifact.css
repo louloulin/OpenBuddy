@@ -1,0 +1,131 @@
+/* §10.1 内联产物增强：版本提示、就地 diff、全屏、更多菜单、类型缩略卡。
+   只作用于内联产物卡，不改 chat.css / polish.css 等共享样式。 */
+
+.inline-artifact__version {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--wb-text-tertiary, #8a8f98);
+}
+
+.inline-artifact__version-jump {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--wb-text-link, #3d7bfd);
+  cursor: pointer;
+}
+.inline-artifact__version-jump:hover { text-decoration: underline; }
+
+/* 更多菜单 */
+.inline-artifact__more-wrap { position: relative; display: inline-flex; }
+.inline-artifact__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 30;
+  min-width: 168px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--wb-bg-elevated, #fff);
+  border: 1px solid var(--wb-border, #e6e6e6);
+  border-radius: var(--wb-radius-md, 10px);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.14);
+}
+.inline-artifact__menu button {
+  text-align: left;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wb-text-primary, #1f2329);
+  font-size: 13px;
+  cursor: pointer;
+}
+.inline-artifact__menu button:hover:not(:disabled) { background: var(--wb-bg-hover, rgb(0 0 0 / 0.05)); }
+.inline-artifact__menu button:disabled { color: var(--wb-text-tertiary, #8a8f98); cursor: default; }
+.inline-artifact__menu-note { padding: 2px 10px; font-size: 12px; color: var(--wb-text-tertiary, #8a8f98); }
+
+/* 类型缩略卡（pptx/pdf/docx/xlsx） */
+.inline-artifact__thumb {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 16px;
+  border-radius: 12px;
+  background: var(--wb-bg-secondary, #f7f7f7);
+  border: 1px solid var(--wb-border-subtle, rgba(0, 0, 0, 0.08));
+}
+.inline-artifact__thumb-glyph {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: #6b7280;
+}
+.inline-artifact__thumb[data-kind="pdf"] .inline-artifact__thumb-glyph { background: #d9534f; }
+.inline-artifact__thumb[data-kind="docx"] .inline-artifact__thumb-glyph { background: #2f6fed; }
+.inline-artifact__thumb[data-kind="pptx"] .inline-artifact__thumb-glyph { background: #d97706; }
+.inline-artifact__thumb[data-kind="sheet"] .inline-artifact__thumb-glyph { background: #2f9d63; }
+.inline-artifact__thumb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inline-artifact__thumb-label { font-size: 13px; font-weight: 600; color: var(--wb-text-primary, #1f2329); }
+.inline-artifact__thumb-name { font-size: 12px; color: var(--wb-text-tertiary, #8a8f98); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 修改文件就地 diff */
+.inline-artifact__diff { border-top: 1px solid var(--wb-border-subtle, rgba(0, 0, 0, 0.08)); }
+.inline-artifact__diff-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
+  font-size: 12px;
+  color: var(--wb-text-secondary, #5a6068);
+}
+.inline-artifact__diff-toggle {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--wb-text-link, #3d7bfd);
+  font-size: 12px;
+  cursor: pointer;
+}
+.inline-artifact__diff-body { max-height: 320px; overflow: auto; }
+.inline-artifact__diff-hint { padding: 8px 4px; font-size: 12px; color: var(--wb-text-tertiary, #8a8f98); }
+
+/* 全屏预览：复用 .ob-modal 外壳，只调整尺寸。 */
+.inline-artifact__fs-overlay { z-index: 60; }
+.inline-artifact__fs {
+  width: min(1100px, 92vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+.inline-artifact__fs-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--wb-border, #e6e6e6);
+}
+.inline-artifact__fs-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inline-artifact__fs-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px; }
+.inline-artifact__fs-body .inline-artifact__frame { height: 76vh; }
+.inline-artifact__fs-body .inline-artifact__image { max-height: 76vh; object-fit: contain; }
+
+@media (prefers-reduced-motion: reduce) {
+  .inline-artifact__version-jump,
+  .inline-artifact__diff-toggle {
+    transition: none;
+  }
+}

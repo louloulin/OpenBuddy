@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Info,
   Mail,
@@ -11,12 +11,15 @@ import {
   SlidersHorizontal,
   Smartphone,
   FolderOpen,
+  Blocks,
   Search,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { useFocusTrap } from "@/shared/ui/use-focus-trap";
 import { ModelsSettingsPanel } from "../models/settings/ModelsSettingsPanel";
+// §12 性能：画廊（含示例 fixture 与渲染器）按需加载，不进入主设置包。
+const Ai2uiGallery = lazy(() => import("../ai2ui").then((m) => ({ default: m.Ai2uiGallery })));
 import {
   AboutSettingsPanel,
   AgentMailSettingsPanel,
@@ -70,13 +73,14 @@ export interface SettingsSection {
   keywords?: string[];
 }
 
-type SettingsGroup = "settings" | "feature" | "data" | "about";
-const GROUP_ORDER: SettingsGroup[] = ["settings", "feature", "data", "about"];
+type SettingsGroup = "settings" | "feature" | "data" | "about" | "developer";
+const GROUP_ORDER: SettingsGroup[] = ["settings", "feature", "data", "about", "developer"];
 const GROUP_FALLBACK: Record<SettingsGroup, string> = {
   settings: "设置",
   feature: "功能",
   data: "数据与安全",
   about: "关于",
+  developer: "开发者",
 };
 /** Mirrors WorkBuddy's grouped settings nav; also supplies search keywords. */
 const SECTION_META: Record<string, { group: SettingsGroup; keywords: string[] }> = {
@@ -94,6 +98,7 @@ const SECTION_META: Record<string, { group: SettingsGroup; keywords: string[] }>
   mobile: { group: "data", keywords: ["手机", "配对", "设备", "mobile", "pairing"] },
   help: { group: "about", keywords: ["帮助", "反馈", "日志", "help", "feedback", "logs"] },
   about: { group: "about", keywords: ["关于", "版本", "更新", "about", "version", "update"] },
+  "ai2ui-gallery": { group: "developer", keywords: ["开发者", "画廊", "组件", "gallery", "ai2ui", "surface", "preview"] },
 };
 
 const NAV: NavItem[] = [
@@ -110,6 +115,30 @@ const NAV: NavItem[] = [
   { id: "help", label: "帮助与反馈", icon: HelpCircle },
   { id: "about", label: "关于", icon: Info },
 ];
+
+/** §8 M2-8 开发者画廊：始终追加在设置分区末尾（本地渲染，无需宿主能力）。 */
+const GALLERY_SECTION: SettingsSection = {
+  id: "ai2ui-gallery",
+  label: "AI2UI 画廊",
+  icon: Blocks,
+  group: "developer",
+  keywords: ["开发者", "画廊", "组件", "gallery", "ai2ui", "surface"],
+  render: () => <GallerySlot />,
+};
+
+function GallerySlot() {
+  return (
+    <Suspense
+      fallback={
+        <div className="settings-placeholder">
+          <p className="settings-placeholder__desc">正在加载 AI2UI 画廊…</p>
+        </div>
+      }
+    >
+      <Ai2uiGallery />
+    </Suspense>
+  );
+}
 
 export function SettingsPanel({
   open,
@@ -134,7 +163,7 @@ export function SettingsPanel({
   useFocusTrap(modalRef, open);
   const { tOptional } = useLocale();
   const labelOf = (id: string, fallback: string) => tOptional(`settings.nav.${id}`) ?? fallback;
-  const nav = sections ?? NAV;
+  const nav = [...(sections ?? NAV), GALLERY_SECTION];
   const items = nav.map((item) => {
     const meta = SECTION_META[item.id];
     const section = item as SettingsSection;
@@ -242,7 +271,9 @@ export function SettingsPanel({
             <X size={16} strokeWidth={1.75} />
           </button>
           <div className="settings-modal__panel">
-            {sections ? (
+            {active === "ai2ui-gallery" ? (
+              <GallerySlot />
+            ) : sections ? (
               sections.find((section) => section.id === active)?.render({ onModelsChanged }) ?? null
             ) : active === "model" ? (
               <ModelsSettingsPanel onModelsChanged={onModelsChanged} />

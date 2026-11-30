@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ArtifactInfo } from "@openbuddy/client/agent-client";
-import { agentResolvePermission, turnRevert } from "@openbuddy/client/agent-client";
+import { agentResolvePermission, checkpointList, checkpointRead, turnRevert } from "@openbuddy/client/agent-client";
 import { invoke } from "@openbuddy/client/ipc";
 import { Workbench } from "../Workbench";
 import { ArtifactCards, type ArtifactsApi } from "../../chat/ArtifactCards";
@@ -9,7 +9,9 @@ import { PermissionCard } from "../../approvals/PermissionDialog";
 import { revertToolCalls } from "../revert";
 import { parseUserText, withModeInstruction } from "@openbuddy/chat-core/user-text";
 import { useExtensionUiStore } from "@/features/approvals/state/extension-ui-store";
+import { useSessionStore, type ChatMessage } from "@/features/chat";
 import { previewUrl } from "@openbuddy/client/agent-client";
+import { scrollChatToMessage } from "@/features/commands";
 import { ThemeProvider } from "@openbuddy/ui/ThemeProvider";
 import type { ReactElement } from "react";
 const themed = (ui: ReactElement) => <ThemeProvider>{ui}</ThemeProvider>;
@@ -32,12 +34,21 @@ vi.mock("@openbuddy/client/agent-client", async (importOriginal) => {
   };
 });
 vi.mock("../../../shared/ui/AppDialog", () => ({ appConfirm: vi.fn(async () => true), appConfirmWithOption: vi.fn(async () => ({ ok: true, checked: true })) }));
+vi.mock("@/features/commands", () => ({ scrollChatToTop: vi.fn(() => true), scrollChatToMessage: vi.fn(() => true) }));
 
 const art = (path: string, status: ArtifactInfo["status"] = "created", extra: Partial<ArtifactInfo> = {}): ArtifactInfo => ({
   path, status, toolCallIds: [`t:${path}`], added: 3, removed: status === "created" ? 0 : 1, firstAt: Date.now(), lastAt: Date.now(), exists: true, size: 2048, ...extra,
 });
 
-beforeEach(() => vi.clearAllMocks());
+const toolCall = (id: string, kind = "write") => ({ toolCallId: id, title: kind, kind, status: "completed" as const, content: [] });
+const turnMessages: ChatMessage[] = [
+  { id: "u1", role: "user", complete: true, parts: [{ kind: "text", text: "做周报" }] },
+  { id: "a1", role: "assistant", complete: true, parts: [{ kind: "tool_call", toolCall: toolCall("t1") }] },
+  { id: "u2", role: "user", complete: true, parts: [{ kind: "text", text: "再改一下" }] },
+  { id: "a2", role: "assistant", complete: true, parts: [{ kind: "tool_call", toolCall: toolCall("t2", "edit") }] },
+];
+
+beforeEach(() => { vi.clearAllMocks(); useSessionStore.setState({ messages: [] }); });
 
 describe("工作台", () => {
   const base = {
@@ -58,17 +69,108 @@ describe("工作台", () => {
     expect(screen.getByText("a.ts")).toBeInTheDocument();
   });
 
-  it("shows an honest empty state", () => {
+  it("shows the empty-state start page with actions and recent artifacts", () => {
     render(<Workbench {...base} artifacts={[]} focus={{ kind: "list" }} />);
-    expect(screen.getByText("还没有产物")).toBeInTheDocument();
-    expect(screen.getByText(/只读取过的文件不算产物/)).toBeInTheDocument();
+    expect(screen.getByText("产物工作区")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "打开文件夹" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "浏览文件" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "打开终端" })).toBeInTheDocument();
+    expect(screen.getByText("最近产物")).toBeInTheDocument();
   });
 
-  it("focus targets switch tabs (变更 / file)", async () => {
+  it("keeps three fixed categories and folds changes into the artifact tab", async () => {
     const { rerender } = render(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "changes", path: "/w/a.md" }} />));
-    expect(screen.getByRole("tab", { name: /变更/ })).toHaveAttribute("aria-selected", "true");
+    // 变更不再是独立 tab；focus 落到产物 tab 并内嵌变更页。
+    expect(screen.getByRole("tab", { name: /产物/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "变更" })).toBeNull();
+    expect(screen.getByRole("button", { name: "← 返回产物" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "文件" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "大纲" })).toBeInTheDocument();
     rerender(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "file", path: "/w/a.md" }} />));
     expect(await screen.findByRole("tab", { name: "a.md" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("groups artifacts by turn, shows version count, and routes 定位到回合", () => {
+    useSessionStore.setState({ messages: turnMessages });
+    const onLocateTurn = vi.fn();
+    const onToast = vi.fn();
+    render(themed(<Workbench {...base} artifacts={[
+      art("/w/report.md", "created", { toolCallIds: ["t2", "t1"] }),
+      art("/w/a.md", "created", { toolCallIds: ["t1"] }),
+    ]} focus={{ kind: "list" }} onLocateTurn={onLocateTurn} onToast={onToast} />));
+    // 新回合在前；每个产物带版本数。
+    expect(screen.getByText(/再改一下/)).toBeInTheDocument();
+    expect(screen.getByText(/做周报/)).toBeInTheDocument();
+    expect(screen.getByText("v2")).toBeInTheDocument();
+    expect(screen.getByText("v1")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "定位到回合" })[0]);
+    expect(onLocateTurn).toHaveBeenCalledWith(expect.objectContaining({ path: "/w/report.md" }));
+  });
+
+  it("lists questions and activity groups in the outline tab", () => {
+    useSessionStore.setState({ messages: turnMessages });
+    const onLocateMessage = vi.fn();
+    render(themed(<Workbench {...base} artifacts={[]} focus={{ kind: "list" }} onLocateMessage={onLocateMessage} />));
+    fireEvent.click(screen.getByRole("tab", { name: "大纲" }));
+    expect(screen.getByLabelText("提问导航")).toBeInTheDocument();
+    expect(screen.getByLabelText("活动组")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: /做周报/ })[0]);
+    expect(onLocateMessage).toHaveBeenCalledWith("u1");
+  });
+
+  it("defaults 定位到回合 and 大纲 to the shared chat scroller (§11)", () => {
+    useSessionStore.setState({ messages: turnMessages });
+    const onToast = vi.fn();
+    const { rerender } = render(themed(<Workbench {...base} artifacts={[art("/w/report.md", "created", { toolCallIds: ["t2"] })]} focus={{ kind: "list" }} onToast={onToast} />));
+    fireEvent.click(screen.getByRole("button", { name: "定位到回合" }));
+    expect(scrollChatToMessage).toHaveBeenCalledWith("a2");
+    rerender(themed(<Workbench {...base} artifacts={[]} focus={{ kind: "list" }} onToast={onToast} />));
+    fireEvent.click(screen.getByRole("tab", { name: "大纲" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /做周报/ })[0]);
+    expect(scrollChatToMessage).toHaveBeenCalledWith("u1");
+  });
+});
+
+describe("全屏与版本条 (§10.5)", () => {
+  const base = {
+    sessionId: "s1", cwd: "/w", version: 1, toolCall: null, onClose: vi.fn(), onRefresh: vi.fn(),
+    onAddToChat: vi.fn(), onAskEdit: vi.fn(), onToast: vi.fn(),
+  };
+
+  it("Esc exits fullscreen and returns focus to the toggle", async () => {
+    render(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "list" }} />));
+    fireEvent.click(screen.getByRole("button", { name: "全屏" }));
+    const aside = screen.getByLabelText("工作台");
+    expect(aside.className).toContain("bench--full");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(aside.className).not.toContain("bench--full"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "全屏" })));
+  });
+
+  it("shows the version bar and opens history from a version chip", async () => {
+    vi.mocked(checkpointList).mockResolvedValueOnce([
+      { id: "c1", path: "/w/a.md", before: null, after: "h1", at: 1, source: "tool" },
+      { id: "c2", path: "/w/a.md", before: "h1", after: "h2", at: 2, source: "tool" },
+    ]);
+    render(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "file", path: "/w/a.md" }} />));
+    expect(await screen.findByRole("group", { name: "版本 2 个" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "v2" }));
+    expect(await screen.findByText("版本历史")).toBeInTheDocument();
+  });
+
+  it("compares the last two versions in place (§10.4)", async () => {
+    vi.mocked(checkpointList).mockResolvedValueOnce([
+      { id: "c1", path: "/w/a.md", before: null, after: "h1", at: 1, source: "tool" },
+      { id: "c2", path: "/w/a.md", before: "h1", after: "h2", at: 2, source: "tool" },
+    ]);
+    vi.mocked(checkpointRead)
+      .mockResolvedValueOnce({ text: "旧内容", binary: false, size: 3 })
+      .mockResolvedValueOnce({ text: "新内容", binary: false, size: 3 });
+    render(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "file", path: "/w/a.md" }} />));
+    fireEvent.click(await screen.findByRole("button", { name: "与上一版对比" }));
+    expect(await screen.findByLabelText("与上一版对比")).toBeInTheDocument();
+    expect(await screen.findByText("旧内容")).toBeInTheDocument();
+    expect(screen.getByText("新内容")).toBeInTheDocument();
   });
 });
 
@@ -76,13 +178,40 @@ describe("回合内产物卡片", () => {
   it("shows up to 3 cards, the rest as a count, and routes clicks", () => {
     const api: ArtifactsApi = { all: [], open: vi.fn(), openChanges: vi.fn(), openList: vi.fn(), revert: vi.fn() };
     const items = [art("/w/1.md"), art("/w/2.ts", "modified"), art("/w/3.csv"), art("/w/4.json")];
-    render(<ArtifactCards items={items} total={9} api={api} />);
+    render(themed(<ArtifactCards items={items} total={9} api={api} />));
     expect(screen.queryByText("4.json")).not.toBeInTheDocument();
     expect(screen.getByText(/还有 1 个 · 查看所有产物（9）/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("1.md"));
     expect(api.open).toHaveBeenCalledWith("/w/1.md");
     fireEvent.click(screen.getByText("查看变更"));
     expect(api.openChanges).toHaveBeenCalledWith("/w/2.ts");
+  });
+
+  it("previews new files inline (§10.1): content in the chat, edits stay one row", async () => {
+    const api: ArtifactsApi = { all: [], open: vi.fn(), openChanges: vi.fn(), openList: vi.fn(), revert: vi.fn() };
+    const { container } = render(themed(<ArtifactCards items={[art("/w/report.md"), art("/w/page.html"), art("/w/a.ts", "modified")]} total={3} api={api} />));
+    expect(container.querySelectorAll("[data-inline-artifact]")).toHaveLength(2);
+    expect(await screen.findByRole("heading", { name: "Report" })).toBeInTheDocument();
+    const frame = container.querySelector("[data-inline-artifact='/w/page.html'] iframe")!;
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    expect(frame.getAttribute("src")).toBe(previewUrl("/w/page.html"));
+    // The edited file is a compact row, not a preview.
+    expect(container.querySelector("[data-inline-artifact='/w/a.ts']")).toBeNull();
+    expect(screen.getByText("查看变更")).toBeInTheDocument();
+    // html: switch to code view.
+    const card = container.querySelector<HTMLElement>("[data-inline-artifact='/w/page.html']")!;
+    fireEvent.click(card.querySelector<HTMLElement>("[role=tab][aria-selected=false]")!);
+    await waitFor(() => expect(card.querySelector("iframe")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "在工作区打开 report.md" }));
+    expect(api.open).toHaveBeenCalledWith("/w/report.md");
+  });
+
+  it("shows at most 2 previews when the turn made more than 3 files", () => {
+    const api: ArtifactsApi = { all: [], open: vi.fn(), openChanges: vi.fn(), openList: vi.fn(), revert: vi.fn() };
+    const { container } = render(themed(<ArtifactCards items={[art("/w/1.md"), art("/w/2.md"), art("/w/3.md"), art("/w/4.md")]} total={4} api={api} />));
+    expect(container.querySelectorAll("[data-inline-artifact]")).toHaveLength(2);
+    expect(screen.getByText("3.md")).toBeInTheDocument();
+    expect(screen.getByText(/还有 1 个/)).toBeInTheDocument();
   });
 });
 

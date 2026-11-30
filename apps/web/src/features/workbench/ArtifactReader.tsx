@@ -3,7 +3,7 @@
  * version counter, so an `agent://artifacts` refresh updates both places to the same bytes.
  * A deleted file still reads: the latest checkpoint body is shown with a clear 已删除 banner.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloseIcon } from "@openbuddy/ui/icon/icons/index";
 import { pathStat, type ArtifactInfo } from "@openbuddy/client/agent-client";
 import { ArtifactPreview, useFileContent, type PreviewMode } from "./ArtifactPreview";
@@ -25,6 +25,13 @@ export function ArtifactReader({ path, sessionId, info, version, onClose, onToas
   const name = path.split(/[\\/]/).pop() ?? path;
   const [mode, setMode] = useState<PreviewMode>("rendered");
   const [shareOpen, setShareOpen] = useState(false);
+  /** §10.5: closing the reader puts focus back on whatever opened it. */
+  const openerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    openerRef.current = opener && opener !== document.body ? opener : null;
+    return () => { openerRef.current?.focus?.(); };
+  }, []);
   /** 版本历史 (G3-2): the checkpoint timeline of this file. */
   const [historyOpen, setHistoryOpen] = useState(false);
   /** Removed while the reader is open (B3d): switch to the checkpoint body live. */

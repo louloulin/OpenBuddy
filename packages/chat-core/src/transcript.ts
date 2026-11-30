@@ -4,6 +4,7 @@
  * the store re-exports these types for its existing importers.
  */
 import type { Plan, ToolCallContent } from "@openbuddy/protocol/dto";
+import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
 
 export interface MessageMeta {
   /** Engine timestamp (ms) of the message; local clock for optimistic ones. */
@@ -39,7 +40,8 @@ export interface ChatMessage {
 export type MessagePart =
   | { kind: "text"; text: string; contentIndex?: number }
   | { kind: "thought"; text: string; contentIndex?: number }
-  | { kind: "tool_call"; toolCall: ToolCallView; contentIndex?: number };
+  | { kind: "tool_call"; toolCall: ToolCallView; contentIndex?: number }
+  | { kind: "ai2ui_action"; action: Ai2uiAction; text: string; contentIndex?: number };
 export interface ToolCallView {
   toolCallId: string; title: string; kind: string;
   status: "in_progress" | "completed" | "failed";

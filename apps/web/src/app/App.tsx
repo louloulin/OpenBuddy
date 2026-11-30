@@ -55,6 +55,8 @@ import {
   type WorkspaceInfo,
 } from "@openbuddy/client/agent-client";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
+import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
+import { ai2uiActionPrompt } from "@openbuddy/protocol/ai2ui";
 import { useProjectsStore, type ProjectMeta } from "../features/projects/state/projects-store";
 import { usePiQueueStore } from "../features/composer/state/pi-queue-store";
 import { recordUsage, loadUsage, loadQuotaConfig } from "../features/settings/usage-quota";
@@ -67,7 +69,8 @@ import { IS_MACOS } from "@openbuddy/platform/platform";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { AppDialogHost } from "../shared/ui/AppDialog";
 import { ImageLightboxHost } from "@openbuddy/ui/ImageLightbox";
-import { SearchPalette, ShortcutsPanel } from "./palette/ShortcutsPanel";
+import { ShortcutsPanel } from "./palette/ShortcutsPanel";
+import { CommandPaletteMount } from "./palette/CommandPaletteMount";
 import { matchShortcut } from "../shared/lib/shortcuts";
 import { copyText } from "@openbuddy/platform/clipboard";
 import { useUnseenStore } from "./state/unseen-store";
@@ -419,7 +422,7 @@ function Shell() {
     return sid;
   };
 
-  const handleSendNew = async (text: string, attachments?: { path: string }[]) => {
+  const handleSendNew = async (text: string, attachments?: { path: string }[], ai2uiAction?: Ai2uiAction) => {
     if (!attachments?.length && COMPACT_COMMAND.test(text.trim())) {
       showToastRef.current?.("新任务还没有可以压缩的上下文");
       return;
@@ -437,10 +440,10 @@ function Shell() {
       const expertNotice = await bindPendingExpert(sessionId);
       if (expertNotice) showToast(expertNotice);
 
-      // UI shows only the user's visible text.
-      sessionStore.getState().pushUser(text, attachments?.map(a => a.path), sessionId);
+      // UI shows only the user's visible text (an AI2UI action adds a structured part).
+      sessionStore.getState().pushUser(text, attachments?.map(a => a.path), sessionId, ai2uiAction);
       sessionStore.getState().startStreaming(sessionId);
-      await agentSend(sessionId, text, attachments);
+      await agentSend(sessionId, ai2uiAction ? ai2uiActionPrompt(ai2uiAction) : text, attachments);
       refreshWorkspaces(cwd);
     } catch (e) {
       console.error('[OpenBuddy] handleSendNew error:', e);
@@ -461,8 +464,8 @@ function Shell() {
     void agentListWorkspaces().then(ws => { sessionsStore.getState().setWorkspaces(ws); setWorkspaces(ws); }).catch(() => {});
   };
 
-  const handleSendCurrent = async (text: string, attachments?: { path: string }[]) => {
-    if (!currentSessionId) return handleSendNew(text, attachments);
+  const handleSendCurrent = async (text: string, attachments?: { path: string }[], ai2uiAction?: Ai2uiAction) => {
+    if (!currentSessionId) return handleSendNew(text, attachments, ai2uiAction);
     // Guard against double-send / send-during-streaming. Composer also guards
     // via its `streaming` prop, but that value can be stale within the same
     // render tick; the store flag is the source of truth. A second pushUser +
@@ -486,9 +489,9 @@ function Shell() {
     }
     try {
       sessionsStore.getState().upsert({ sessionId, status: "working", updatedAt: new Date().toISOString() });
-      sessionStore.getState().pushUser(text, attachments?.map(a => a.path), sessionId);
+      sessionStore.getState().pushUser(text, attachments?.map(a => a.path), sessionId, ai2uiAction);
       sessionStore.getState().startStreaming(sessionId);
-      await agentSend(sessionId, text, attachments);
+      await agentSend(sessionId, ai2uiAction ? ai2uiActionPrompt(ai2uiAction) : text, attachments);
     } catch (e) {
       sessionStore.getState().dropPending(sessionId);
       sessionStore.getState().setError(friendlyError(e), sessionId);
@@ -1016,7 +1019,7 @@ function Shell() {
         </main>
       </div>
       <Toast message={toast} />
-      {palette === "search" && <SearchPalette sessions={[...useSessionsStore.getState().independent, ...Object.values(useSessionsStore.getState().workspaceSessions).flat()]} onClose={() => setPalette(null)} onNewTask={handleNewSession} onOpen={(s) => { void handleSelectSession(s.sessionId, s.cwd); }} />}
+      {palette === "search" && <CommandPaletteMount sessions={[...useSessionsStore.getState().independent, ...Object.values(useSessionsStore.getState().workspaceSessions).flat()]} onClose={() => setPalette(null)} onNewTask={handleNewSession} onOpen={(s) => { void handleSelectSession(s.sessionId, s.cwd); }} onOpenSettings={() => setSettingsOpen(true)} onShowShortcuts={() => setPalette("shortcuts")} onToggleSidebar={() => setSidebarCollapsed((v) => !v)} onGoHome={handleGoHome} onToast={showToast} />}
       {palette === "shortcuts" && <ShortcutsPanel onClose={() => setPalette(null)} />}
       <AppDialogHost />
       <ImageLightboxHost />

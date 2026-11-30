@@ -1,5 +1,6 @@
-import { Children, cloneElement, isValidElement, memo, useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMarkdownHost } from "./host";
+import "./table.css";
 
 /** Serialize a rendered <table> back into a GFM Markdown table. */
 export function tableToMarkdown(table: HTMLTableElement | null): string {
@@ -21,24 +22,43 @@ export function tableToMarkdown(table: HTMLTableElement | null): string {
   return lines.join("\n");
 }
 
+/** RFC 4180 CSV: cell-internal newlines collapse to spaces; cells with comma/quote are quoted. */
+export function tableToCsv(table: HTMLTableElement | null): string {
+  if (!table) return "";
+  const rows = [...table.querySelectorAll("tr")].map((row) =>
+    [...row.querySelectorAll("th,td")].map((cell) => {
+      const value = (cell.textContent ?? "").replace(/\s*\n\s*/g, " ").trim();
+      return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+    }),
+  );
+  return rows.map((row) => row.join(",")).join("\n");
+}
+
 /**
- * Table block actions (WorkBuddy parity, 20261124 §0.4-M): a small toolbar above
- * every rendered table with 添加到对话 / 放大 / 下载.
- *
- * - 添加到对话 asks the app to put the table's Markdown back into the composer.
- * - 放大 opens the table in a full-screen overlay (no extra dependency).
- * - 下载 writes the table as Markdown to a path the user picks.
+ * Table block actions (WorkBuddy parity, 20261124 §0.4-M; 20261128-ui §7.5):
+ * a floating menu at the table's top-right with 引用 / 复制为 CSV / 在右侧面板打开,
+ * plus 放大 / 下载. The table scrolls horizontally with its first column pinned.
  */
 export const MarkdownTable = memo(function MarkdownTable({
   children,
   onAddToChat,
+  onOpenPanel,
 }: {
   children: ReactNode;
   onAddToChat?: (markdown: string) => void;
+  /** 「在右侧面板打开」由 app 接线 (20261128-ui §7.5)；未提供时不渲染该按钮。 */
+  onOpenPanel?: (markdown: string) => void;
 }) {
   const host = useMarkdownHost();
   const tableRef = useRef<HTMLTableElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
 
   // The renderer hands us the <table> element; we only attach a ref to read it back.
   const child = Children.only(children);
@@ -58,16 +78,45 @@ export const MarkdownTable = memo(function MarkdownTable({
     }
   }, [host]);
 
+  const copyCsv = useCallback(() => {
+    const csv = tableToCsv(tableRef.current);
+    if (!csv) return;
+    host.copyText(csv).then(() => setCopied(true)).catch(() => {
+      /* clipboard unavailable: leave the label unchanged */
+    });
+  }, [host]);
+
+  const openPanel = useCallback(() => {
+    onOpenPanel?.(tableToMarkdown(tableRef.current));
+  }, [onOpenPanel]);
+
   return (
     <>
-      <div className="md-table-actions">
-        {onAddToChat && (
-          <button type="button" className="md-table-action" onClick={() => onAddToChat(tableToMarkdown(tableRef.current))} aria-label="添加到对话">添加到对话</button>
-        )}
-        <button type="button" className="md-table-action" onClick={() => setExpanded(true)} aria-label="放大表格">放大</button>
-        <button type="button" className="md-table-action" onClick={() => void download()} aria-label="下载表格">下载</button>
+      <div className="md-table-wrapper">
+        <div className="md-table-actions">
+          {onAddToChat && (
+            <button
+              type="button"
+              className="md-table-action"
+              onClick={() => onAddToChat(tableToMarkdown(tableRef.current))}
+              aria-label="添加到对话"
+            >
+              引用
+            </button>
+          )}
+          <button type="button" className="md-table-action" onClick={copyCsv} aria-label="复制为 CSV">
+            {copied ? "已复制" : "复制为 CSV"}
+          </button>
+          {onOpenPanel && (
+            <button type="button" className="md-table-action" onClick={openPanel} aria-label="在右侧面板打开">
+              在右侧面板打开
+            </button>
+          )}
+          <button type="button" className="md-table-action" onClick={() => setExpanded(true)} aria-label="放大表格">放大</button>
+          <button type="button" className="md-table-action" onClick={() => void download()} aria-label="下载表格">下载</button>
+        </div>
+        <div className="md-table-scroll">{table}</div>
       </div>
-      <div className="md-table-wrapper">{table}</div>
       {expanded && (
         <div className="md-table-expanded" role="dialog" aria-modal="true" aria-label="放大的表格" onClick={() => setExpanded(false)}>
           <div className="md-table-expanded__panel" onClick={(event) => event.stopPropagation()}>

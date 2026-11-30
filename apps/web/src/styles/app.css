@@ -299,6 +299,9 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
+  /* Scrolling is managed by ChatView (follow-the-bottom, prompt anchoring, keeping a clicked row put);
+     the browser's own scroll anchoring fights it when a row expands. */
+  overflow-anchor: none;
 }
 .chatview__inner {
   max-width: 800px;

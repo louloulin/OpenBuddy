@@ -1,0 +1,40 @@
+/*
+ * ```ai2ui 代码块 (§8.5 M2-5)：流式骨架与简化回退。
+ * 卡片本身的样式由应用侧 ai2ui.css 负责，这里只画占位和回退外壳。
+ */
+.md-ai2ui {
+  margin: 4px 0 14px;
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.1));
+  border-radius: 14px;
+  background: var(--ob-card, transparent);
+  padding: 12px 14px;
+}
+.md-ai2ui__hint,
+.md-ai2ui__note {
+  font-size: 12px;
+  color: var(--wb-text-weak, rgba(0, 0, 0, 0.45));
+}
+.md-ai2ui__note { margin-bottom: 6px; }
+.md-ai2ui__skeleton { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.md-ai2ui__skeleton span {
+  display: block;
+  height: 10px;
+  border-radius: 6px;
+  background: var(--ob-active, var(--wb-bg-active));
+  animation: ob-fade 1.2s var(--ob-ease, ease) infinite alternate;
+}
+.md-ai2ui__skeleton span:nth-child(2) { width: 80%; }
+.md-ai2ui__skeleton span:nth-child(3) { width: 60%; }
+.md-ai2ui__code,
+.md-ai2ui__markdown {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--wb-text-medium, inherit);
+}

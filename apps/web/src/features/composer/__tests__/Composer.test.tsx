@@ -209,3 +209,15 @@ describe("Composer", () => {
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("a");
   });
 });
+
+// ---------- 与 §9.1 回退后仍需保留的结构：停靠位 ----------
+describe("Composer 结构", () => {
+  it("预留稳定的停靠容器在输入卡上方（供 §7.4 DecisionDock）", () => {
+    render(<Composer {...base} dockSlot={<div data-testid="dock-content">待决策</div>} />);
+    const dock = screen.getByTestId("composer-dock");
+    expect(dock).toHaveTextContent("待决策");
+    const section = dock.parentElement?.querySelector(".wb-composer");
+    expect(section).toBeTruthy();
+    expect(dock.compareDocumentPosition(section!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

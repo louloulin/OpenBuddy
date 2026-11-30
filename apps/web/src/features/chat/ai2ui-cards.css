@@ -1,0 +1,30 @@
+/* §8 M2-5 AI2UI 卡片在聊天流里的容器。卡片本身样式见 features/ai2ui/ai2ui.css。 */
+.turn-ai2ui {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0;
+}
+.turn-ai2ui__card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.turn-ai2ui__updated,
+.turn-ai2ui__more {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+}
+.turn-ai2ui__updated:hover,
+.turn-ai2ui__more:hover {
+  text-decoration-color: currentColor;
+}

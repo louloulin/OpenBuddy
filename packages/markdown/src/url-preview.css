@@ -1,0 +1,62 @@
+/* URL 预览卡 (20261128-ui §7.5) */
+.md-url-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 520px;
+  margin: 4px 0 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--ob-border-subtle, var(--ob-card-border, rgba(0, 0, 0, 0.1)));
+  border-radius: 12px;
+  background: var(--ob-card, transparent);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--ob-dur-fast, 0.12s) var(--ob-ease, ease), border-color var(--ob-dur-fast, 0.12s) var(--ob-ease, ease);
+}
+.md-url-card:hover {
+  background: var(--ob-hover, rgba(0, 0, 0, 0.04));
+  text-decoration: none;
+}
+.md-url-card__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--ob-active, rgba(0, 0, 0, 0.05));
+  color: var(--wb-text-medium, rgba(0, 0, 0, 0.6));
+  font-size: 14px;
+}
+.md-url-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.md-url-card__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wb-text-strong, rgba(0, 0, 0, 0.9));
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+.md-url-card__desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wb-text-medium, rgba(0, 0, 0, 0.62));
+  font-size: 13px;
+  line-height: 20px;
+}
+.md-url-card__domain {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wb-text-weak, rgba(0, 0, 0, 0.45));
+  font-size: 12px;
+  line-height: 18px;
+}

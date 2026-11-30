@@ -60,25 +60,40 @@ const LAYERS = [
   { name: 'chat-core', match: ['packages/chat-core/'], allow: ['client', 'protocol'], forbid: [/^node:/, /^react/, /^electron$/] },
   { name: 'platform', match: ['packages/platform/'], allow: ['protocol'], forbid: [/^node:/, /^react/, /^electron$/] },
   { name: 'ui', match: ['packages/ui/'], allow: [], forbid: [/^node:/, /^electron$/] },
-  { name: 'markdown', match: ['packages/markdown/'], allow: ['ui'], forbid: [/^node:/, /^electron$/] },
+  // markdown 是纯渲染包；protocol 是纯类型/纯函数层（AI2UI 归一化与校验在 20261128-ui §8 上移到这里），
+  // 允许 markdown 依赖 protocol 才能在没有 host 注入的情况下渲染 ```ai2ui 代码块。
+  { name: 'markdown', match: ['packages/markdown/'], allow: ['ui', 'protocol'], forbid: [/^node:/, /^electron$/] },
   { name: 'web', match: ['apps/web/', 'src/'], allow: ['chat-core', 'client', 'platform', 'ui', 'markdown', 'protocol'], forbid: [/^node:/, /^electron$/] },
   // The Expo app reuses the pure layers (protocol/chat-core/client) and writes
   // its own React Native views; it must never reach for Electron or Node.
   { name: 'mobile', match: ['apps/mobile/'], allow: ['protocol', 'client', 'chat-core'], forbid: [/^node:/, /^electron$/] },
 ];
 // Allowed feature → feature edges in apps/web (§5.2).
+// 20261128-ui：本轮新增的跨 feature 接线都是有意为之，逐条声明（写进计划 §17）：
+// - chat ↔ decisions：聊天流内联决策标记 + 输入卡上方 Dock；两边共享待决 store。
+// - chat → ai2ui：正文渲染 AI2UI 卡片。
+// - decisions → chat/approvals/apps：Dock 内嵌权限、提问、安装确认与风险卡。
+// - workbench → chat/commands：大纲只读会话回合、复用统一滚动定位。
+// - home → sessions/experts：首页草稿与「召唤专家」原有依赖，补声明。
+// - sessions → chat/models/projects、experts → chat/sessions、composer → sessions、assistant → sessions：
+//   既有深链，随本轮组件移动显式声明。
 const FEATURE_EDGES = {
-  chat: ['composer', 'approvals', 'workbench', 'models'],
+  chat: ['composer', 'approvals', 'workbench', 'models', 'decisions', 'ai2ui'],
+  // §8 M2-7：ai2ui 的 `ob:` 适配层把现有硬编码卡片（chat/apps）包成 AI2UI 组件。
+  // 过渡期与 chat→ai2ui 互指；chat-turn 删除硬编码分支后仍保留适配层。
+  ai2ui: ['chat', 'apps'],
   // 20261126-upup：应用平台（apps）是横切壳层。首页标题/场景跟随当前应用、侧栏有应用切换器，
   // 因此 home 与 sessions 允许依赖 apps；apps 自身只依赖共享客户端层，不反向依赖其它 feature。
-  home: ['composer', 'models', 'apps'],
-  composer: ['approvals', 'models', 'apps'],
-  sessions: ['approvals', 'apps'],
-  settings: ['models', 'agent-resources'],
-  workbench: [],
-  projects: ['composer', 'models'], experts: ['composer', 'models'], automation: ['composer', 'models'],
-  library: ['composer', 'models'], assistant: ['composer', 'models'],
-  approvals: [], models: [], 'agent-resources': [], apps: [],
+  home: ['composer', 'models', 'apps', 'sessions', 'experts'],
+  composer: ['approvals', 'models', 'apps', 'sessions'],
+  sessions: ['approvals', 'apps', 'chat', 'models', 'projects'],
+  // §8 M2-8：设置的「开发者 → AI2UI 画廊」复用 ai2ui 功能的展示组件（走 index 出口）。
+  settings: ['models', 'agent-resources', 'ai2ui', 'composer'],
+  workbench: ['chat', 'commands'],
+  projects: ['composer', 'models'], experts: ['composer', 'models', 'sessions', 'chat'], automation: ['composer', 'models'],
+  library: ['composer', 'models'], assistant: ['composer', 'models', 'sessions'],
+  approvals: [], models: [], 'agent-resources': ['experts'], apps: [],
+  decisions: ['chat', 'approvals', 'apps'],
 };
 const BRIDGE_OK = ['client', 'platform'];
 

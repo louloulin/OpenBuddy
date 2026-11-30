@@ -1,0 +1,322 @@
+/* §7.4 统一决策卡与停靠。只作用于 .decision-* 作用域，不改动其他卡片。 */
+
+.decision-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decision-dock__pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: var(--ob-text-xs, 12px);
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  font-variant-numeric: tabular-nums;
+}
+
+.decision-dock__pager-label strong {
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  font-weight: 600;
+}
+
+.decision-dock__pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+  border-radius: var(--ob-radius-tag, 4px);
+  background: transparent;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  cursor: pointer;
+}
+
+.decision-dock__pager-btn:hover:not(:disabled),
+.decision-dock__pager-btn:focus-visible {
+  background: var(--ob-hover, var(--wb-hover));
+  color: var(--ob-fg-primary, var(--wb-text-strong));
+}
+
+.decision-dock__pager-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 焦点进入 Dock：统一焦点环（内嵌的 PermissionCard 也会带上）。 */
+.decision-dock__active:focus-within {
+  border-radius: var(--ob-radius-card, 12px);
+  box-shadow: 0 0 0 2px var(--ob-focus-ring, var(--wb-accent, #00a884));
+}
+
+.decision-dock__embed {
+  display: contents;
+}
+
+/* ---------- 统一外壳 ---------- */
+
+.decision-card {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+  border-radius: var(--ob-radius-card, 12px);
+  background: var(--ob-bg-raised, var(--wb-bg-elevated, #fff));
+  color: var(--ob-fg-primary, var(--wb-text-strong));
+}
+
+.decision-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ob-focus-ring, var(--wb-accent, #00a884));
+}
+
+.decision-card--embedded {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.decision-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ob-radius-control, 8px);
+  color: var(--ob-warning, #b26a00);
+  background: var(--ob-warning-subtle, rgba(178, 106, 0, 0.1));
+}
+
+.decision-card--high-risk .decision-card__icon,
+.decision-card--permission .decision-card__icon {
+  color: var(--ob-danger, #c0392b);
+  background: var(--ob-danger-subtle, rgba(192, 57, 43, 0.1));
+}
+
+.decision-card__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.decision-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.decision-card__title {
+  margin: 0;
+  font-size: var(--ob-text-md, 14px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.decision-card__subtitle {
+  font-size: var(--ob-text-xs, 12px);
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+
+.decision-card__detail {
+  padding: 8px 10px;
+  border-radius: var(--ob-radius-control, 8px);
+  background: var(--ob-bg-sunken, var(--wb-bg-subtle, rgba(0, 0, 0, 0.03)));
+  font-size: var(--ob-text-sm, 13px);
+  line-height: 1.5;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.decision-card__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.decision-card__actions .decision-btn:first-child {
+  margin-right: auto;
+}
+
+.decision-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+  border-radius: var(--ob-radius-control, 8px);
+  background: transparent;
+  color: var(--ob-fg-primary, var(--wb-text-strong));
+  font: inherit;
+  font-size: var(--ob-text-sm, 13px);
+  cursor: pointer;
+}
+
+.decision-btn:hover:not(:disabled) {
+  background: var(--ob-hover, var(--wb-hover));
+}
+
+.decision-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ob-focus-ring, var(--wb-accent, #00a884));
+}
+
+.decision-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.decision-btn--primary {
+  border-color: transparent;
+  background: var(--ob-accent, var(--wb-accent, #00a884));
+  color: var(--ob-fg-on-accent, #fff);
+}
+
+.decision-btn--primary:hover:not(:disabled) {
+  background: var(--ob-accent-hover, var(--wb-accent-strong, #008f70));
+}
+
+.decision-btn--danger {
+  border-color: transparent;
+  background: var(--ob-danger, #c0392b);
+  color: #fff;
+}
+
+.decision-btn--ghost {
+  border-color: transparent;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+
+/* ---------- 消息流原位标记 / 静态记录 ---------- */
+
+.decision-marker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: var(--ob-text-xs, 12px);
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+
+.decision-marker__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ob-warning, #b26a00);
+  box-shadow: 0 0 0 3px var(--ob-warning-subtle, rgba(178, 106, 0, 0.14));
+}
+
+.decision-marker__label {
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+
+.decision-marker__title {
+  color: var(--ob-fg-primary, var(--wb-text-strong));
+  font-weight: 600;
+}
+
+.decision-record {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 0;
+  font-size: var(--ob-text-xs, 12px);
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+
+.decision-record__label {
+  font-weight: 600;
+}
+
+.decision-record--allow .decision-record__label {
+  color: var(--ob-success, #1a7f4b);
+}
+
+.decision-record--deny .decision-record__label {
+  color: var(--ob-danger, #c0392b);
+}
+
+.decision-record__text {
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+
+/* ---------- 各变体的内凹内容 ---------- */
+
+.decision-question__form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decision-question__label {
+  font-size: var(--ob-text-sm, 13px);
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+
+.decision-question__input {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--ob-border-subtle, var(--wb-border-default));
+  border-radius: var(--ob-radius-control, 8px);
+  background: var(--ob-bg-raised, #fff);
+  color: inherit;
+  font: inherit;
+  font-size: var(--ob-text-sm, 13px);
+  resize: vertical;
+}
+
+.decision-question__hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ob-text-xs, 12px);
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+
+.decision-question__hint {
+  margin: 0;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+
+.decision-question__error,
+.decision-risk__error {
+  margin: 0;
+  color: var(--ob-danger, #c0392b);
+  font-size: var(--ob-text-xs, 12px);
+}
+
+.decision-risk__reason {
+  margin: 0 0 6px;
+}
+
+.decision-risk__excerpt {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--ob-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: var(--ob-text-xs, 12px);
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+}
+
+.decision-plan__body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: inherit;
+  font-size: var(--ob-text-sm, 13px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decision-card,
+  .decision-btn,
+  .decision-dock__pager-btn {
+    transition: none;
+  }
+}

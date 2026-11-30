@@ -7,6 +7,7 @@ import { memoryBuiltin } from "./memory.js";
 import { subagentBuiltin } from "./subagent.js";
 import { officeBuiltin } from "./office.js";
 import { appRecommendBuiltin } from "./app-recommend.js";
+import { RENDER_UI_TOOL, createRenderUiExtension } from "./render-ui.js";
 import { trackBuiltinTools } from "./reserved-tools.js";
 
 /**
@@ -61,6 +62,15 @@ BUILTIN_EXTENSIONS.push(subagentBuiltin);
 BUILTIN_EXTENSIONS.push(officeBuiltin);
 // U5 / UP-6.1 应用推荐 (`ob_app_recommend`)：只读，结果驱动聊天里的推荐卡。
 BUILTIN_EXTENSIONS.push(appRecommendBuiltin);
+// §8.5 M2-5 AI2UI 卡片 (`ob_render_ui`)：模型发声明式 JSON，宿主校验后渲染成卡片。
+// 这里内联注册（而不是从 render-ui.ts 导入 builtin 对象），避免 index ↔ render-ui 的循环导入。
+BUILTIN_EXTENSIONS.push({
+  id: "render-ui",
+  label: "AI2UI 卡片",
+  description: "模型用声明式 JSON 描述卡片，界面校验后渲染（只读；不写文件、不发请求）",
+  tools: [RENDER_UI_TOOL] as readonly string[],
+  create: () => createRenderUiExtension(),
+});
 
 /**
  * Factories for one session, in registration order, skipping the ones switched off. Their tool

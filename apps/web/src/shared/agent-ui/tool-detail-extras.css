@@ -1,0 +1,83 @@
+/* §7.6 工具详情剩余能力（复制/全屏/diff 折叠/搜索命中/图片/JSON）。 */
+.tool-act {
+  padding: 2px 8px;
+  border: var(--wb-hairline, 1px) solid var(--ob-card-border, #e5e5e5);
+  border-radius: 6px;
+  background: var(--ob-card, transparent);
+  color: var(--wb-text-medium, inherit);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+.tool-act:hover { background: var(--ob-hover, rgba(0, 0, 0, 0.05)); color: var(--wb-text-strong, inherit); }
+.tool-act--danger { color: var(--wb-color-text-error-default, #d93a3a); border-color: color-mix(in srgb, var(--wb-color-text-error-default, #d93a3a) 35%, transparent); }
+
+.tool-detail__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+
+/* diff 折叠 */
+.diff__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.diff__actions { display: flex; gap: 6px; margin-left: auto; }
+.diff__fold, .diff__fold-foot { display: flex; justify-content: center; padding: 6px 0; }
+.diff__fold { background: var(--ob-active, rgba(0, 0, 0, 0.06)); border-radius: 6px; margin: 4px 0; }
+
+/* 全屏 */
+.tool-fullscreen-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4vh 4vw;
+  background: rgba(0, 0, 0, 0.42);
+}
+.tool-fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  height: 100%;
+  border-radius: 14px;
+  background: var(--ob-card, #fff);
+  box-shadow: var(--ob-shadow-pop, 0 12px 40px rgba(0, 0, 0, 0.28));
+  overflow: hidden;
+}
+.tool-fullscreen__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: var(--wb-hairline, 1px) solid var(--ob-card-border, #e5e5e5);
+  color: var(--wb-text-strong, inherit);
+}
+.tool-fullscreen__body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px; }
+.tool-fullscreen__body pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.55; }
+
+/* 搜索命中 */
+.tool-hits { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.tool-hit {
+  display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 4px 6px;
+  border: none; border-radius: 6px; background: none; color: inherit; text-align: left; cursor: pointer;
+}
+.tool-hit:hover { background: var(--ob-hover, rgba(0, 0, 0, 0.05)); }
+.tool-hit__where { flex: none; font-size: 12px; color: var(--wb-color-text-brand-default, #3875c7); font-family: ui-monospace, Menlo, monospace; }
+.tool-hit__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--wb-text-medium, inherit); }
+
+/* 图片网格 + 灯箱触发 */
+.tool-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 6px 0; }
+.tool-image { padding: 0; border: var(--wb-hairline, 1px) solid var(--ob-card-border, #e5e5e5); border-radius: 10px; overflow: hidden; background: var(--ob-surface, transparent); cursor: zoom-in; }
+.tool-image img { display: block; width: 100%; height: 96px; object-fit: cover; }
+
+/* JSON */
+.tool-json { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.55; color: var(--wb-text-strong, inherit); }
+.tool-json__label { font-size: 11.5px; color: var(--wb-text-weak, rgba(0, 0, 0, 0.45)); margin-bottom: 4px; }
+.tool-json__list { list-style: none; margin: 0; padding-left: 16px; }
+.tool-json__key { color: var(--wb-color-text-brand-default, #3875c7); }
+.tool-json__lit { color: var(--wb-color-text-success-default, #2f9e6b); }
+.tool-json__brace, .tool-json__colon, .tool-json__quote { color: var(--wb-text-weak, rgba(0, 0, 0, 0.5)); }
+.tool-json__str { color: var(--wb-text-strong, inherit); }
+.tool-json__more, .tool-json__more-row {
+  margin-left: 4px; padding: 0 4px; border: none; border-radius: 4px; background: var(--ob-active, rgba(0, 0, 0, 0.06));
+  color: var(--wb-text-medium, inherit); font-size: 11px; cursor: pointer;
+}
+.tool-json__more-row { list-style: none; color: var(--wb-text-weak, rgba(0, 0, 0, 0.45)); }

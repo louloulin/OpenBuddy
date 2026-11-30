@@ -29,7 +29,10 @@ import { rehypeFixAutolinkBoundary } from "./plugins/rehype-fix-autolink-boundar
 import { MarkdownPre } from "./MarkdownPre";
 import { MarkdownTable } from "./TableActions";
 import { MarkdownPreMermaid } from "./MarkdownPreMermaid";
+import { MarkdownPreAi2ui } from "./MarkdownPreAi2ui";
 import { MarkdownInlineCode } from "./MarkdownInlineCode";
+import { UrlPreviewCard } from "./UrlPreviewCard";
+import { standaloneUrlLines } from "./url-preview";
 import type { MarkdownConfig, MarkdownProps } from "./types";
 
 /* ---------- sanitize schema (hljs + katex/mathml) ---------- */
@@ -251,6 +254,16 @@ function MermaidWhenComplete(props: Omit<React.ComponentProps<typeof MarkdownPre
   const complete = useContext(MarkdownCompleteContext);
   return <MarkdownPreMermaid {...props} complete={complete} />;
 }
+/** Code fences need `complete` too: a still-streaming fence must not show a preview. */
+function MarkdownPreWhenComplete(props: Omit<React.ComponentProps<typeof MarkdownPre>, "complete">) {
+  const complete = useContext(MarkdownCompleteContext);
+  return <MarkdownPre {...props} complete={complete} />;
+}
+/** ```ai2ui: streaming shows a skeleton; complete hands the surface to the host renderer. */
+function Ai2uiWhenComplete({ content }: { content?: string }) {
+  const complete = useContext(MarkdownCompleteContext);
+  return <MarkdownPreAi2ui content={content} complete={complete} />;
+}
 
 function MarkdownInner({
   children,
@@ -262,6 +275,12 @@ function MarkdownInner({
   const preprocessed = useMemo(
     () => preprocessMarkdown(children ?? ""),
     [children],
+  );
+
+  // A link whose whole source line is the URL becomes a preview card (§7.5).
+  const standaloneUrls = useMemo(
+    () => (config?.urlPreview?.enabled ? standaloneUrlLines(preprocessed) : new Set<number>()),
+    [config?.urlPreview?.enabled, preprocessed],
   );
 
   const sanitizeSchema = useMemo(() => buildSanitizeSchema(config), [config]);
@@ -342,8 +361,11 @@ function MarkdownInner({
         const content = node?.data?.content as string | undefined;
         const meta = node?.data?.meta as string | undefined;
 
-        if (language === "mermaid") {
-          return (
+        if (language === "ai2ui") {
+          return <Ai2uiWhenComplete content={content} />;
+        }
+
+        if (language === "mermaid") {          return (
             <MermaidWhenComplete
               content={content}
               language={language}
@@ -363,7 +385,7 @@ function MarkdownInner({
 
         if (language === "latex") {
           return (
-            <MarkdownPre
+            <MarkdownPreWhenComplete
               {...preProps}
               language={language}
               code={content}
@@ -374,14 +396,15 @@ function MarkdownInner({
               isLatex
               requestId={config?.requestId}
               onCodeBlockAction={config?.onCodeBlockAction}
+              codePreview={config?.codePreview}
             >
               {preChildren}
-            </MarkdownPre>
+            </MarkdownPreWhenComplete>
           );
         }
 
         return (
-          <MarkdownPre
+          <MarkdownPreWhenComplete
             {...preProps}
             language={language}
             code={content}
@@ -391,9 +414,10 @@ function MarkdownInner({
             onApplyCode={config?.onApplyCode}
             requestId={config?.requestId}
             onCodeBlockAction={config?.onCodeBlockAction}
+            codePreview={config?.codePreview}
           >
             {preChildren}
-          </MarkdownPre>
+          </MarkdownPreWhenComplete>
         );
       },
       table: ({
@@ -404,6 +428,7 @@ function MarkdownInner({
       }) => (
         <MarkdownTable
           onAddToChat={config?.onTableAction ? (markdown) => config.onTableAction?.("add-to-chat", markdown) : undefined}
+          onOpenPanel={config?.onTableOpenPanel}
         >
           <table {...tableProps}>{tableChildren}</table>
         </MarkdownTable>
@@ -443,9 +468,11 @@ function MarkdownInner({
         href,
         title,
         children: aChildren,
+        node,
         ...aProps
       }: React.AnchorHTMLAttributes<HTMLAnchorElement> & {
         children?: ReactNode;
+        node?: { position?: { start?: { line?: number }; end?: { line?: number } } };
       }) => {
         const handleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
           if (config?.onLinkClick) {
@@ -462,6 +489,22 @@ function MarkdownInner({
             }
           }
         };
+        // A lone URL on its own line becomes a preview card (§7.5). Match the
+        // source line so the same URL inline elsewhere stays a normal link.
+        const line = node?.position?.start?.line;
+        const sameLine = node?.position?.start?.line === node?.position?.end?.line;
+        if (href && config?.urlPreview?.enabled && sameLine && line !== undefined && standaloneUrls.has(line)) {
+          return (
+            <UrlPreviewCard
+              url={href}
+              title={title}
+              resolve={config.urlPreview.resolve}
+              onClick={handleClick}
+            >
+              {aChildren}
+            </UrlPreviewCard>
+          );
+        }
         return (
           <a
             href={href}

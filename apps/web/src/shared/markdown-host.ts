@@ -10,6 +10,9 @@ import { ask, invoke, save } from "@openbuddy/client/ipc";
 import { artifactSave } from "@openbuddy/client/agent-client";
 import { copyText } from "@openbuddy/platform/clipboard";
 import type { MarkdownHost, PathStat } from "@openbuddy/markdown/host";
+import { createElement } from "react";
+import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
+import { Ai2uiSurfaceView } from "../features/ai2ui/Ai2uiSurfaceView";
 import { appConfirm } from "./ui/AppDialog";
 
 export const webMarkdownHost: MarkdownHost = {
@@ -25,4 +28,11 @@ export const webMarkdownHost: MarkdownHost = {
   saveDialog: options => save(options),
   askDialog: (message, options) => ask(message, options),
   confirm: options => appConfirm(options),
+  // §8.5 M2-5/§8.3 M2-6: ```ai2ui 代码块用应用侧渲染器；动作交给聊天流（ChatView 监听）。
+  renderAi2ui: surface =>
+    createElement(Ai2uiSurfaceView, {
+      surface,
+      onSubmit: (action: Ai2uiAction) => window.dispatchEvent(new CustomEvent("openbuddy:ai2ui-action", { detail: action })),
+      onLocal: (action: Ai2uiAction) => window.dispatchEvent(new CustomEvent("openbuddy:ai2ui-local", { detail: action })),
+    }),
 };

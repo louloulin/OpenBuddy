@@ -8,7 +8,7 @@ import { collectArtifacts } from "../src/artifacts/collect.js";
 import { Permissions, destructiveInfo } from "../src/permissions/permissions.js";
 import { PiEngine, partialToolArgs, slimEvent } from "../src/pi-engine.js";
 import { createSettings } from "@openbuddy/services/settings/settings";
-import { allowedPreviewPath, previewPath, previewResponse, PREVIEW_CSP } from "@openbuddy/services/preview/preview";
+import { allowedPreviewPath, INLINE_PREVIEW_CSP, INLINE_PREVIEW_LIMIT, previewPath, previewResponse, PREVIEW_CSP, withSandboxRuntime } from "@openbuddy/services/preview/preview";
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => { for (const c of cleanups.splice(0).reverse()) await c(); });
@@ -188,6 +188,25 @@ it("serves previews only from inside the workspace, never through traversal or s
   expect(await ok.text()).toBe("<h1>hi</h1>");
   expect((await previewResponse(url(join(outside, "secret.txt")), [work])).status).toBe(403);
   expect((await previewResponse(url(join(work, "link.txt")), [work])).status).toBe(403);
+});
+
+it("serves inline chat HTML on the preview origin with a no-network CSP and the sandbox runtime (§10.3)", async () => {
+  const inline = (html: string) => "ob-preview://inline/doc?html=" + encodeURIComponent(html);
+  const ok = await previewResponse(inline("<!doctype html><html><head><title>t</title></head><body>hi</body></html>"), []);
+  expect(ok.status).toBe(200);
+  expect(ok.headers.get("content-type")).toContain("text/html");
+  const csp = ok.headers.get("content-security-policy")!;
+  expect(csp).toBe(INLINE_PREVIEW_CSP);
+  expect(csp).toContain("connect-src 'none'");
+  expect(csp).not.toContain("ob-preview:");
+  const body = await ok.text();
+  expect(body.indexOf("ob-sandbox")).toBeGreaterThan(body.indexOf("<head>"));
+  expect(body.indexOf("ob-sandbox")).toBeLessThan(body.indexOf("<title>"));
+  expect(withSandboxRuntime("<p>x</p>").startsWith("<script>")).toBe(true);
+  expect(withSandboxRuntime("<!DOCTYPE html><p>x</p>").startsWith("<!DOCTYPE html><script>")).toBe(true);
+  expect((await previewResponse("ob-preview://inline/other?html=x", [])).status).toBe(400);
+  expect((await previewResponse("ob-preview://inline/doc", [])).status).toBe(400);
+  expect((await previewResponse(inline("x".repeat(INLINE_PREVIEW_LIMIT + 1)), [])).status).toBe(413);
 });
 
 it("sends big tool arguments and finished blocks across IPC only once (message_end)", () => {

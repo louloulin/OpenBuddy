@@ -4,6 +4,17 @@ import type { ChatMessage } from "@/features/chat/state/session-store";
 import { copyText } from "@openbuddy/platform/clipboard";
 import { baseName } from "@openbuddy/chat-core/user-text";
 import { CopyGlyph, EditGlyph, FileGlyph, RewindGlyph, TrashGlyph } from "../../shared/agent-ui/icons";
+import "./user-bubble.css";
+
+/** Local clock, shown on hover next to the prompt actions (§7.5). */
+function formatTime(ts: number): string {
+  const d = new Date(ts);
+  try {
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+}
 
 /** Prompts longer than this fold to a few lines. */
 const LONG_PROMPT_CHARS = 800;
@@ -29,6 +40,9 @@ export function UserBubble({ message, onEdit, onRewind, onDelete, onToast }: {
   onToast?: (msg: string) => void;
 }) {
   const text = message.parts.map((p) => (p.kind === "text" ? p.text : "")).join("\n");
+  // §8 M2-6: an AI2UI submit shows as a capsule (the structured part stays in the message).
+  const actionParts = message.parts.flatMap((p) => (p.kind === "ai2ui_action" ? [p] : []));
+  const capsuleText = actionParts.map((p) => p.text).join("\n");
   const meta = message.meta;
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(text);
@@ -75,11 +89,12 @@ export function UserBubble({ message, onEdit, onRewind, onDelete, onToast }: {
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") { e.preventDefault(); cancel(); }
-              else if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit(); }
+              // Enter / ⌘Enter sends; Shift+Enter inserts a newline.
+              else if (e.key === "Enter" && !e.nativeEvent.isComposing && (e.metaKey || e.ctrlKey || !e.shiftKey)) { e.preventDefault(); void submit(); }
             }}
           />
           <div className="msg__edit-foot">
-            <span className="msg__edit-hint">{hasFiles ? "附件需要在输入框里重新添加；之后的对话会被替换" : "从这里重新开始，之后的对话会被替换"}</span>
+            <span className="msg__edit-hint">{hasFiles ? "附件需要在输入框里重新添加；之后的对话会被替换" : "Enter 或 ⌘Enter 发送，Esc 取消；之后的对话会被替换"}</span>
             <button type="button" className="msg__edit-btn" onClick={cancel} disabled={sending}>取消</button>
             <button type="button" className="msg__edit-btn msg__edit-btn--primary" onClick={() => void submit()} disabled={sending || !draft.trim()}>
               {sending ? "处理中…" : hasFiles ? "放回输入框" : "发送"}
@@ -105,6 +120,13 @@ export function UserBubble({ message, onEdit, onRewind, onDelete, onToast }: {
             ))}
           </div>
         ) : null}
+        {actionParts.length > 0 && (
+          <div className="msg__chips">
+            {actionParts.map((p, i) => (
+              <span key={`${p.action.surfaceId}-${i}`} className="msg__chip msg__chip--action" title={p.text}>✳ {p.text}</span>
+            ))}
+          </div>
+        )}
         {(text || meta?.skill || meta?.mode) && (
           <div className={"msg__bubble" + (folded ? " msg__bubble--folded" : "")}>
             {meta?.skill && <span className="msg__skill">技能 · {meta.skill}</span>}
@@ -119,12 +141,15 @@ export function UserBubble({ message, onEdit, onRewind, onDelete, onToast }: {
             )}
           </div>
         )}
-        {text && (
+        {(text || actionParts.length > 0) && (
           <div className="msg__actions">
-            <button type="button" className="turn-action" onClick={() => copyText(text).then(() => onToast?.("已复制"), () => onToast?.("复制失败"))} aria-label="复制" data-tip="复制"><CopyGlyph /></button>
+            {meta?.timestamp ? (
+              <time className="msg__time" dateTime={new Date(meta.timestamp).toISOString()}>{formatTime(meta.timestamp)}</time>
+            ) : null}
+            <button type="button" className="turn-action" onClick={() => copyText(capsuleText || text).then(() => onToast?.("已复制"), () => onToast?.("复制失败"))} aria-label="复制" data-tip="复制"><CopyGlyph /></button>
             {onRewind && !meta?.pending && <button type="button" className="turn-action" onClick={() => void onRewind()} aria-label="回退到此消息前" data-tip="把对话与产物回退到这条消息之前"><RewindGlyph /></button>}
             {onDelete && !meta?.pending && <button type="button" className="turn-action turn-action--danger" onClick={() => void onDelete()} aria-label="删除该消息" data-tip="删除这一轮问答"><TrashGlyph /></button>}
-            {onEdit && !meta?.pending && <button type="button" className="turn-action" onClick={startEdit} aria-label="编辑" data-tip="编辑"><EditGlyph /></button>}
+            {onEdit && !meta?.pending && text && <button type="button" className="turn-action" onClick={startEdit} aria-label="编辑" data-tip="编辑"><EditGlyph /></button>}
           </div>
         )}
       </div>

@@ -1,0 +1,45 @@
+/* §7.3 追问建议 chips。 */
+.followup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.followup-chips__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--ob-card-border, var(--wb-border-default));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ob-fg-secondary, var(--wb-text-medium));
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.followup-chips__chip:hover,
+.followup-chips__chip:focus-visible {
+  background: var(--ob-hover, var(--wb-hover));
+  color: var(--ob-ink, var(--wb-text-strong));
+}
+.followup-chips__arrow {
+  opacity: 0.65;
+}
+.followup-chips__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  cursor: pointer;
+}
+.followup-chips__close:hover {
+  background: var(--ob-hover, var(--wb-hover));
+}

@@ -72,5 +72,40 @@ describe("办公产物工具 (B2b)", () => {
     expect(readFileSync(file).subarray(0, 2).toString()).toBe("PK");
     expect(JSON.stringify(f.events)).toContain("数据表已导出");
   });
+
+  it("passes theme and agenda through to ob_pptx", async () => {
+    const f = await sdkFixture((request) => {
+      if (hasToolResult(request)) return { text: "演示已生成" };
+      if (!lastUser(request).includes("做个演示")) return { text: "ok" };
+      return {
+        toolCalls: [{
+          id: "office-3",
+          name: "ob_pptx",
+          arguments: {
+            path: "reports/deck",
+            title: "对比",
+            theme: "tech",
+            agenda: true,
+            slides: [{ title: "一、甲", layout: "section" }, { title: "要点", bullets: ["a"] }, { title: "二、乙", layout: "section" }],
+          },
+        }],
+      };
+    }, cleanups);
+
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "做个演示" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+
+    const file = join(f.root, "reports", "deck.pptx");
+    const { readWorkBuddyZip } = await import("@openbuddy/services/agents/workbuddy");
+    const files = readWorkBuddyZip(readFileSync(file));
+    // Cover, agenda and three slides; the cover carries the tech background.
+    expect([...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))).toHaveLength(5);
+    const cover = new TextDecoder().decode(files.get("ppt/slides/slide1.xml"));
+    expect(cover).toContain("0F172A");
+    expect(new TextDecoder().decode(files.get("ppt/slides/slide2.xml"))).toContain("目录");
+  });
 });
 

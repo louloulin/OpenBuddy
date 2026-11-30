@@ -1,0 +1,42 @@
+/* 代码块就地运行：预览面板 (§10.2)。工具条 + 沙箱 iframe。 */
+.md-code-preview-inner {
+  display: flex;
+  flex-direction: column;
+}
+.md-code-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--ob-border-subtle, var(--ob-card-border, rgba(0, 0, 0, 0.1)));
+  background: var(--ob-card, transparent);
+}
+.md-code-preview-label {
+  color: var(--wb-text-weak, rgba(0, 0, 0, 0.5));
+  font-size: 12px;
+}
+.md-code-preview-save {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--ob-border-subtle, var(--ob-card-border, rgba(0, 0, 0, 0.12)));
+  border-radius: 8px;
+  background: var(--ob-card, #fff);
+  color: var(--wb-text-strong, rgba(0, 0, 0, 0.85));
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.md-code-preview-save:hover:not(:disabled) {
+  background: var(--ob-hover, rgba(0, 0, 0, 0.04));
+}
+.md-code-preview-save:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.md-code-preview-inner > iframe {
+  width: 100%;
+  min-height: 160px;
+  border: 0;
+  background: #fff;
+}

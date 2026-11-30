@@ -1,0 +1,88 @@
+/*
+ * 表格块视觉 (20261128-ui §7.5):
+ * - 外框圆角 16px、1px `--ob-border-subtle` 描边；
+ * - 单元格 15px / 26px 行高、padding 8px 16px；
+ * - 横向滚动且首列吸附（scroll 容器内 sticky first-child）；
+ * - 操作菜单浮在右上角（引用 / 复制为 CSV / 在右侧面板打开 / 放大 / 下载）。
+ *
+ * 本文件是表格组件的权威样式（与组件同目录）。为避免与 polish.css 里既有的
+ * `.md-table-wrapper` / `.markdown-body table` 规则竞争，选择器统一挂在
+ * `.markdown-body .md-table-wrapper` 之下，使其优先级稳定高于 app 级样式。
+ */
+
+.markdown-body .md-table-wrapper {
+  position: relative;
+  margin: 4px 0 14px;
+  border: 1px solid var(--ob-border-subtle, var(--ob-card-border, rgba(0, 0, 0, 0.1)));
+  border-radius: 16px;
+  background: var(--ob-card, transparent);
+}
+
+/* 右上角浮动操作菜单：悬停 / 键盘聚焦到表格时出现。 */
+.markdown-body .md-table-wrapper > .md-table-actions {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ob-card, #fff) 82%, transparent);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ob-dur-fast, 0.12s) var(--ob-ease, ease);
+}
+.markdown-body .md-table-wrapper:hover > .md-table-actions,
+.markdown-body .md-table-wrapper:focus-within > .md-table-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 横向滚动容器；首列在滚动时吸附在左侧。 */
+.md-table-scroll {
+  overflow-x: auto;
+  border-radius: inherit;
+}
+
+.markdown-body .md-table-wrapper table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 15px;
+  line-height: 26px;
+}
+.markdown-body .md-table-wrapper th,
+.markdown-body .md-table-wrapper td {
+  border: none;
+  border-bottom: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.08));
+  padding: 8px 16px;
+  text-align: left;
+  vertical-align: top;
+}
+.markdown-body .md-table-wrapper th {
+  background: var(--ob-card, transparent);
+  font-weight: 600;
+  color: var(--wb-text-strong, rgba(0, 0, 0, 0.9));
+  white-space: nowrap;
+}
+.markdown-body .md-table-wrapper tbody tr:last-child td {
+  border-bottom: none;
+}
+.markdown-body .md-table-wrapper tbody tr:hover {
+  background: var(--ob-hover, rgba(0, 0, 0, 0.03));
+}
+
+/* 首列吸附：需要不透明背景，否则横向滚动时内容会透出。 */
+.markdown-body .md-table-wrapper th:first-child,
+.markdown-body .md-table-wrapper td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--ob-card, #fff);
+}
+.markdown-body .md-table-wrapper thead th:first-child {
+  z-index: 2;
+}

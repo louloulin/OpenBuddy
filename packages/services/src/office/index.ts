@@ -40,7 +40,7 @@ export type PptxBlock =
   | { kind: "bullets"; items: string[] }
   | { kind: "paragraph"; text: string }
   | { kind: "table"; headers: string[]; rows: Array<Array<string | number>>; caption?: string; sourceId?: string }
-  | { kind: "chart"; chartType: "column" | "line" | "pie"; title: string; categories: string[]; series: Array<{ name: string; values: number[] }>; unit?: string; sourceId?: string }
+  | { kind: "chart"; chartType: "column" | "line" | "pie" | "doughnut" | "area"; title: string; categories: string[]; series: Array<{ name: string; values: number[] }>; unit?: string; sourceId?: string }
   | { kind: "kpi"; items: Array<{ label: string; value: string; delta?: string }> }
   | { kind: "image"; path: string; alt?: string }
   | { kind: "note"; text: string; tone: "assumption" | "inference" | "disclaimer" }
@@ -64,12 +64,23 @@ export interface PptxSource {
   asOf: string;
 }
 
+/** Visual presets (palette, cover / section styling); every preset keeps the same layout geometry. */
+export type PptxTheme = "business" | "tech" | "academic" | "minimal";
+export const PPTX_THEMES: readonly PptxTheme[] = ["business", "tech", "academic", "minimal"];
+
 export interface PptxSpec {
   title?: string;
   subtitle?: string;
   asOf?: string;
   sources?: PptxSource[];
   slides: PptxSlideSpec[];
+  /**
+   * Visual preset. When set (unknown values mean "business"), slides also get an accent bar, page numbers,
+   * KPI cards and coloured cover / section slides; when omitted the original plain navy layout is kept.
+   */
+  theme?: PptxTheme;
+  /** Adds a 目录 slide after the cover listing the section slides (needs at least two sections). */
+  agenda?: boolean;
 }
 
 export interface PptxBuildOptions {
@@ -686,7 +697,61 @@ const COLOR = {
 } as const;
 const NOTE_LABEL = { assumption: "假设", inference: "推断", disclaimer: "声明" } as const;
 
-const emu = (value: number): string => `${Math.max(0, Math.round(value))}emu`;
+/**
+ * Theme palette. Content slides stay light in every theme (ink / muted / note fills are shared) so tables,
+ * charts and diagrams read the same; the theme changes accents, chart series and the cover / section look.
+ */
+interface Palette {
+  readonly accent: string;
+  readonly accent2: string;
+  readonly soft: string;
+  readonly rowAlt: string;
+  readonly link: string;
+  readonly series: readonly string[];
+  readonly coverBg: string;
+  readonly coverText: string;
+  readonly coverMuted: string;
+  readonly coverAccent: string;
+  readonly sectionBg: string;
+  readonly sectionText: string;
+  readonly sectionMuted: string;
+}
+
+const THEMES: Record<PptxTheme, Palette> = {
+  // The original navy palette; accent / soft / rowAlt / link are unchanged.
+  business: {
+    accent: COLOR.accent, accent2: "2E75B6", soft: COLOR.kpiFill, rowAlt: COLOR.rowAlt, link: COLOR.link,
+    series: ["1F4E79", "2E75B6", "9DC3E6", "F4B183", "A9D18E", "FFD966"],
+    coverBg: "1F4E79", coverText: "FFFFFF", coverMuted: "D6E4F0", coverAccent: "F4B183",
+    sectionBg: "EEF3F9", sectionText: "1F4E79", sectionMuted: COLOR.muted,
+  },
+  tech: {
+    accent: "0369A1", accent2: "0891B2", soft: "E0F2FE", rowAlt: "F0F9FF", link: "7DD3FC",
+    series: ["0369A1", "06B6D4", "8B5CF6", "22C55E", "F59E0B", "EC4899"],
+    coverBg: "0F172A", coverText: "F8FAFC", coverMuted: "94A3B8", coverAccent: "22D3EE",
+    sectionBg: "0F172A", sectionText: "F8FAFC", sectionMuted: "94A3B8",
+  },
+  academic: {
+    accent: "7F1D1D", accent2: "B45309", soft: "F7F1EA", rowAlt: "FAF7F2", link: "D6B9A6",
+    series: ["7F1D1D", "B45309", "4B5563", "15803D", "1D4ED8", "A16207"],
+    coverBg: "FAF7F2", coverText: "7F1D1D", coverMuted: "57534E", coverAccent: "B45309",
+    sectionBg: "FAF7F2", sectionText: "7F1D1D", sectionMuted: "57534E",
+  },
+  minimal: {
+    accent: "111827", accent2: "4B5563", soft: "F3F4F6", rowAlt: "F9FAFB", link: "D1D5DB",
+    series: ["111827", "6B7280", "2563EB", "9CA3AF", "374151", "D1D5DB"],
+    coverBg: "FFFFFF", coverText: "111827", coverMuted: COLOR.muted, coverAccent: "2563EB",
+    sectionBg: "FFFFFF", sectionText: "111827", sectionMuted: COLOR.muted,
+  },
+};
+
+const paletteOf = (theme: unknown): Palette => (typeof theme === "string" && Object.hasOwn(THEMES, theme) ? THEMES[theme as PptxTheme] : THEMES.business);
+
+/** Shape name of decorative objects (accent bars, page numbers): they carry no content. */
+const DECO = "ob-deco";
+const PAGE_NO_W = 640_080;
+
+const emu =(value: number): string => `${Math.max(0, Math.round(value))}emu`;
 
 type PptxDoc = ReturnType<typeof officegen>;
 type SlideHandle = {
@@ -696,6 +761,8 @@ type SlideHandle = {
   addImage(path: string, options: Record<string, unknown>): void;
   addShape(shape: string, options: Record<string, unknown>): void;
   setSpeakerNote?: (text: string) => void;
+  /** Solid slide background (officegen writes it as <p:bg>). */
+  back?: string;
 };
 
 interface RenderState {
@@ -703,10 +770,39 @@ interface RenderState {
   readonly charts: Promise<void>[];
   readonly sources: ReadonlyMap<string, PptxSource>;
   readonly options: PptxBuildOptions;
+  readonly palette: Palette;
+  /** Theme explicitly requested: draw accent bars, page numbers, KPI cards and coloured cover / section slides. */
+  readonly styled: boolean;
+  /** Physical slide count so far (cover and section slides included). */
+  readonly pages: { count: number };
 }
+
+const newSlide = (state: RenderState): SlideHandle => {
+  state.pages.count += 1;
+  return state.doc.makeNewSlide();
+};
 
 const textBox = (slide: SlideHandle, value: string, x: number, y: number, cx: number, cy: number, style: Record<string, unknown> = {}): void => {
   slide.addText(value, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), font_face: FONT, font_size: 16, color: COLOR.ink, ...style });
+};
+
+/** Filled rectangle without text, marked decorative. */
+const decoRect = (slide: SlideHandle, x: number, y: number, cx: number, cy: number, fill: string, shape = "rect"): void => {
+  slide.addShape(shape, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), fill, line: fill, name: DECO });
+};
+
+/** One text box whose lines carry their own size / weight / colour (e.g. a KPI value above its label). */
+const richBox = (
+  slide: SlideHandle,
+  runs: ReadonlyArray<{ text: string; size: number; color: string; bold?: boolean }>,
+  x: number, y: number, cx: number, cy: number,
+  style: Record<string, unknown> = {},
+): void => {
+  const text = runs.map((run, index) => ({
+    text: run.text,
+    options: { font_face: FONT, font_size: run.size, color: run.color, bold: Boolean(run.bold), ...(index < runs.length - 1 ? { breakLine: true } : {}) },
+  }));
+  (slide.addText as (value: unknown, options: Record<string, unknown>) => void)(text, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), font_face: FONT, ...style });
 };
 
 const cellText = (value: unknown): string => {
@@ -824,7 +920,7 @@ const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, box: { x
  * their layer. Edges leave a box mid-side and end with an arrow on the next box; bends cross a skipped
  * layer in their own slot. Null when the boxes would be too narrow or the diagram taller than a slide.
  */
-const layoutFlowGraph = (graph: FlowGraph): DiagramPlan | null => {
+const layoutFlowGraph = (graph: FlowGraph, palette: Palette): DiagramPlan | null => {
   const { layers, direction } = graph;
   const along = layers.length;
   const across = Math.max(...layers.map((layer) => layer.length));
@@ -859,7 +955,7 @@ const layoutFlowGraph = (graph: FlowGraph): DiagramPlan | null => {
   const boxes = [...graph.labels].map(([id, text]) => ({
     ...slots.get(id)!,
     text,
-    style: { shape: "roundRect", font_size: fontSize, fill: COLOR.kpiFill, line: COLOR.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr", autoFit: false } },
+    style: { shape: "roundRect", font_size: fontSize, fill: palette.soft, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr", autoFit: false } },
   }));
   const lines: DiagramPlan["lines"] = [];
   type Slot = { x: number; y: number; w: number; h: number };
@@ -872,10 +968,10 @@ const layoutFlowGraph = (graph: FlowGraph): DiagramPlan | null => {
       const bend = to.startsWith(DUMMY);
       const [x1, y1] = exit(from);
       const [x2, y2] = entry(target);
-      lines.push({ x1, y1, x2, y2, arrow: !bend, size: 1, color: COLOR.accent });
+      lines.push({ x1, y1, x2, y2, arrow: !bend, size: 1, color: palette.accent });
       if (bend) {
         const [x3, y3] = exit(target);
-        lines.push({ x1: x2, y1: y2, x2: x3, y2: y3, size: 1, color: COLOR.accent });
+        lines.push({ x1: x2, y1: y2, x2: x3, y2: y3, size: 1, color: palette.accent });
       }
     });
   }
@@ -888,7 +984,7 @@ const layoutFlowGraph = (graph: FlowGraph): DiagramPlan | null => {
  * target's band, thickness following the flow. Null when nodes would be too narrow, the diagram taller
  * than a slide, or a link would cross another node.
  */
-const layoutSankey = (flow: SankeyFlow): DiagramPlan | null => {
+const layoutSankey = (flow: SankeyFlow, palette: Palette): DiagramPlan | null => {
   const { layers, weight, shown, links } = flow;
   const along = layers.length;
   const nodeW = Math.min(1_645_920, Math.floor((BODY_W - (along - 1) * 640_080) / along));
@@ -939,7 +1035,7 @@ const layoutSankey = (flow: SankeyFlow): DiagramPlan | null => {
   }
   const lines = links.map((link) => {
     const band = bands.get(link)!;
-    return { x1: rect.get(link.from)!.x + nodeW, y1: band.y1, x2: rect.get(link.to)!.x, y2: band.y2, size: Math.max(1, Math.min(36, Math.round((band.thick * 0.7) / PT))), color: COLOR.link };
+    return { x1: rect.get(link.from)!.x + nodeW, y1: band.y1, x2: rect.get(link.to)!.x, y2: band.y2, size: Math.max(1, Math.min(36, Math.round((band.thick * 0.7) / PT))), color: palette.link };
   });
   for (const [index, line] of lines.entries()) {
     const ends = [links[index]!.from, links[index]!.to];
@@ -948,7 +1044,7 @@ const layoutSankey = (flow: SankeyFlow): DiagramPlan | null => {
   const boxes = [...rect].map(([id, box]) => ({
     ...box,
     text: label(id),
-    style: { shape: "rect", font_size: fontSize, color: COLOR.headerText, fill: COLOR.accent, align: "center", bodyProp: { anchor: "ctr", lIns: "45720emu", rIns: "45720emu", tIns: "18288emu", bIns: "18288emu", autoFit: false } },
+    style: { shape: "rect", font_size: fontSize, color: COLOR.headerText, fill: palette.accent, align: "center", bodyProp: { anchor: "ctr", lIns: "45720emu", rIns: "45720emu", tIns: "18288emu", bIns: "18288emu", autoFit: false } },
   }));
   return { height, boxes, lines };
 };
@@ -982,9 +1078,15 @@ class SlideCursor {
 
   private open(): SlideHandle {
     if (this.slide) return this.slide;
-    const slide = this.state.doc.makeNewSlide();
+    const slide = newSlide(this.state);
     this.page += 1;
-    if (this.spec.kicker) textBox(slide, stringOf(this.spec.kicker, 60), MARGIN, KICKER_Y, BODY_W, KICKER_H, { font_size: 12, color: COLOR.accent, bold: true });
+    const { palette, styled } = this.state;
+    if (styled) {
+      // A thin accent band across the top and a short rule under the title.
+      decoRect(slide, 0, 0, SLIDE_W, 73_152, palette.accent);
+      decoRect(slide, MARGIN, KICKER_Y + KICKER_H + 731_520, 822_960, 27_432, palette.accent2);
+    }
+    if (this.spec.kicker) textBox(slide, stringOf(this.spec.kicker, 60), MARGIN, KICKER_Y, BODY_W, KICKER_H, { font_size: 12, color: palette.accent, bold: true });
     const title = stringOf(this.spec.title, 200) + (this.page > 1 ? "（续）" : "");
     // Kicker 228_600..548_640, title 548_640..1_280_160, body from BODY_TOP (1_325_880): no overlap.
     textBox(slide, title, MARGIN, KICKER_Y + KICKER_H, BODY_W, 731_520, { font_size: 26, bold: true });
@@ -999,9 +1101,13 @@ class SlideCursor {
   close(): void {
     if (!this.slide) return;
     const names = [...this.usedSources].map((id) => this.state.sources.get(id)).filter((source): source is PptxSource => Boolean(source));
+    const { styled } = this.state;
     if (names.length) {
       const footer = `来源：${names.map((source) => `${source.name}（${source.asOf}）`).join("；")}`;
-      textBox(this.slide, stringOf(footer, 400), MARGIN, SLIDE_H - 457_200, BODY_W, 320_040, { font_size: 10, color: COLOR.muted });
+      textBox(this.slide, stringOf(footer, 400), MARGIN, SLIDE_H - 457_200, styled ? BODY_W - PAGE_NO_W - GAP : BODY_W, 320_040, { font_size: 10, color: COLOR.muted });
+    }
+    if (styled) {
+      textBox(this.slide, String(this.state.pages.count), SLIDE_W - MARGIN - PAGE_NO_W, SLIDE_H - 457_200, PAGE_NO_W, 320_040, { font_size: 10, color: COLOR.muted, align: "right", name: DECO });
     }
     this.usedSources.clear();
     this.slide = null;
@@ -1082,8 +1188,8 @@ class SlideCursor {
       const tableH = headerH + rowH.slice(start, start + count).reduce((sum, h) => sum + h, 0);
       const { slide, y } = this.reserve(tableH + caption);
       const data = [
-        header.map((cell) => ({ val: cell, opts: { ...base, bold: "1", fill_color: COLOR.accent, font_color: COLOR.headerText } })),
-        ...page.map((row, index) => row.map((cell) => (index % 2 === 1 ? { val: cell, opts: { ...base, fill_color: COLOR.rowAlt } } : { val: cell, opts: base }))),
+        header.map((cell) => ({ val: cell, opts: { ...base, bold: "1", fill_color: this.state.palette.accent, font_color: COLOR.headerText } })),
+        ...page.map((row, index) => row.map((cell) => (index % 2 === 1 ? { val: cell, opts: { ...base, fill_color: this.state.palette.rowAlt } } : { val: cell, opts: base }))),
       ];
       slide.addTable(data, { ...base, x: MARGIN, y, cx: BODY_W, cy: tableH, columnWidth, rowHeight: TABLE_ROW_H });
       if (caption) textBox(slide, stringOf(block.caption, 200), MARGIN, y + tableH + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
@@ -1097,16 +1203,30 @@ class SlideCursor {
     if (!usable.length) return;
     const { slide, y, height } = this.reserve(blockHeight({ kind: "kpi", items: usable }));
     const cardW = Math.floor((BODY_W - GAP * (usable.length - 1)) / usable.length);
+    const { palette, styled } = this.state;
     usable.forEach((item, index) => {
       const x = MARGIN + index * (cardW + GAP);
-      const lines = [stringOf(String(item.value ?? "—"), 40), stringOf(String(item.label ?? ""), 60), item.delta ? stringOf(String(item.delta), 80) : ""].filter(Boolean);
-      textBox(slide, lines.join("\n"), x, y, cardW, height, { font_size: 18, bold: true, color: COLOR.accent, fill: COLOR.kpiFill, align: "center" });
+      const value = stringOf(String(item.value ?? "—"), 40);
+      const label = stringOf(String(item.label ?? ""), 60);
+      const delta = item.delta ? stringOf(String(item.delta), 80) : "";
+      if (!styled) {
+        textBox(slide, [value, label, delta].filter(Boolean).join("\n"), x, y, cardW, height, { font_size: 18, bold: true, color: COLOR.accent, fill: COLOR.kpiFill, align: "center" });
+        return;
+      }
+      // Card: soft fill with an accent edge on the left; big value, then label and change in smaller type.
+      decoRect(slide, x, y, 54_864, height, palette.accent);
+      const valueSize = value.length > 10 ? 20 : 28;
+      const runs = [{ text: value, size: valueSize, color: palette.accent, bold: true }];
+      if (label) runs.push({ text: label, size: 12, color: COLOR.muted, bold: false });
+      if (delta) runs.push({ text: delta, size: 12, color: palette.accent2, bold: true });
+      richBox(slide, runs, x + 54_864, y, cardW - 54_864, height, { fill: palette.soft, align: "left", bodyProp: { anchor: "ctr", lIns: "137160emu" } });
     });
   }
 
   chart(block: Extract<PptxBlock, { kind: "chart" }>): void {
     const categories = (Array.isArray(block.categories) ? block.categories : []).slice(0, LIMITS.chartCategories).map((item) => stringOf(String(item), 60));
-    const series = (Array.isArray(block.series) ? block.series : []).slice(0, block.chartType === "pie" ? 1 : LIMITS.chartSeries)
+    const round = block.chartType === "pie" || block.chartType === "doughnut";
+    const series = (Array.isArray(block.series) ? block.series : []).slice(0, round ? 1 : LIMITS.chartSeries)
       .map((entry) => ({ name: stringOf(String(entry?.name ?? ""), 60) || "系列", values: categories.map((_, index) => Number(entry?.values?.[index])) }))
       .filter((entry) => entry.values.every((value) => Number.isFinite(value)));
     if (!categories.length || !series.length) {
@@ -1117,8 +1237,10 @@ class SlideCursor {
     if (this.charted) this.close();
     const { slide, y, height } = this.reserve(blockHeight(block), true);
     this.charted = true;
-    // officegen 0.6.5 ships native column / line / pie chart frames (lib/pptx/charts.js).
-    const renderType = block.chartType === "pie" ? "pie" : block.chartType === "line" ? "line" : "column";
+    // officegen 0.6.5 ships native column / line / pie / doughnut / area chart frames (lib/pptx/charts.js).
+    const renderType = (["pie", "doughnut", "line", "area"] as const).find((type) => type === block.chartType) ?? "column";
+    const { palette, styled } = this.state;
+    const colors = palette.series;
     const title = `${stringOf(block.title, 120)}${block.unit ? `（${stringOf(block.unit, 16)}）` : ""}`;
     // officegen swallows workbook.save errors (e.g. ENOSPC) without calling back: fail instead of hanging.
     this.state.charts.push(new Promise<void>((resolve, reject) => {
@@ -1138,10 +1260,16 @@ class SlideCursor {
         y,
         cx: BODY_W,
         cy: height,
-        data: series.map((entry) => ({ name: entry.name, labels: categories, values: entry.values })),
-        // officegen's column / line templates put the category axis on the left and the value axis at the
-        // bottom (copied from its horizontal bar template); Keynote refuses to open such files.
-        ...(renderType === "pie" ? {} : { xml: VERTICAL_AXES }),
+        data: series.map((entry, index) => ({
+          name: entry.name,
+          labels: categories,
+          values: entry.values,
+          // Themed decks colour series (or, for pie / doughnut, slices) from the palette.
+          ...(styled ? (round ? { colors: categories.map((_, at) => colors[at % colors.length]!) } : { color: colors[index % colors.length]! }) : {}),
+        })),
+        // officegen's column / line / area templates put the category axis on the left and the value axis at
+        // the bottom (copied from its horizontal bar template); Keynote refuses to open such files.
+        ...(round ? {} : { xml: VERTICAL_AXES }),
       }, done, fail);
     }));
     this.noteSource(block.sourceId);
@@ -1178,8 +1306,8 @@ class SlideCursor {
     const markerW = Math.min(Math.floor(slot * 0.6), 1_097_280);
     shown.forEach(([time, event], index) => {
       const x = MARGIN + index * slot;
-      if (time) textBox(slide, time, x, y, slot, dateH, { font_size: 12, bold: true, color: COLOR.accent, align: "center" });
-      slide.addShape("roundRect", { x: emu(x + (slot - markerW) / 2), y: emu(y + dateH), cx: emu(markerW), cy: emu(markerH), fill: COLOR.accent, line: COLOR.accent });
+      if (time) textBox(slide, time, x, y, slot, dateH, { font_size: 12, bold: true, color: this.state.palette.accent, align: "center" });
+      slide.addShape("roundRect", { x: emu(x + (slot - markerW) / 2), y: emu(y + dateH), cx: emu(markerW), cy: emu(markerH), fill: this.state.palette.accent, line: this.state.palette.accent });
       textBox(slide, event, x + 45_720, y + dateH + markerH + 45_720, slot - 91_440, eventH, { font_size: 12, align: "center" });
     });
     this.diagramCaption(slide, caption, y + dateH + markerH + 45_720 + eventH);
@@ -1195,10 +1323,11 @@ class SlideCursor {
     const perLine = Math.max(3, Math.floor((boxW - 182_880) / 177_800));
     const boxH = Math.max(731_520, Math.max(...labels.map((label) => lineCount(label, perLine))) * 256_032 + 182_880);
     const { slide, y } = this.reserve(boxH + 274_320);
+    const { palette } = this.state;
     labels.forEach((label, index) => {
       const x = MARGIN + index * (boxW + arrowW + pad * 2);
-      textBox(slide, label, x, y, boxW, boxH, { shape: "roundRect", font_size: 14, fill: COLOR.kpiFill, line: COLOR.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr" } });
-      if (index < labels.length - 1) slide.addShape("rightArrow", { x: emu(x + boxW + pad), y: emu(y + boxH / 2 - 137_160), cx: emu(arrowW), cy: emu(274_320), fill: COLOR.accent });
+      textBox(slide, label, x, y, boxW, boxH, { shape: "roundRect", font_size: 14, fill: palette.soft, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr" } });
+      if (index < labels.length - 1) slide.addShape("rightArrow", { x: emu(x + boxW + pad), y: emu(y + boxH / 2 - 137_160), cx: emu(arrowW), cy: emu(274_320), fill: palette.accent });
     });
     this.diagramCaption(slide, caption, y + boxH);
   }
@@ -1211,6 +1340,24 @@ class SlideCursor {
     this.diagramCaption(slide, caption, y + plan.height);
   }
 
+  /** Numbered agenda rows: an accent number tile and the section title beside it. */
+  agenda(titles: readonly string[]): void {
+    if (!titles.length) return;
+    const { palette } = this.state;
+    const columns = titles.length > 4 ? 2 : 1;
+    const perColumn = Math.ceil(titles.length / columns);
+    const rowH = 640_080;
+    const tile = 548_640;
+    const columnW = Math.floor((BODY_W - GAP * (columns - 1)) / columns);
+    const { slide, y } = this.reserve(perColumn * rowH);
+    titles.forEach((title, index) => {
+      const x = MARGIN + Math.floor(index / perColumn) * (columnW + GAP);
+      const top = y + (index % perColumn) * rowH;
+      textBox(slide, String(index + 1).padStart(2, "0"), x, top, tile, tile, { font_size: 18, bold: true, color: COLOR.headerText, fill: palette.accent, align: "center", bodyProp: { anchor: "ctr" } });
+      textBox(slide, stringOf(title, 80), x + tile + GAP, top, columnW - tile - GAP, tile, { font_size: 18, bodyProp: { anchor: "ctr" } });
+    });
+  }
+
   mermaid(block: Extract<PptxBlock, { kind: "mermaid" }>): void {
     const chain = flowChain(block.source);
     if (chain) {
@@ -1218,13 +1365,13 @@ class SlideCursor {
       return;
     }
     const graph = flowGraph(block.source);
-    const graphPlan = graph && layoutFlowGraph(graph);
+    const graphPlan = graph && layoutFlowGraph(graph, this.state.palette);
     if (graphPlan) {
       this.diagram(graphPlan, block.caption);
       return;
     }
     const sankey = sankeyFlow(block.source);
-    const sankeyPlan = sankey && layoutSankey(sankey);
+    const sankeyPlan = sankey && layoutSankey(sankey, this.state.palette);
     if (sankey && sankeyPlan) {
       this.diagram(sankeyPlan, block.caption);
       // The exact figures follow as a table, as written in the source.
@@ -1273,25 +1420,52 @@ const deferUnlinkUnder = (root: string): (() => void) => {
 };
 
 const renderCover = (state: RenderState, spec: PptxSpec, slideSpec: PptxSlideSpec | null): void => {
-  const slide = state.doc.makeNewSlide();
+  const slide = newSlide(state);
   const title = stringOf(slideSpec?.title ?? spec.title ?? "", 200);
-  textBox(slide, title, MARGIN, 2_011_680, BODY_W, 1_097_280, { font_size: 36, bold: true, color: COLOR.accent, align: "center" });
-  const lines = [
+  const details = [
     spec.subtitle ? stringOf(spec.subtitle, 200) : "",
     ...(slideSpec?.blocks ?? []).flatMap((block) => (block.kind === "paragraph" ? [stringOf(block.text, 400)] : block.kind === "bullets" ? block.items.map((item) => stringOf(String(item), 200)) : [])),
     ...(slideSpec?.bullets ?? []).map((item) => stringOf(String(item), 200)),
-    spec.asOf ? `数据截止 ${stringOf(spec.asOf, 20)}` : "",
   ].filter(Boolean);
-  if (lines.length) textBox(slide, lines.join("\n"), MARGIN, 3_200_400, BODY_W, 1_280_160, { font_size: 18, color: COLOR.muted, align: "center" });
+  const asOf = spec.asOf ? `数据截止 ${stringOf(spec.asOf, 20)}` : "";
   if (slideSpec?.speakerNotes && typeof slide.setSpeakerNote === "function") slide.setSpeakerNote(stringOf(slideSpec.speakerNotes, 8000));
+  if (!state.styled) {
+    textBox(slide, title, MARGIN, 2_011_680, BODY_W, 1_097_280, { font_size: 36, bold: true, color: COLOR.accent, align: "center" });
+    const lines = [...details, asOf].filter(Boolean);
+    if (lines.length) textBox(slide, lines.join("\n"), MARGIN, 3_200_400, BODY_W, 1_280_160, { font_size: 18, color: COLOR.muted, align: "center" });
+    return;
+  }
+  // Left-aligned title block beside a vertical accent bar on the theme's cover background.
+  const { palette } = state;
+  slide.back = palette.coverBg;
+  const left = MARGIN + 365_760;
+  decoRect(slide, MARGIN, 1_828_800, 91_440, 2_743_200, palette.coverAccent);
+  textBox(slide, title, left, 1_828_800, BODY_W - 365_760, 1_371_600, { font_size: 36, bold: true, color: palette.coverText, bodyProp: { anchor: "b" } });
+  if (details.length) textBox(slide, details.join("\n"), left, 3_291_840, BODY_W - 365_760, 1_280_160, { font_size: 18, color: palette.coverMuted });
+  if (asOf) textBox(slide, asOf, left, SLIDE_H - 1_005_840, BODY_W - 365_760, 365_760, { font_size: 14, color: palette.coverMuted });
 };
 
 const renderSection = (state: RenderState, slideSpec: PptxSlideSpec): void => {
-  const slide = state.doc.makeNewSlide();
-  if (slideSpec.kicker) textBox(slide, stringOf(slideSpec.kicker, 60), MARGIN, 2_103_120, BODY_W, 365_760, { font_size: 14, bold: true, color: COLOR.accent });
-  textBox(slide, stringOf(slideSpec.title, 200), MARGIN, 2_514_600, BODY_W, 914_400, { font_size: 34, bold: true });
+  const slide = newSlide(state);
+  const { palette, styled } = state;
+  if (styled) {
+    slide.back = palette.sectionBg;
+    decoRect(slide, MARGIN, 1_920_240, 1_097_280, 54_864, palette.accent2);
+  }
+  if (slideSpec.kicker) textBox(slide, stringOf(slideSpec.kicker, 60), MARGIN, 2_103_120, BODY_W, 365_760, { font_size: 14, bold: true, color: styled ? palette.accent2 : COLOR.accent });
+  textBox(slide, stringOf(slideSpec.title, 200), MARGIN, 2_514_600, BODY_W, 914_400, { font_size: 34, bold: true, ...(styled ? { color: palette.sectionText } : {}) });
   const text = (slideSpec.blocks ?? []).flatMap((block) => (block.kind === "paragraph" || block.kind === "note" ? [stringOf(block.text, 600)] : [])).join("\n");
-  if (text) textBox(slide, text, MARGIN, 3_520_440, BODY_W, 1_005_840, { font_size: 16, color: COLOR.muted });
+  if (text) textBox(slide, text, MARGIN, 3_520_440, BODY_W, 1_005_840, { font_size: 16, color: styled ? palette.sectionMuted : COLOR.muted });
+};
+
+const AGENDA_MAX = 8;
+
+/** 目录 slide: numbered section titles in one column (two when more than four), drawn like a content slide. */
+const renderAgenda = (state: RenderState, titles: readonly string[]): void => {
+  const shown = titles.slice(0, AGENDA_MAX);
+  const cursor = new SlideCursor(state, { title: "目录", kicker: "CONTENTS" });
+  cursor.agenda(shown);
+  cursor.close();
 };
 
 const renderSlide = (state: RenderState, slideSpec: PptxSlideSpec): void => {
@@ -1350,14 +1524,28 @@ export async function buildPptx(spec: PptxSpec, options: PptxBuildOptions = {}):
     const doc = (tempDir ? officegen({ type: "pptx", tempDir: `${tempDir}${sep}` }) : officegen("pptx")) as PptxDoc & { setWidescreen?: (wide: boolean) => void; makeNewSlide(): SlideHandle };
     doc.setWidescreen?.(true);
     const sources = new Map((Array.isArray(spec.sources) ? spec.sources : []).filter((source) => source && typeof source.id === "string").map((source) => [source.id, source]));
-    const state: RenderState = { doc, charts: [], sources, options };
+    const state: RenderState = { doc, charts: [], sources, options, palette: paletteOf(spec.theme), styled: spec.theme !== undefined && spec.theme !== null, pages: { count: 0 } };
     const first = slides[0];
     const hasCover = Boolean(first && first.layout === "cover");
-    if (spec.title && !hasCover) renderCover(state, spec, null);
+    const sectionTitles = spec.agenda === true ? slides.filter((item) => item && typeof item === "object" && item.layout === "section").map((item) => stringOf(item.title, 80)).filter(Boolean) : [];
+    let agendaDone = sectionTitles.length < 2;
+    const agenda = () => {
+      if (agendaDone) return;
+      agendaDone = true;
+      renderAgenda(state, sectionTitles);
+    };
+    if (spec.title && !hasCover) {
+      renderCover(state, spec, null);
+      agenda();
+    }
     for (const item of slides) {
       if (!item || typeof item !== "object") continue;
-      if (item.layout === "cover") renderCover(state, spec, item);
-      else if (item.layout === "section") renderSection(state, item);
+      // Without a cover the agenda opens the deck; otherwise it follows the cover.
+      if (item.layout !== "cover") agenda();
+      if (item.layout === "cover") {
+        renderCover(state, spec, item);
+        agenda();
+      } else if (item.layout === "section") renderSection(state, item);
       else renderSlide(state, item);
     }
     await Promise.all(state.charts);

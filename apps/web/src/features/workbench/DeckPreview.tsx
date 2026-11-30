@@ -43,7 +43,8 @@ function parseBlock(raw: unknown): DeckBlock | null {
     case "chart": {
       const categories = arr(b.categories).map((c) => str(c, 60)).slice(0, 24);
       const series = arr(b.series).slice(0, 6).map((s) => ({ name: str(rec(s).name, 60), values: arr(rec(s).values).slice(0, categories.length).map((v) => (typeof v === "number" ? v : Number.NaN)) }));
-      const chartType = b.chartType === "pie" || b.chartType === "line" ? b.chartType : "column";
+      // PPTX also has doughnut / area; the inline preview draws them as pie / line.
+      const chartType = b.chartType === "pie" || b.chartType === "doughnut" ? "pie" : b.chartType === "line" || b.chartType === "area" ? "line" : "column";
       return { kind: "chart", chartType, title: str(b.title, 120), categories, series, ...(str(b.unit) ? { unit: str(b.unit, 16) } : {}), ...(str(b.sourceId) ? { sourceId: str(b.sourceId, 80) } : {}) };
     }
     case "kpi": return { kind: "kpi", items: arr(b.items).slice(0, 6).map((i) => ({ label: str(rec(i).label, 60), value: str(rec(i).value, 40), ...(str(rec(i).delta) ? { delta: str(rec(i).delta, 80) } : {}) })) };

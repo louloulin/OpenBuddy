@@ -13,6 +13,30 @@ export type CodeBlockAction = {
   condition?: (code: string, language: string) => boolean;
 };
 
+/**
+ * 代码块就地运行 (20261128-ui §10.2). The app supplies the renderer because it owns
+ * the sandbox frame and the save dialog; the markdown package only decides when to
+ * show the 预览 tab and whether to switch to it automatically.
+ */
+export type CodePreviewRenderer = {
+  render: (props: {
+    code: string;
+    language: string;
+    requestId?: string;
+  }) => ReactNode;
+  /** Auto-switch to preview once an html/svg fence closes. Default on. */
+  autoPreview?: boolean;
+  /** Fences larger than this stay on source (manual preview still works). Default 200 KB. */
+  autoPreviewMaxChars?: number;
+};
+
+export type UrlPreviewConfig = {
+  /** Off unless the app opts in (cards only make sense in the chat transcript). */
+  enabled?: boolean;
+  /** Optional main-process metadata. Absent / failing falls back to the skeleton. */
+  resolve?: (url: string) => Promise<{ title?: string; description?: string } | null>;
+};
+
 export type PathClickHandler = {
   onPathClick: (
     path: string,
@@ -68,11 +92,20 @@ export type MarkdownConfig = {
   }) => boolean | void;
   onDownloadMermaid?: (svg: string, code: string) => void;
   onPreviewMermaid?: (svg: string, code: string) => void;
+  /** 代码块就地运行：html/svg 预览 tab 的渲染器 (§10.2)。 */
+  codePreview?: CodePreviewRenderer;
+  /** 独立成行的 URL 渲染为预览卡 (§7.5)。 */
+  urlPreview?: UrlPreviewConfig;
   /**
-   * 表格块操作 (WorkBuddy 对齐): "add-to-chat" 把表格的 Markdown 放回输入框。
+   * 表格块操作 (WorkBuddy 对齐): "add-to-chat" 把表格的 Markdown 放回输入框 (§7.5)。
    * "expand" / "download" 由 markdown 包自己处理（放大 / 另存为）。
    */
   onTableAction?: (action: "add-to-chat", markdown: string) => void;
+  /**
+   * 「在右侧面板打开」表格 (§7.5)。只有在宿主提供了右侧面板目标时才传入；
+   * 未提供时不渲染该按钮，避免出现点了没反应的入口。
+   */
+  onTableOpenPanel?: (markdown: string) => void;
   expandThreshold?: number;
 };
 

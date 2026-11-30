@@ -15,3 +15,6 @@ export const EVENTS = [
 ] as const;
 export type EventName = typeof EVENTS[number];
 export const isEvent = (value: unknown): value is EventName => typeof value === 'string' && (EVENTS as readonly string[]).includes(value);
+
+// §8 M2-6: a user action on an AI2UI card travels as a message part.
+export type { Ai2uiActionPart } from "./ai2ui";

@@ -232,3 +232,7 @@
 /* 「+」菜单展开时图标转 45°（WorkBuddy cr-add-menu__trigger--open）。 */
 .wb-composer__add svg { transition: transform 0.42s cubic-bezier(0.25, 0.8, 0.3, 1); transform-origin: 50%; }
 .wb-composer__add[aria-expanded="true"] svg { transform: rotate(45deg); }
+
+/* §7.4 输入卡上方稳定停靠容器（DecisionDock 挂载点）；空时不占高度，不影响原输入卡布局。 */
+.wb-composer-dock { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.wb-composer-dock:empty { display: none; }

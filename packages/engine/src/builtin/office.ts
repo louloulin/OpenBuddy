@@ -1,7 +1,7 @@
 import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionFactory, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx } from "@openbuddy/services/office/index";
+import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, PPTX_THEMES } from "@openbuddy/services/office/index";
 import type { EngineContext } from "../engine-context.js";
 
 /**
@@ -82,7 +82,7 @@ const XLSX_PARAMETERS = {
 const PPTX_BLOCK_SCHEMA = {
   type: "object",
   description:
-    "Typed slide block: bullets {items}, paragraph {text}, table {headers,rows,caption?,sourceId?}, chart {chartType:column|line|pie,title,categories,series:[{name,values}],unit?,sourceId?}, kpi {items:[{label,value,delta?}]}, note {text,tone:assumption|inference|disclaimer}, image {path (workspace-relative),alt?}, mermaid {source,caption?}.",
+    "Typed slide block: bullets {items}, paragraph {text}, table {headers,rows,caption?,sourceId?}, chart {chartType:column|line|area|pie|doughnut,title,categories,series:[{name,values}],unit?,sourceId?}, kpi {items:[{label,value,delta?}]}, note {text,tone:assumption|inference|disclaimer}, image {path (workspace-relative),alt?}, mermaid {source,caption?}.",
   properties: {
     kind: { type: "string", enum: ["bullets", "paragraph", "table", "chart", "kpi", "note", "image", "mermaid"] },
     items: { type: "array" },
@@ -91,7 +91,7 @@ const PPTX_BLOCK_SCHEMA = {
     rows: { type: "array", items: { type: "array", items: { type: ["string", "number"] } } },
     caption: { type: "string" },
     sourceId: { type: "string" },
-    chartType: { type: "string", enum: ["column", "line", "pie"] },
+    chartType: { type: "string", enum: ["column", "line", "area", "pie", "doughnut"] },
     title: { type: "string" },
     categories: { type: "array", items: { type: "string" } },
     series: { type: "array", items: { type: "object", properties: { name: { type: "string" }, values: { type: "array", items: { type: "number" } } }, required: ["name", "values"] } },
@@ -113,6 +113,8 @@ const PPTX_PARAMETERS = {
     subtitle: { type: "string" },
     asOf: { type: "string", description: "Data cut-off date shown on the cover (YYYY-MM-DD)." },
     schemaVersion: { type: "number", description: "Accepted so an UpUp DeckSpec can be passed through unchanged." },
+    theme: { type: "string", enum: [...PPTX_THEMES], description: "Visual theme: business (navy), tech (dark cover, cyan), academic (burgundy), minimal (black/white). Adds a coloured cover and section slides, accent bars, page numbers and KPI cards. Omit for the plain layout." },
+    agenda: { type: "boolean", description: "Insert a 目录 slide listing the section slides after the cover (needs at least two layout=section slides)." },
     sources: {
       type: "array",
       description: "Sources referenced by table/chart sourceId; printed as a footer on the slide that uses them.",
@@ -259,6 +261,7 @@ export function createOfficeExtension({ engine, sessionId, cwd }: OfficeBuiltinC
         "Use ob_pptx for decks, pitches and readouts. One idea per slide: a short title and 3–6 bullets or one table/chart.",
         "Only chart numbers that came from the user or a tool result; give tables/charts a sourceId listed in sources, or add a note block with tone=assumption.",
         "To export an industry analysis, pass run_industry_analysis.deckSpec fields (title, subtitle, asOf, sources, slides) as they are.",
+        "For a finished-looking deck set theme (business for reports, tech for technology topics, academic for research, minimal for clean briefs) and agenda=true when there are section slides.",
       ],
       parameters: PPTX_PARAMETERS,
       executionMode: "sequential",
@@ -271,6 +274,8 @@ export function createOfficeExtension({ engine, sessionId, cwd }: OfficeBuiltinC
             ...(typeof value.subtitle === "string" ? { subtitle: value.subtitle } : {}),
             ...(typeof value.asOf === "string" ? { asOf: value.asOf } : {}),
             ...(Array.isArray(value.sources) ? { sources: value.sources as never } : {}),
+            ...(typeof value.theme === "string" ? { theme: value.theme as never } : {}),
+            ...(typeof value.agenda === "boolean" ? { agenda: value.agenda } : {}),
             slides: (Array.isArray(value.slides) ? value.slides : []) as never,
           },
           { resolveImage: (raw) => workspaceImage(cwd, raw) },

@@ -37,6 +37,6 @@ describe("简洁模式", () => {
     expect(screen.getByText("echo hi")).toBeInTheDocument();
     act(() => useUiPrefs.getState().setPrefs({ conciseMode: true }));
     expect(screen.queryByText("echo hi")).toBeNull();
-    expect(JSON.parse(localStorage.getItem("openbuddy.ui-prefs") ?? "{}")).toEqual({ conciseMode: true });
+    expect(JSON.parse(localStorage.getItem("openbuddy.ui-prefs") ?? "{}")).toEqual({ conciseMode: true, codeAutoPreview: true, followupSuggestions: true });
   });
 });

@@ -61,7 +61,120 @@ export async function allowedPreviewPath(path: string, roots: string[]): Promise
   return null;
 }
 
+/**
+ * `ob-preview://inline/doc?html=…` (20261128-ui §10.3): runs HTML that only exists in
+ * the chat (a code block, a generated snippet) on the same isolated origin as file
+ * previews. srcdoc/blob/data frames would inherit the app's CSP and be blocked, so
+ * the document has to come from this scheme. Nothing outside the page is reachable.
+ */
+export const INLINE_PREVIEW_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' https:",
+  "style-src 'unsafe-inline' https:",
+  'img-src data: blob: https:',
+  'font-src data: https:',
+  'media-src data: blob:',
+  "connect-src 'none'", "frame-src 'none'", "form-action 'none'", "base-uri 'none'",
+].join('; ');
+
+/** Longest inline document served (characters of HTML). */
+export const INLINE_PREVIEW_LIMIT = 512 * 1024;
+
+/**
+ * Reports height, uncaught errors and console errors to the embedding frame. The host
+ * only accepts these from the iframe it created (`event.source`), so the shape is all
+ * that is needed here.
+ */
+export const SANDBOX_RUNTIME = `<script>(function(){
+var post=function(m){m.source="ob-sandbox";try{parent.postMessage(m,"*")}catch(e){}};
+var last=0,size=function(){var h=Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0));if(h!==last){last=h;post({type:"height",height:h})}};
+addEventListener("error",function(e){post({type:"error",message:String(e.message||"脚本错误"),line:e.lineno||0})});
+addEventListener("unhandledrejection",function(e){var r=e.reason;post({type:"error",message:String(r&&r.message||r||"未处理的 Promise 拒绝")})});
+var ce=console.error;console.error=function(){try{post({type:"console",level:"error",text:Array.prototype.map.call(arguments,String).join(" ").slice(0,2000)})}catch(e){}return ce.apply(console,arguments)};
+addEventListener("load",function(){size();if(window.ResizeObserver&&document.body)new ResizeObserver(size).observe(document.body)});
+document.addEventListener("DOMContentLoaded",size);
+/* 选中修改 (20261128-ui §10.4): 仅在父窗口显式开启时高亮并拾取元素，关闭即完全停用。 */
+var pick=false,lastEl=null,pickStyle=null;
+var esc=function(v){return (window.CSS&&CSS.escape)?CSS.escape(v):String(v).replace(/[^a-zA-Z0-9_-]/g,"\\\\$&")};
+var cssPath=function(el){
+  if(!el||el.nodeType!==1)return "";
+  var parts=[];
+  while(el&&el.nodeType===1&&parts.length<8){
+    var sel=el.tagName.toLowerCase();
+    if(el.id){parts.unshift(sel+"#"+esc(el.id));break;}
+    var cls=(el.getAttribute("class")||"").trim().split(/\\s+/).filter(Boolean).slice(0,2);
+    if(cls.length)sel+="."+cls.map(esc).join(".");
+    var p=el.parentElement;
+    if(p){var same=Array.prototype.filter.call(p.children,function(c){return c.tagName===el.tagName});if(same.length>1)sel+=":nth-of-type("+(Array.prototype.indexOf.call(same,el)+1)+")";}
+    parts.unshift(sel);el=p;
+  }
+  return parts.join(" > ");
+};
+var highlight=function(el){
+  if(!pickStyle){
+    pickStyle=document.createElement("style");
+    pickStyle.textContent=".__ob_pick_hover{outline:2px solid #3875c7!important;outline-offset:1px!important;cursor:crosshair!important}";
+    (document.head||document.documentElement).appendChild(pickStyle);
+  }
+  if(lastEl&&lastEl.classList)lastEl.classList.remove("__ob_pick_hover");
+  lastEl=el&&el.nodeType===1?el:null;
+  if(lastEl&&lastEl.classList)lastEl.classList.add("__ob_pick_hover");
+};
+var setPick=function(on){
+  pick=!!on;
+  if(document.documentElement)document.documentElement.style.cursor=pick?"crosshair":"";
+  if(!pick)highlight(null);
+};
+addEventListener("message",function(e){
+  if(e.source!==window.parent)return;
+  var d=e.data;
+  if(!d||d.source!=="ob-sandbox-parent"||d.type!=="picker")return;
+  setPick(d.enabled);
+});
+addEventListener("mouseover",function(e){if(pick)highlight(e.target)});
+addEventListener("mouseout",function(e){if(pick&&e.target===lastEl)highlight(null)});
+addEventListener("click",function(e){
+  if(!pick)return;
+  e.preventDefault();e.stopPropagation();
+  var el=e.target;
+  if(!el||el.nodeType!==1)return;
+  var text=String(el.textContent||"").replace(/\\s+/g," ").trim().slice(0,500);
+  var cls=(el.getAttribute("class")||"").trim().split(/\\s+/).filter(Boolean).join(".");
+  var label=(el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+(cls?"."+cls:"")).slice(0,80);
+  post({type:"select",selector:cssPath(el),label:label,text:text});
+},true);
+})();</script>`;
+
+/** Put the runtime first so it sees errors thrown by the page's own scripts. */
+export function withSandboxRuntime(html: string): string {
+  const head = /<head[^>]*>/i.exec(html);
+  if (head) return html.slice(0, head.index + head[0].length) + SANDBOX_RUNTIME + html.slice(head.index + head[0].length);
+  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
+  if (doctype) return doctype[0] + SANDBOX_RUNTIME + html.slice(doctype[0].length);
+  return SANDBOX_RUNTIME + html;
+}
+
+export function inlinePreviewResponse(url: string): Response {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return new Response('bad request', { status: 400 }); }
+  if (parsed.hostname !== 'inline' || parsed.pathname !== '/doc') return new Response('bad request', { status: 400 });
+  const html = parsed.searchParams.get('html');
+  if (html === null) return new Response('bad request', { status: 400 });
+  if (html.length > INLINE_PREVIEW_LIMIT) return new Response('too large', { status: 413 });
+  const body = withSandboxRuntime(html);
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': INLINE_PREVIEW_CSP,
+    },
+  });
+}
+
 export async function previewResponse(url: string, roots: string[]): Promise<Response> {
+  if (url.startsWith(`${PREVIEW_SCHEME}://inline/`)) return inlinePreviewResponse(url);
   const requested = previewPath(url);
   if (!requested) return new Response('bad request', { status: 400 });
   const path = await allowedPreviewPath(requested, roots);

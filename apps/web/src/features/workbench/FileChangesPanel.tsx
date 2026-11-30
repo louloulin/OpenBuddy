@@ -6,7 +6,7 @@
  */
 import { useMemo } from "react";
 import { aggregateFileChanges, fileIcon, changeStatus } from "@openbuddy/chat-core/file-changes";
-import type { ChatMessage } from "@/features/chat/state/session-store";
+import type { ChatMessage } from "@/features/chat";
 
 interface FileChangesPanelProps {
   messages: ChatMessage[];

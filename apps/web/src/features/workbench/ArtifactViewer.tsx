@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MoreHorizontal, ExternalLink, Pencil, Save, X } from "lucide-react";
+import { MoreHorizontal, ExternalLink, Pencil, Save } from "lucide-react";
 import { invoke, save as saveDialog } from "@openbuddy/client/ipc";
 import { artifactSave, checkpointList, checkpointRead, checkpointRestore, exportTextFile, type ArtifactInfo, type CheckpointRecord } from "@openbuddy/client/agent-client";
 import { copyText } from "@openbuddy/platform/clipboard";
@@ -11,6 +11,8 @@ import { ArtifactFallbackBody, useArtifactFallback } from "./ArtifactFallback";
 import { ArtifactReader } from "./ArtifactReader";
 import { ArtifactShare } from "./ArtifactShare";
 import { DiffBlock } from "./DiffBlock";
+import { AskEditBar } from "./AskEditBar";
+import { formatAskEditSelection, type AskEditRequest, type AskEditTarget } from "./ask-edit";
 import { benchKind, formatSize, isTextKind, KIND_LABEL } from "./bench-kind";
 
 function clock(ms: number): string {
@@ -54,6 +56,23 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
   const [vanished, setVanished] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const baseline = useRef<{ size: number; mtimeMs: number } | null>(null);
+  /** 版本条 (§10.5): chronological snapshots of this file, shown in the title bar. */
+  const [snapshots, setSnapshots] = useState<CheckpointRecord[] | null>(null);
+  /** §10.4 局部修改：html 元素选择模式与当前选中的元素。 */
+  const [pickMode, setPickMode] = useState(false);
+  const [elementTarget, setElementTarget] = useState<AskEditTarget | null>(null);
+  /** 「与上一版对比」：最近两个快照的 diff。 */
+  const [compare, setCompare] = useState<{ before: string; after: string } | null>(null);
+  const [compareBusy, setCompareBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    checkpointList(sessionId, path).then(
+      (list) => { if (alive) setSnapshots([...list].filter((record) => !record.skipped).sort((a, b) => a.at - b.at)); },
+      () => { if (alive) setSnapshots([]); },
+    );
+    return () => { alive = false; };
+  }, [sessionId, path, version]);
 
   const statNow = async () => {
     const stat = await invoke<{ exists?: boolean; size?: number; mtimeMs?: number }>("path_stat", { path });
@@ -97,7 +116,7 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
     baseline.current = await statNow().catch(() => null);
   };
 
-  useEffect(() => { setView("preview"); setSelected(""); }, [path]);
+  useEffect(() => { setView("preview"); setSelected(""); setPickMode(false); setElementTarget(null); setCompare(null); }, [path]);
   useEffect(() => {
     if (!menuOpen) return;
     const close = (e: MouseEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false); };
@@ -145,6 +164,35 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
   const fallback = useArtifactFallback(sessionId, path, gone, version);
   const stats = info && (info.added || info.removed) ? `+${info.added} −${info.removed}` : "";
 
+  /** §10.4：把「选区/选择器 + 修改要求」交给既有 onAskEdit 通道（发送逻辑在聊天侧）。 */
+  const submitAskEdit = (request: AskEditRequest) => {
+    onAskEdit(path, formatAskEditSelection(request, request.instruction), "edit");
+    setSelected("");
+    setElementTarget(null);
+    setPickMode(false);
+  };
+  const commentSelection = () => {
+    if (!selected) return;
+    onAskEdit(path, selected, "comment");
+    setSelected("");
+  };
+  const compareLatest = async () => {
+    const list = snapshots ?? [];
+    if (list.length < 2) { onToast("还没有两个版本可以对比"); return; }
+    setCompareBusy(true);
+    try {
+      const [previous, latest] = list.slice(-2);
+      const read = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).text ?? "（二进制内容）" : "（该版本之后文件不存在）");
+      const before = await read(previous.after);
+      const after = await read(latest.after);
+      setCompare({ before, after });
+    } catch (error) {
+      onToast(`对比失败：${friendlyError(error)}`);
+    } finally {
+      setCompareBusy(false);
+    }
+  };
+
   const menu: Array<{ label: string; run: () => void; hidden?: boolean }> = [
     { label: "用默认应用打开", run: () => void openDefault() },
     { label: "在文件夹中显示", run: () => void reveal() },
@@ -187,12 +235,44 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
             </span>
           </div>
         )}
+        {view !== "edit" && snapshots && snapshots.length > 0 && (
+          <div className="bench-version-bar" role="group" aria-label={`版本 ${snapshots.length} 个`}>
+            {snapshots.slice(-6).map((record, index, shown) => {
+              const versionNumber = snapshots.length - shown.length + index + 1;
+              const latest = index === shown.length - 1;
+              return (
+                <button
+                  key={record.id}
+                  type="button"
+                  className={"bench-version-bar__chip" + (latest ? " is-latest" : "")}
+                  aria-current={latest ? "true" : undefined}
+                  title={`${clock(record.at)} · ${SOURCE_LABEL[record.source]}`}
+                  onClick={() => setView("versions")}
+                >v{versionNumber}</button>
+              );
+            })}
+            {snapshots.length > 6 && <span className="bench-version-bar__more">共 {snapshots.length} 个</span>}
+          </div>
+        )}
         {view === "edit" ? null : (
           <>
             {isTextKind(kind) && !gone && (
               <button type="button" className="bench-btn" onClick={() => setView("edit")} aria-label="编辑"><Pencil size={14} /> 编辑</button>
             )}
             {!gone && <button type="button" className="bench-icon" onClick={() => void openDefault()} aria-label="用默认应用打开" data-tip="用默认应用打开"><ExternalLink size={15} /></button>}
+            {kind === "html" && view === "preview" && (
+              <button
+                type="button"
+                className={"bench-btn" + (pickMode ? " bench-btn--primary" : "")}
+                aria-pressed={pickMode}
+                onClick={() => { setPickMode((value) => !value); setElementTarget(null); }}
+              >{pickMode ? "退出选中修改" : "选中修改"}</button>
+            )}
+            {snapshots && snapshots.length >= 2 && (
+              <button type="button" className="bench-btn" disabled={compareBusy} onClick={() => void compareLatest()}>
+                {compareBusy ? "对比中…" : "与上一版对比"}
+              </button>
+            )}
             <div className="bench-menu" ref={menuRef}>
               <button type="button" className="bench-icon" onClick={() => setMenuOpen((v) => !v)} aria-label="更多操作" aria-expanded={menuOpen} data-tip="更多"><MoreHorizontal size={16} /></button>
               {menuOpen && (
@@ -214,11 +294,23 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
         </div>
       )}
       {selected && view === "preview" && (
-        <div className="bench-selection" role="toolbar" aria-label="选中内容">
-          <span className="bench-selection__count">已选中 {selected.length} 字</span>
-          <button type="button" className="bench-btn bench-btn--primary" onClick={() => { onAskEdit(path, selected, "edit"); setSelected(""); }}>让 Buddy 改这段</button>
-          <button type="button" className="bench-btn" onClick={() => { onAskEdit(path, selected, "comment"); setSelected(""); }}>批注</button>
-          <button type="button" className="bench-icon" onClick={() => setSelected("")} aria-label="取消选择"><X size={14} /></button>
+        <AskEditBar
+          target={{ path, selected }}
+          onCancel={() => setSelected("")}
+          onComment={commentSelection}
+          onSubmit={submitAskEdit}
+        />
+      )}
+      {elementTarget && view === "preview" && (
+        <AskEditBar target={elementTarget} onCancel={() => setElementTarget(null)} onSubmit={submitAskEdit} />
+      )}
+      {compare && view === "preview" && (
+        <div className="bench-compare-panel" role="region" aria-label="与上一版对比">
+          <div className="bench-compare-panel__head">
+            <span>与上一版对比</span>
+            <button type="button" className="bench-icon" aria-label="关闭对比" onClick={() => setCompare(null)}>×</button>
+          </div>
+          <DiffBlock before={compare.before} after={compare.after} />
         </div>
       )}
       <div className="bench-viewer__body">
@@ -238,7 +330,15 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
             </div>
           </div>
         ) : (
-          <ArtifactPreview path={path} version={version + reloadKey} mode={mode} onModeChange={setMode} onSelectText={isTextKind(kind) ? setSelected : undefined} />
+          <ArtifactPreview
+            path={path}
+            version={version + reloadKey}
+            mode={mode}
+            onModeChange={setMode}
+            onSelectText={isTextKind(kind) ? setSelected : undefined}
+            picker={kind === "html" && pickMode}
+            onSelectElement={kind === "html" ? (info) => setElementTarget({ path, selector: info.selector, label: info.label, text: info.text }) : undefined}
+          />
         )}
       </div>
       {readerOpen && (

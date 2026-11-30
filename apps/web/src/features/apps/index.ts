@@ -6,5 +6,6 @@
  */
 export { AppSwitcher } from "./AppSwitcher";
 export { AppsPanel } from "./AppsPanel";
+export { AppInstallConfirm } from "./AppInstallConfirm";
 export { useAppsStore } from "./state/apps-store";
 export { useCurrentApp } from "./useCurrentApp";

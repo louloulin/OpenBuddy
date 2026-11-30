@@ -140,9 +140,13 @@ export async function runArtifactFlows({ page, app, call, checkpoint, writeFile,
   assert.ok(await cloudItemInPanel.isDisabled(), 'cloud link stays honestly disabled');
   assert.ok(await localOpen.isEnabled() && await localReveal.isEnabled(), 'local share actions are real');
   await page.screenshot({ path: 'release/ui-share-visibility.png' });
-  await page.keyboard.press('Escape');
-  // Escape 关闭分享弹窗有卸载动画：等遮罩真正消失再点顶栏，避免竞态抖动。
-  await page.locator('.ec-modal-overlay').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+  // Escape 关闭分享弹窗有卸载动画：等遮罩真正消失再点顶栏。焦点偶尔不在弹窗内时 Escape 会落空，重按几次。
+  const overlay = page.locator('.ec-modal-overlay');
+  for (let i = 0; i < 4 && await overlay.isVisible().catch(() => false); i++) {
+    if (i > 0) await sharePanel.click({ position: { x: 4, y: 4 } }).catch(() => {});
+    await page.keyboard.press('Escape');
+    await overlay.waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
+  }
   await page.getByRole('button', { name: '收起右侧栏' }).click();
   checkpoint('share shows local-only visibility with real local actions (G3-4)', { visibility: visibilityText.slice(0, 40) });
 

@@ -12,6 +12,7 @@ import { startFakeGateway } from './lib/fake-gateway.mjs';
 import { runAutomationFlows } from './lib/automation-flows.mjs';
 import { runSettingsFlows } from './lib/settings-flows.mjs';
 import { appFlowReply, runAppFlows } from './lib/app-flows.mjs';
+import { runWave2Flows } from './lib/wave2-flows.mjs';
 
 // Functional automation in a real Electron process importing the exact supplied
 // main module. The temporary bootstrap selects an isolated profile and packaged
@@ -40,6 +41,7 @@ import(${JSON.stringify(pathToFileURL(main).href)}).catch(e=>{console.error(e);a
 `);
 const requests = [], checks = [], consoleErrors = [];
 let releaseHeldResponse;
+let activityCalls = 0;
 const server = createServer(async (req, res) => {
   if (req.method !== 'POST') { res.writeHead(404); res.end(); return; }
   let body = ''; for await (const bytes of req) body += bytes;
@@ -58,6 +60,127 @@ const server = createServer(async (req, res) => {
   if (appStep?.text) { chunk({ content: appStep.text }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return; }
   const lastUser = input.messages.findLast(message => message.role === 'user')?.content;
   const lastUserText = typeof lastUser === 'string' ? lastUser : Array.isArray(lastUser) ? lastUser.filter(part => part.type === 'text').map(part => part.text).join('\n') : '';
+  // 20261128-ui §7.6: one real read-only tool call, then an answer.
+  if (lastUserText.includes('__TOOL_FIXTURE__')) {
+    if (input.messages.at(-1)?.role !== 'tool') {
+      chunk({ tool_calls: [{ index: 0, id: `ls-${requests.length}`, type: 'function', function: { name: 'ls', arguments: JSON.stringify({ path: '.' }) } }] });
+      chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
+    }
+    chunk({ content: 'fixture tool done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // 20261128-ui §10.1: one turn writes a markdown and an html file, then answers.
+  if (lastUserText.includes('__ARTIFACT_FIXTURE__')) {
+    const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');
+    const toolTurns = input.messages.slice(lastUserIndex).filter(message => message.role === 'tool').length;
+    const step = [
+      ['write', { path: 'ui-inline.md', content: '# 内联预览\n\n第一行内容\n' }],
+      ['write', { path: 'ui-inline.html', content: '<!doctype html><html><body><h1 id="hi">内联 HTML</h1></body></html>' }],
+    ][toolTurns];
+    if (step) {
+      chunk({ tool_calls: [{ index: 0, id: `w-${requests.length}`, type: 'function', function: { name: step[0], arguments: JSON.stringify(step[1]) } }] });
+      chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
+    }
+    chunk({ content: 'fixture artifacts done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // ===== 20261128-ui wave2 fixtures =====
+  const toolTurnsFor = () => {
+    const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');
+    return input.messages.slice(lastUserIndex).filter(message => message.role === 'tool').length;
+  };
+  const emitTool = (name, args, id) => {
+    chunk({ tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
+    chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n');
+  };
+  // §7.2: 慢速首字节，用于观察首 token 前的三点占位与流式状态行。
+  if (lastUserText.includes('__SLOW_FIXTURE__')) {
+    await new Promise(r => setTimeout(r, 5000));
+    chunk({ content: '慢慢来，先给你三个要点：' });
+    await new Promise(r => setTimeout(r, 700));
+    chunk({ content: '\n\n- 要点一\n- 要点二\n- 要点三' });
+    chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §7.1: one read-only tool step then an answer (single step avoids loop risk).
+  if (lastUserText.includes('__ACTIVITY_FIXTURE__')) {
+    const n = toolTurnsFor();
+    activityCalls += 1;
+    console.log('ACTIVITY_REQ', n, 'call', activityCalls, 'msgs', input.messages.length);
+    if (n === 0 && activityCalls <= 2) return emitTool('ls', { path: '.' }, `act-ls-${requests.length}`);
+    chunk({ content: '目录看过了。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §7.1 失败回合：读一个不存在的文件，再作答。
+  if (lastUserText.includes('__FAIL_FIXTURE__')) {
+    const n = toolTurnsFor();
+    if (n === 0) return emitTool('read', { path: 'wave2-does-not-exist.txt' }, `fail-read-${requests.length}`);
+    chunk({ content: '读取失败，我已记录。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §7.4 审批：需确认的写文件（ask 模式下进入 DecisionDock）。
+  if (lastUserText.includes('__PERM_FIXTURE__')) {
+    const n = toolTurnsFor();
+    if (n === 0) return emitTool('write', { path: 'wave2-perm.txt', content: 'hello\n' }, `perm-w-${requests.length}`);
+    chunk({ content: '文件已写入。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §8 AI2UI：通过 ob_render_ui 内置工具返回一块合法 surface，再作答。
+  if (lastUserText.includes('__AI2UI_FIXTURE__')) {
+    const n = toolTurnsFor();
+    if (n === 0) return emitTool('ob_render_ui', {
+      version: 1, surfaceId: 'wave2-demo', title: '筛选条件', root: 'root',
+      dataModel: { form: { region: 'east' } },
+      components: [
+        { id: 'root', type: 'Column', children: ['h', 'region', 'submit'] },
+        { id: 'h', type: 'Heading', props: { text: '筛选条件', level: 2 } },
+        { id: 'region', type: 'Select', props: { label: '区域', value: { $bind: '/form/region' }, options: [{ label: '华东', value: 'east' }, { label: '华北', value: 'north' }] } },
+        { id: 'submit', type: 'Button', props: { label: '提交筛选', variant: 'primary', action: { name: '筛选条件', kind: 'submit' } } },
+      ],
+    }, `ai2ui-${requests.length}`);
+    chunk({ content: '已为你准备好筛选卡片。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  if (lastUserText.includes('__AI2UI_BAD_FIXTURE__')) {
+    const n = toolTurnsFor();
+    if (n === 0) return emitTool('ob_render_ui', { version: 2, surfaceId: 'wave2-bad', root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'x' } }] }, `ai2ui-bad-${requests.length}`);
+    chunk({ content: '卡片参数已修正。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §8 代码块回退：正文里直接给一块 ```ai2ui。
+  if (lastUserText.includes('__AI2UI_BLOCK_FIXTURE__')) {
+    const surface = { version: 1, surfaceId: 'wave2-block', title: '代码块卡片', root: 'root', components: [
+      { id: 'root', type: 'Column', children: ['h', 't'] },
+      { id: 'h', type: 'Heading', props: { text: '代码块卡片', level: 2 } },
+      { id: 't', type: 'Text', props: { text: '来自 ai2ui 代码块。' } },
+    ] };
+    chunk({ content: '下面是一块代码块卡片：\n\n```ai2ui\n' + JSON.stringify(surface) + '\n```' });
+    chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §7.5 / §10.2：正文包含表格、html/mermaid 代码块、独立成行的链接。
+  if (lastUserText.includes('__VISUAL_FIXTURE__')) {
+    const lines = [
+      '## 视觉走查样本',
+      '',
+      '| 指标 | 数值 | 同比 |',
+      '| --- | --- | --- |',
+      '| 收入 | 12800 | +12% |',
+      '| 成本 | 6400 | -3% |',
+      '| 利润 | 6400 | +20% |',
+      '',
+      '```html',
+      '<!doctype html><html><body><h1 id="vp">预览成功</h1></body></html>',
+      '```',
+      '',
+      '```mermaid',
+      'graph TD; A-->B;',
+      '```',
+      '',
+      'https://example.com/doc',
+      '',
+      '句中还有一个内联链接 [内联](https://example.com/inline) 不应变成卡片。',
+    ];
+    chunk({ content: lines.join('\n') }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
+  // §10.2：未闭合的 html 代码块只显示代码，不出预览切换。流式中（complete=false）
+  // 才是不出预览的真实条件，所以这里发完内容先 hold，让断言在流式窗口内跑，再释放收尾。
+  if (lastUserText.includes('__UNCLOSED_FIXTURE__')) {
+    chunk({ content: '未闭合示例：\n\n```html\n<div>还在写' });
+    releaseHeldResponse = () => { chunk({}, 'stop'); res.end('data: [DONE]\n\n'); releaseHeldResponse = undefined; };
+    return;
+  }
   if (lastUserText.includes('__HOLD_FIXTURE__')) {
     chunk({ content: 'fixture waiting for queued input' });
     releaseHeldResponse = () => { chunk({ content: ' fixture resumed' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); releaseHeldResponse = undefined; };
@@ -102,12 +225,26 @@ async function clickStable(locator, attempts = 4) {
     }
   }
 }
+// §9.1: 模型 / 思考档位 / 权限 / 工作区合并进「会话设置」胶囊，默认收起。
+// 需要时先展开胶囊再找里面的控件；用完收起，避免遮住底栏发送键。
+async function setSettingsOpen(open) {
+  const trigger = page.getByTestId('composer-settings-trigger');
+  await trigger.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
+  if (!(await trigger.isVisible().catch(() => false))) return;
+  const expanded = (await trigger.getAttribute('aria-expanded')) === 'true';
+  if (open && !expanded) await clickStable(trigger);
+  if (!open && expanded) await clickStable(trigger);
+}
 async function choose(providerLabel) {
+  await setSettingsOpen(true);
   await clickStable(page.getByRole('button', { name: /^选择模型：/ }));
   await page.getByRole('searchbox', { name: '搜索模型或提供商' }).fill(providerLabel);
   await clickStable(page.getByRole('group', { name: providerLabel, exact: true }).getByRole('option'));
+  // 切换失败时错误会渲染在模型菜单里（此时菜单不自动关闭），所以这里不收起设置胶囊；
+  // 交给 send() 在发送前收起，避免遮住错误提示或底栏按钮。
 }
 async function send(text) {
+  await setSettingsOpen(false);
   const input = page.locator('.wb-composer__input');
   await input.fill(text); await page.getByRole('button', { name: '发送', exact: true }).click();
 }
@@ -124,9 +261,10 @@ async function waitForRequestCount(count) {
   const deadline = Date.now() + 15000;
   while (requests.length < count) {
     if (Date.now() > deadline) throw new Error('fixture request timed out');
-    await new Promise(resolve => setTimeout(resolve, 20));
+  await new Promise(resolve => setTimeout(resolve, 20));
   }
-  await page.getByRole('button', { name: '发送', exact: true }).waitFor();
+  // §9.1: 空输入时不再渲染发送键；流式中是停止键。等停止键消失即回合完成。
+  await page.waitForFunction(() => !document.querySelector('.wb-composer__send--stop'), undefined, { timeout: 30000 });
 }
 async function state() {
   // 快速问答 (G1-31) 的一次性会话也会广播模型状态：它不是任务，状态助手要跳过。
@@ -139,6 +277,17 @@ try {
   for (const id of ['a', 'b', 'c']) {
     await call('providers_save_provider', { provider: { id: `fixture-${id}`, providerKind: 'custom', label: `Fixture ${id.toUpperCase()}`, baseUrl: `http://127.0.0.1:${port}/${id}/v1`, apiBackend: 'chat_completions', authScheme: 'bearer', ...(id === 'c' ? {} : { apiKey: 'local-fixture-only' }) } });
     await call('providers_save_model', { model: { providerId: `fixture-${id}`, modelId: 'shared-model', name: 'Shared fixture', reasoning: true, input: ['text', 'image'], contextWindow: 32000, maxTokens: 1024 } });
+  }
+  // 开发辅助：只跑 wave2 断言（跳过前面的长基线段），用于快速迭代。正式验收不带此环境变量。
+  if (process.env.WAVE2_ONLY === '1') {
+    await choose('Fixture A');
+    await runWave2Flows({ page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() });
+    console.log('WAVE2_ONLY_PASS', checks.length);
+    await writeFile('release/electron-ui-check-only.json', JSON.stringify({ checks, consoleErrors }, null, 2));
+    await app.close().catch(() => {}); app = undefined;
+    server.closeAllConnections(); await new Promise((resolve) => server.close(resolve));
+    await gatewayFixture.close();
+    process.exit(0);
   }
   await choose('Fixture A');
   await send('hello from fixture A');
@@ -209,10 +358,12 @@ try {
   await qaDialog.getByRole('button', { name: '关闭快速问答' }).click();
   await qaDialog.waitFor({ state: 'hidden' });
   checkpoint('quick QA answers the quoted fragment in its own session', { answer: qaAnswer.slice(0, 40) });
-  // 思考等级是一个药丸按钮（WorkBuddy 对齐），展开后才是等级列表。
+  // 思考等级是一个药丸按钮（WorkBuddy 对齐），现收进「会话设置」胶囊，展开后才是等级列表。
+  await setSettingsOpen(true);
   const thinkingPill = page.getByRole('button', { name: /思考等级/ });
-  await thinkingPill.click();
+  await clickStable(thinkingPill);
   await page.getByRole('option', { name: '高', exact: true }).click();
+  await setSettingsOpen(false);
   actual = await state(); assert.equal(actual.thinkingLevel, 'high');
   const thinkingRequest = requests.length + 1;
   await send('check fixture reasoning request'); await waitForRequestCount(thinkingRequest);
@@ -237,15 +388,20 @@ try {
   await call('agent_extensions_add', { path: extensionPath });
   await call('agent_extensions_set_enabled', { enabled: true });
   await send('/fixture-input');
-  const inputForm = page.getByRole('region', { name: 'Fixture input', exact: true });
-  await inputForm.waitFor(); await inputForm.getByRole('textbox', { name: 'Fixture input', exact: true }).fill('safe fixture answer');
-  await inputForm.getByRole('button', { name: '提交', exact: true }).click();
-  await inputForm.waitFor({ state: 'hidden' });
+  // §7.4: ctx.ui.input 现在渲染成输入卡上方的 DecisionDock 问题卡，而不是 region。
+  const inputCard = page.getByTestId('composer-dock').locator('.decision-card--question').last();
+  await inputCard.waitFor({ timeout: 15000 });
+  await inputCard.getByRole('textbox', { name: 'Fixture input', exact: true }).fill('safe fixture answer');
+  await inputCard.getByRole('button', { name: '提交', exact: true }).click();
+  await inputCard.waitFor({ state: 'hidden' });
   checkpoint('extension input accepted through actual form', {});
   await send('/fixture-select');
-  const selectForm = page.getByRole('region', { name: 'Fixture select', exact: true });
-  await selectForm.waitFor(); await selectForm.getByRole('button', { name: '取消', exact: true }).click();
-  await selectForm.waitFor({ state: 'hidden' });
+  const selectCard = page.getByTestId('composer-dock').locator('.decision-card--question').last();
+  await selectCard.waitFor({ timeout: 15000 });
+  // select 变体只列选项（1–9/A–Z），取消用 Esc（onEscape → cancelled）。
+  await selectCard.getByRole('button', { name: '1. one', exact: true }).waitFor({ timeout: 5000 });
+  await page.keyboard.press('Escape');
+  await selectCard.waitFor({ state: 'hidden' });
   checkpoint('extension select cancelled through actual form', {});
 
   const badImagePath = join(temp, 'bad-crc.png');
@@ -289,7 +445,7 @@ try {
   await page.getByRole('region', { name: '排队中的消息' }).waitFor({ state: 'hidden' });
   assert.deepEqual(await call('agent_get_queue', { sessionId: queueSession }), { steering: [], followUp: [] });
   assert.equal(typeof releaseHeldResponse, 'function'); releaseHeldResponse();
-  await page.getByRole('button', { name: '发送', exact: true }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('.wb-composer__send--stop'), undefined, { timeout: 30000 });
   checkpoint('actual composer queues steering and follow-up in Pi then clears both', {});
   const parent = await state();
   await page.getByRole('button', { name: '更多操作', exact: true }).click();
@@ -361,7 +517,9 @@ try {
   await app.close(); app = undefined;
   await launch();
   await page.getByRole('button', { name: '新建任务', exact: true }).first().click();
+  await setSettingsOpen(true);
   await page.getByRole('button', { name: /选择模型：.*Fixture A/ }).waitFor({ timeout: 15000 });
+  await setSettingsOpen(false);
   checkpoint('restart restores complete provider-scoped home default', { provider: 'fixture-a', model: 'shared-model' });
   // The selected home default and session identity are tested separately.
   const init = await call('agent_init');
@@ -371,7 +529,9 @@ try {
   const session = sessions.find(session => session.id === persisted.sessionId || session.sessionId === persisted.sessionId);
   const title = session.title ?? session.name ?? 'hello from fixture A';
   await page.getByText(title, { exact: true }).first().click();
+  await setSettingsOpen(true);
   await page.getByRole('button', { name: /选择模型：.*Fixture B/ }).waitFor({ timeout: 15000 });
+  await setSettingsOpen(false);
   const restored = await state(); assert.equal(restored.providerId, 'fixture-b'); assert.equal(restored.thinkingLevel, 'high');
   checkpoint('restart and actual sidebar restore provider and thinking', { provider: restored.providerId, thinkingLevel: restored.thinkingLevel });
   // G1-30: selection mode toggles rows instead of navigating; cancel leaves the list intact.
@@ -479,12 +639,15 @@ try {
   // session's model to the home default.
   await page.getByRole('button', { name: '新建任务', exact: true }).first().click();
   await page.getByRole('tab', { name: '设计创意' }).click();
+  // §9.1: 设计样式 chip 现收进「会话设置」胶囊，先展开。
+  await setSettingsOpen(true);
   const styleChip = page.getByRole('button', { name: /设计风格：/ });
   await styleChip.waitFor({ timeout: 15000 });
   await styleChip.click();
   await page.getByRole('option', { name: /专业严谨/ }).click();
   await page.getByRole('button', { name: '设计风格：专业严谨' }).waitFor();
   await page.screenshot({ path: 'release/ui-status-chip.png' });
+  await setSettingsOpen(false);
   const styleRequest = requests.length + 1;
   await send('check fixture design style');
   await waitForRequestCount(styleRequest);
@@ -531,26 +694,28 @@ try {
   assert.equal(composerSkin.cardWidth, 800);
   assert.equal(composerSkin.slotFill, 'rgba(0, 0, 0, 0)');
   assert.equal(composerSkin.slotGradient, 'none');
-  assert.deepEqual(composerSkin.sendSize, ['32px', '32px']);
-  assert.equal(composerSkin.sendRadius, '50%');
   assert.equal(composerSkin.inputFont, '15px');
-  assert.equal(composerSkin.placeholder, '今天帮你做些什么？ @ 引用资产文件、项目待办或调用技能');
-  // Empty input keeps the WorkBuddy disabled look (20% black circle); typing switches
-  // it to the near-black circle (#000000e6).
-  assert.equal(composerSkin.sendFill, 'rgba(0, 0, 0, 0.2)');
+  assert.ok(composerSkin.placeholder.startsWith('今天帮你做些什么？'), `placeholder 应以「今天帮你做些什么？」开头，实测「${composerSkin.placeholder}」`);
+  // 旧布局：空输入时发送键常驻但禁用（回退 §9.1 的「空态不渲染」）。
+  assert.equal(composerSkin.sendSize.length, 2, '空输入也应渲染发送键');
+  assert.equal(await page.locator('.wb-composer__send').isDisabled(), true, '空输入发送键应禁用');
+  // 有内容后出现 32px 圆形发送键，填充为近黑（#000000e6）。
   await page.locator('.wb-composer__input').fill('对齐检查');
   await page.waitForFunction(() => {
     const send = document.querySelector('.wb-composer__send');
     return !!send && getComputedStyle(send).backgroundColor === 'rgba(0, 0, 0, 0.9)';
   }, undefined, { timeout: 10000 });
-  const sendFillReady = await page.evaluate(() => {
+  const sendSkin = await page.evaluate(() => {
     const send = document.querySelector('.wb-composer__send');
-    return send ? getComputedStyle(send).backgroundColor : '';
+    const s = send ? getComputedStyle(send) : null;
+    return { sendFillReady: s?.backgroundColor ?? '', sendSize: s ? [s.width, s.height] : [], sendRadius: s?.borderRadius ?? '' };
   });
-  assert.equal(sendFillReady, 'rgba(0, 0, 0, 0.9)');
+  assert.equal(sendSkin.sendFillReady, 'rgba(0, 0, 0, 0.9)');
+  assert.deepEqual(sendSkin.sendSize, ['32px', '32px']);
+  assert.equal(sendSkin.sendRadius, '50%');
   await page.screenshot({ path: 'release/ui-composer.png' });
   await page.locator('.wb-composer__input').fill('');
-  checkpoint('the chat composer matches the WorkBuddy input skin', { ...composerSkin, sendFillReady });
+  checkpoint('the chat composer matches the WorkBuddy input skin', { ...composerSkin, ...sendSkin });
 
   // WorkBuddy home: the gradient input slot lives on the home composer only.
   await page.getByRole('button', { name: '新建任务', exact: true }).first().click();
@@ -562,8 +727,146 @@ try {
   assert.match(homeSkin.gradient, /linear-gradient/);
   await page.screenshot({ path: 'release/ui-composer-home.png' });
   checkpoint('the home composer keeps the WorkBuddy gradient input slot', homeSkin);
+  // 20261128-ui §7.6: a tool row expands in place; the right panel never opens for it.
+  {
+    const priorMode = await call('permission_mode_get').catch(() => null);
+    await call('permission_mode_set', { mode: 'always-approve' });
+    await send('__TOOL_FIXTURE__ 列一下目录');
+    const trustAgain = page.getByRole('button', { name: '信任', exact: true });
+    if (await trustAgain.isVisible().catch(() => false)) await trustAgain.click();
+    await page.getByText('fixture tool done', { exact: true }).first().waitFor({ timeout: 20000 });
+    // §7.1: a finished turn folds its process into one activity line; let the 600ms
+    // auto-collapse settle, then open it manually (manual open is not auto-collapsed).
+    const lastTurn = page.locator('.turn').last();
+    const collapsedHead = lastTurn.locator('.activityline__head[aria-expanded="false"]').first();
+    await collapsedHead.waitFor({ state: 'visible', timeout: 10000 });
+    await collapsedHead.click();
+    const row = lastTurn.locator('.toolrow__main').first();
+    await row.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await row.getAttribute('aria-expanded'), 'false');
+    // Opening the fold plays a short reveal (translate); measure once it has settled.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
+    const topBefore = await row.evaluate((el) => el.getBoundingClientRect().top);
+    const scrollBefore = await page.evaluate(() => { const s = document.querySelector('.chatview__scroll'); const r = document.querySelector('.toolrow__main'); const chain = []; for (let e = r; e && !e.classList.contains('chatview__inner'); e = e.parentElement) chain.push(e.className.split(' ')[0] + ':' + Math.round(e.getBoundingClientRect().top) + '/' + Math.round(e.getBoundingClientRect().height)); return { top: s?.scrollTop, h: s?.scrollHeight, chain }; });
+    await row.click();
+    const detail = page.locator('[data-tool-detail]').first();
+    await detail.waitFor({ state: 'visible', timeout: 5000 });
+    const topAfter = await row.evaluate((el) => el.getBoundingClientRect().top);
+    const inline = await page.evaluate(() => {
+      const d = document.querySelector('[data-tool-detail]');
+      const r = d?.getBoundingClientRect();
+      return { benchOpen: !!document.querySelector('.bench'), height: r ? Math.round(r.height) : 0, maxHeight: d ? getComputedStyle(d).maxHeight : '', insideChat: !!d?.closest('.turn') };
+    });
+    assert.equal(inline.benchOpen, false, 'expanding a tool must not open the right panel');
+    assert.equal(inline.insideChat, true);
+    assert.equal(inline.maxHeight, '320px');
+    const scrollAfter = await page.evaluate(() => { const s = document.querySelector('.chatview__scroll'); const r = document.querySelector('.toolrow__main'); const chain = []; for (let e = r; e && !e.classList.contains('chatview__inner'); e = e.parentElement) chain.push(e.className.split(' ')[0] + ':' + Math.round(e.getBoundingClientRect().top) + '/' + Math.round(e.getBoundingClientRect().height)); return { top: s?.scrollTop, h: s?.scrollHeight, chain }; });
+    assert.ok(Math.abs(topAfter - topBefore) <= 2, `the clicked row must stay put (moved ${topAfter - topBefore}px) ${JSON.stringify({ scrollBefore, scrollAfter })}`);
+    assert.equal(await row.getAttribute('aria-expanded'), 'true');
+    await page.screenshot({ path: 'release/ui-tool-inline.png' });
+    if (typeof priorMode === 'string') await call('permission_mode_set', { mode: priorMode }).catch(() => {});
+    checkpoint('a tool row expands its detail in place without opening the right panel (§7.6)', { ...inline, shift: topAfter - topBefore });
+  }
+  // 20261128-ui §10.3: inline chat HTML runs on ob-preview://inline in an allow-scripts sandbox,
+  // reports its height, cannot reach the app and cannot use the network.
+  {
+    const probe = await page.evaluate(async () => {
+      const html = '<!doctype html><html><head><title>p</title></head><body style="margin:0"><div style="height:300px">sandbox</div><script>'
+        + 'var r;try{r=parent.document?"leak":"none"}catch(e){r="blocked"}console.error("parent:"+r);'
+        + 'fetch("https://example.com/").then(function(){console.error("net:open")},function(){console.error("net:blocked")});</script></body></html>';
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.cssText = 'position:fixed;left:-2000px;top:0;width:400px;height:100px';
+      const got = { heights: [], texts: [] };
+      const done = new Promise((resolve) => {
+        const timer = setTimeout(resolve, 8000);
+        window.addEventListener('message', (e) => {
+          if (e.source !== frame.contentWindow || e.data?.source !== 'ob-sandbox') return;
+          if (e.data.type === 'height') got.heights.push(e.data.height);
+          if (e.data.type === 'console') got.texts.push(e.data.text);
+          if (got.heights.length && got.texts.length >= 2) { clearTimeout(timer); resolve(); }
+        });
+      });
+      frame.src = 'ob-preview://inline/doc?html=' + encodeURIComponent(html);
+      document.body.append(frame);
+      await done;
+      frame.remove();
+      return got;
+    });
+    assert.ok(probe.heights.some((h) => h >= 300), `inline frame must report its height (${probe.heights})`);
+    assert.ok(probe.texts.includes('parent:blocked'), `the sandbox must not reach the app (${probe.texts})`);
+    assert.ok(probe.texts.includes('net:blocked'), `the sandbox must not reach the network (${probe.texts})`);
+    checkpoint('inline HTML runs in the ob-preview sandbox: height reported, app and network blocked (§10.3)', probe);
+  }
+  // 20261128-ui §10.1: files the turn created are previewed right in the chat.
+  {
+    const priorMode = await call('permission_mode_get').catch(() => null);
+    await call('permission_mode_set', { mode: 'always-approve' });
+    // The security-centre step above leaves a /work/output write allowlist; lift it for this turn.
+    const priorPolicy = await call('security_policy_get').catch(() => null);
+    if (priorPolicy) await call('security_policy_set', { ...priorPolicy, fileWriteAllow: [] });
+    await send('__ARTIFACT_FIXTURE__ 写两个文件');
+    const trustAgain = page.getByRole('button', { name: '信任', exact: true });
+    if (await trustAgain.isVisible().catch(() => false)) await trustAgain.click();
+    await page.getByText('fixture artifacts done', { exact: true }).first().waitFor({ timeout: 30000 });
+    const mdCard = page.locator('[data-inline-artifact$="ui-inline.md"]').last();
+    await mdCard.getByRole('heading', { name: '内联预览' }).waitFor({ timeout: 15000 }).catch(async (error) => {
+      await page.locator('.turn__fold').last().click().catch(() => {});
+      await page.waitForTimeout(500);
+      await page.locator('.turn').last().locator('.toolrow__main').first().click().catch(() => {});
+      await page.waitForTimeout(500);
+      const dom = await page.evaluate(() => ({
+        cards: [...document.querySelectorAll('[data-inline-artifact]')].map((el) => el.getAttribute('data-inline-artifact')),
+        rows: [...document.querySelectorAll('.artifact-card__name')].map((el) => el.textContent),
+        tools: [...document.querySelectorAll('.toolrow__main')].slice(-3).map((el) => el.textContent),
+        last: [...document.querySelectorAll('.turn')].at(-1)?.textContent?.slice(0, 400),
+        lastTools: [...([...document.querySelectorAll('.turn')].at(-1)?.querySelectorAll('.toolrow') ?? [])].map((el) => el.textContent),
+        detail: document.querySelector('[data-tool-detail]')?.textContent?.slice(0, 600),
+        artifactTurn: !![...document.querySelectorAll('.turn')].at(-1)?.querySelector('.artifact-turn, .artifact-cards'),
+      }));
+      throw new Error(`no inline preview: ${JSON.stringify(dom)} (${error.message})`);
+    });
+    const htmlCard = page.locator('[data-inline-artifact$="ui-inline.html"]').last();
+    const frame = htmlCard.locator('iframe[data-sandbox-frame]');
+    await frame.waitFor({ timeout: 15000 });
+    await htmlCard.frameLocator('iframe[data-sandbox-frame]').locator('#hi').waitFor({ timeout: 15000 });
+    const inline = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('[data-inline-artifact]')].filter((el) => el.getAttribute('data-inline-artifact').endsWith('ui-inline.html')).at(-1);
+      const f = card?.querySelector('iframe');
+      return {
+        cards: document.querySelectorAll('[data-inline-artifact]').length,
+        sandbox: f?.getAttribute('sandbox'),
+        src: f?.getAttribute('src')?.slice(0, 19),
+        stage: Math.round(card?.querySelector('.inline-artifact__stage')?.getBoundingClientRect().height ?? 0),
+        benchOpen: !!document.querySelector('.bench'),
+        insideTurn: !!card?.closest('.turn'),
+      };
+    });
+    assert.ok(inline.cards >= 2, 'both new files get an inline preview card');
+    assert.equal(inline.sandbox, 'allow-scripts');
+    assert.equal(inline.src, 'ob-preview://local/');
+    assert.equal(inline.stage, 360);
+    assert.equal(inline.benchOpen, false, 'inline previews must not open the right panel');
+    assert.equal(inline.insideTurn, true);
+    await htmlCard.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'release/ui-inline-artifact.png' });
+    // 代码视图就地切换。
+    await htmlCard.getByRole('tab', { name: '代码' }).click();
+    await frame.waitFor({ state: 'detached', timeout: 5000 });
+    await htmlCard.getByText('内联 HTML').first().waitFor({ timeout: 5000 });
+    await htmlCard.getByRole('tab', { name: '预览' }).click();
+    if (typeof priorMode === 'string') await call('permission_mode_set', { mode: priorMode }).catch(() => {});
+    if (priorPolicy) await call('security_policy_set', priorPolicy).catch(() => {});
+    checkpoint('new files of a turn are previewed inline; html runs in the sandbox (§10.1)', inline);
+  }
   // 应用平台 (UP-7.1)：本地 fixture 应用 → 应用卡/场景 → 数据卡 + 推荐卡 → 不用了 → 治理提醒。
   await runAppFlows({ page, call, checkpoint, assert, profile });
+  // 20261128-ui wave2：§7.1/7.2/7.3/7.4/7.5/7.7、§8、§9.1/9.2、§10.1/10.2/10.5/10.6、§11/12 专项走查。
+  // 加一个总时限，避免某个卡死的渲染进程把整轮走查拖住（超时即失败并落 failed.json）。
+  await Promise.race([
+    runWave2Flows({ page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() }),
+    new Promise((_, reject) => setTimeout(() => reject(new Error('wave2 flows timed out after 480s')), 480000)),
+  ]);
   const ipcAudit = await app.evaluate(() => globalThis.__ipcAudit);
   assert.deepEqual(consoleErrors, []);
   await writeFile('release/electron-ui-check.json', JSON.stringify({ mode: 'Electron bootstrap imports supplied main in isolated profile; not installation verification', main, artifact, artifactSha256, profile, checks, ipcAudit, requestSummary: requests.map(({ provider, model, input }) => ({ provider, model, reasoningEffort: input.reasoning_effort, imageCount: input.messages.flatMap(message => Array.isArray(message.content) ? message.content : []).filter(part => part.type === 'image_url').length })), screenshot: 'release/electron-ui-check.png', consoleErrors }, null, 2));

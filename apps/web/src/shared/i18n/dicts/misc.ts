@@ -25,6 +25,10 @@ export const miscZh: Record<string, string> = {
   "personalize.reset": "重置",
   "personalize.concise": "简洁模式",
   "personalize.conciseHint": "回复完成后把思考与工具步骤折叠成一行「已完成 · 用时」，只留最终答案",
+  "personalize.codeAutoPreview": "代码块自动预览",
+  "personalize.codeAutoPreviewHint": "html/svg 代码块完成后自动显示预览，可随时切回源码；超过 200KB 的代码块保持源码",
+  "personalize.followups": "追问建议",
+  "personalize.followupsHint": "回合结束后显示最多 3 条可点击的下一步建议；有编辑或命令的回合不生成",
 
   // ---------- 快捷键 ----------
   "shortcuts.title": "快捷键",
@@ -106,6 +110,10 @@ export const miscEn: Record<string, string> = {
   "personalize.reset": "Reset",
   "personalize.concise": "Concise mode",
   "personalize.conciseHint": "Collapse thinking and tool steps into a single “Done · took” line once a reply finishes, keeping only the final answer",
+  "personalize.codeAutoPreview": "Auto-preview code blocks",
+  "personalize.codeAutoPreviewHint": "Show a live preview once an html/svg code block finishes; switch back to source anytime. Blocks over 200 KB stay as source.",
+  "personalize.followups": "Follow-up suggestions",
+  "personalize.followupsHint": "Show up to three next-step chips after a turn; turns with edits or commands get none.",
 
   // ---------- Shortcuts ----------
   "shortcuts.title": "Shortcuts",

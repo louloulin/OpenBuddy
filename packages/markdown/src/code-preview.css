@@ -1,0 +1,45 @@
+/* 代码块就地运行 / 换行 (20261128-ui §10.2 / §7.5) */
+
+/* 预览 / 源码 segmented control, in the same header as 复制 / 换行. */
+.md-code-seg {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-right: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--md-code-action-hover-bg, rgba(0, 0, 0, 0.06)) 70%, transparent);
+}
+.md-code-seg__opt {
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--md-code-action, rgba(0, 0, 0, 0.55));
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.md-code-seg__opt:hover {
+  color: var(--md-code-title, rgba(0, 0, 0, 0.85));
+}
+.md-code-seg__opt--on {
+  background: var(--ob-card, #fff);
+  color: var(--md-code-title, rgba(0, 0, 0, 0.85));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* 换行开关打开时，长行折行而不是横向滚动。 */
+.md-code-pre--wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: hidden;
+}
+
+/* The app renders html/svg previews here (a sandboxed iframe plus its toolbar). */
+.md-code-preview {
+  border-top: 1px solid var(--ob-border-subtle, var(--ob-card-border, rgba(0, 0, 0, 0.1)));
+  background: var(--ob-card, transparent);
+}

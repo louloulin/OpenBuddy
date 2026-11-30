@@ -3,12 +3,15 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
 import { CodeBlockActions } from "./CodeBlockActions";
 import { extractCodeFromChildren } from "./utils/collect-text";
+import { canPreviewCode, classifyPreviewLanguage, shouldAutoPreview } from "./code-preview";
+import "./code-preview.css";
 import type { MarkdownConfig } from "./types";
 
 type FileInfo = {
@@ -101,6 +104,10 @@ type Props = HTMLAttributes<HTMLPreElement> & {
   onApplyCode?: MarkdownConfig["onApplyCode"];
   requestId?: string;
   onCodeBlockAction?: MarkdownConfig["onCodeBlockAction"];
+  /** False while this block is still streaming (see MarkdownCompleteContext). */
+  complete?: boolean;
+  /** 代码块就地运行 (§10.2): html/svg preview renderer supplied by the app. */
+  codePreview?: MarkdownConfig["codePreview"];
 };
 
 export const MarkdownPre = memo(function MarkdownPre({
@@ -115,6 +122,8 @@ export const MarkdownPre = memo(function MarkdownPre({
   onApplyCode,
   requestId,
   onCodeBlockAction,
+  complete = true,
+  codePreview,
   ...preProps
 }: Props) {
   const { language, code } = useMemo(() => {
@@ -209,6 +218,37 @@ export const MarkdownPre = memo(function MarkdownPre({
   const [expanded, setExpanded] = useState(false);
   const folded = foldable && !expanded;
 
+  // 代码块就地运行 (20261128-ui §10.2): html/svg fences offer 预览 / 源码.
+  // Streaming fences only show source; a closed one auto-switches unless the
+  // setting is off or it is larger than 200 KB (manual preview still available).
+  const previewKind = useMemo(() => classifyPreviewLanguage(language), [language]);
+  const previewOffered = !!codePreview && canPreviewCode(language) && complete && !shouldRenderAsLatex;
+  const autoPreview = shouldAutoPreview({
+    language,
+    code,
+    complete,
+    autoPreview: codePreview?.autoPreview !== false,
+    maxChars: codePreview?.autoPreviewMaxChars,
+  });
+  const [view, setView] = useState<"code" | "preview">(
+    autoPreview && previewOffered ? "preview" : "code",
+  );
+  const userToggledPreview = useRef(false);
+  useEffect(() => {
+    if (userToggledPreview.current) return;
+    if (!complete) {
+      setView("code");
+      return;
+    }
+    if (autoPreview && previewOffered) setView("preview");
+  }, [autoPreview, complete, previewOffered]);
+  const [wrap, setWrap] = useState(false);
+  const showPreview = previewOffered && view === "preview";
+  const togglePreview = useCallback((next: "code" | "preview") => {
+    userToggledPreview.current = true;
+    setView(next);
+  }, []);
+
   const applyButton = applicable ? (
     <button
       type="button"
@@ -270,6 +310,31 @@ export const MarkdownPre = memo(function MarkdownPre({
               requestId={requestId}
               onAction={handleAction}
               copyIconOnly
+              wrap={{ on: wrap, onToggle: () => setWrap((v) => !v) }}
+              tabSwitch={
+                previewOffered ? (
+                  <span className="md-code-seg" role="tablist" aria-label="代码块显示方式">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={view === "preview"}
+                      className={"md-code-seg__opt" + (view === "preview" ? " md-code-seg__opt--on" : "")}
+                      onClick={() => togglePreview("preview")}
+                    >
+                      预览
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={view === "code"}
+                      className={"md-code-seg__opt" + (view === "code" ? " md-code-seg__opt--on" : "")}
+                      onClick={() => togglePreview("code")}
+                    >
+                      源码
+                    </button>
+                  </span>
+                ) : undefined
+              }
             />
           </div>
         ) : null}
@@ -292,17 +357,21 @@ export const MarkdownPre = memo(function MarkdownPre({
               dangerouslySetInnerHTML={{ __html: latexHtml || "" }}
             />
           )
+        ) : showPreview && codePreview ? (
+          <div className="md-code-preview" data-code-preview={previewKind}>
+            {codePreview.render({ code: code ?? "", language: language ?? "", requestId })}
+          </div>
         ) : (
           <div className={"md-code-body" + (folded ? " md-code-body--folded" : "")}>
             <pre
-              className={["md-code-pre", className].filter(Boolean).join(" ")}
+              className={["md-code-pre", wrap ? "md-code-pre--wrap" : "", className].filter(Boolean).join(" ")}
               {...preProps}
             >
               {children}
             </pre>
           </div>
         )}
-        {foldable && (
+        {foldable && !showPreview && (
           <button
             type="button"
             className="md-code-fold"

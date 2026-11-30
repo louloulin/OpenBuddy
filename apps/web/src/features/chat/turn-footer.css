@@ -1,0 +1,39 @@
+/* §7.3 回合尾统计与操作条。只作用于 `.turn-footer` 作用域。 */
+.turn-footer {
+  margin-top: 6px;
+}
+.turn-footer__stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  font-size: 12px;
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+  font-variant-numeric: tabular-nums;
+}
+.turn-footer__sep {
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+.turn-footer__time {
+  color: var(--ob-fg-tertiary, var(--wb-text-weak));
+}
+.turn-footer__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+}
+.turn-footer__link:hover,
+.turn-footer__link:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+/* The existing .turn__actions row keeps its hover/focus behaviour (28px tall). */
+.turn-footer .turn__actions {
+  margin-top: 2px;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sun, Moon, Type, Rows3 } from "lucide-react";
+import { Sun, Moon, Type, Rows3, Code2, Lightbulb } from "lucide-react";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { useUiPrefs } from "@/app/state/ui-prefs-store";
 import { useLocale } from "@/shared/i18n";
@@ -13,6 +13,8 @@ export function PersonalizeSettingsPanel() {
   const { t } = useLocale();
   const { theme, setTheme } = useTheme();
   const conciseMode = useUiPrefs((s) => s.conciseMode);
+  const codeAutoPreview = useUiPrefs((s) => s.codeAutoPreview);
+  const followupSuggestions = useUiPrefs((s) => s.followupSuggestions);
   const setPrefs = useUiPrefs((s) => s.setPrefs);
   const [fontSize, setFontSize] = useState<number>(() => {
     const saved = localStorage.getItem(FONT_KEY);
@@ -85,6 +87,44 @@ export function PersonalizeSettingsPanel() {
               aria-label={t("personalize.concise")}
               checked={conciseMode}
               onChange={(e) => setPrefs({ conciseMode: e.target.checked })}
+            />
+            <span className="ob-switch__track" aria-hidden="true"><span className="ob-switch__thumb" /></span>
+          </label>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div className="settings-row__label">
+          <Code2 size={16} />
+          <span>{t("personalize.codeAutoPreview")}</span>
+          <span className="settings-row__hint">{t("personalize.codeAutoPreviewHint")}</span>
+        </div>
+        <div className="settings-row__control">
+          <label className="ob-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={t("personalize.codeAutoPreview")}
+              checked={codeAutoPreview}
+              onChange={(e) => setPrefs({ codeAutoPreview: e.target.checked })}
+            />
+            <span className="ob-switch__track" aria-hidden="true"><span className="ob-switch__thumb" /></span>
+          </label>
+        </div>
+      </div>
+      <div className="settings-row">
+        <div className="settings-row__label">
+          <Lightbulb size={16} />
+          <span>{t("personalize.followups")}</span>
+          <span className="settings-row__hint">{t("personalize.followupsHint")}</span>
+        </div>
+        <div className="settings-row__control">
+          <label className="ob-switch">
+            <input
+              type="checkbox"
+              role="switch"
+              aria-label={t("personalize.followups")}
+              checked={followupSuggestions}
+              onChange={(e) => setPrefs({ followupSuggestions: e.target.checked })}
             />
             <span className="ob-switch__track" aria-hidden="true"><span className="ob-switch__thumb" /></span>
           </label>

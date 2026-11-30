@@ -1,0 +1,39 @@
+/*
+ * 用户消息气泡 (20261128-ui §7.5)。
+ * 只在组件内补充/收紧气泡形状，选择器统一以 `.msg--user` 作用域，
+ * 优先级高于全局 `.msg__bubble` / `.msg__user-col`，无需改 app.css/polish.css/chat.css。
+ *
+ * 目标：右对齐浅底气泡，最大宽 min(80%, 640px)，圆角 16px 且右下 4px，
+ * padding 10px 14px，14px / 24px，无边框；技能/文件引用胶囊沿用现有样式；
+ * 时间在悬停时随操作行一起出现。
+ */
+.msg--user,
+.msg--user > .msg__user-col {
+  max-width: min(80%, 640px);
+}
+
+.msg--user .msg__bubble {
+  max-width: 100%;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--ob-bubble, var(--wb-bg-tertiary));
+  color: var(--wb-text-strong);
+  font-size: 14px;
+  line-height: 24px;
+}
+
+.msg--user .msg__skill {
+  border-radius: var(--wb-radius-pill, 999px);
+  background: var(--ob-active, var(--wb-bg-active));
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.msg--user .msg__time {
+  align-self: center;
+  margin-right: 8px;
+  color: var(--wb-text-weak, rgba(0, 0, 0, 0.45));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}

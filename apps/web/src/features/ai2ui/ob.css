@@ -1,0 +1,31 @@
+/* §8 M2-7：AI2UI ob: 适配层新增控件（FileRef / EmailDraft）。颜色只走主题 token。 */
+.ob-file-ref,
+.ob-email-draft { display: flex; flex-direction: column; gap: 8px; }
+.ob-file-ref--empty { font-size: 12.5px; color: var(--wb-text-weak); padding: 4px 2px; }
+
+.ob-file-ref__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.ob-file-ref__row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  border-radius: 8px; cursor: pointer; font-size: 13px; color: var(--wb-text-strong, inherit);
+}
+.ob-file-ref__row:hover { background: var(--ob-hover, var(--wb-bg-hover)); }
+.ob-file-ref__item.is-picked .ob-file-ref__row { background: var(--ob-active, var(--wb-bg-active)); }
+.ob-file-ref__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ob-file-ref__confirm { align-self: flex-start; }
+
+.ob-email-draft__field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--wb-text-weak); }
+.ob-email-draft__field input,
+.ob-email-draft__field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 9px;
+  border: var(--wb-hairline, 1px) solid var(--ob-card-border, #ddd);
+  border-radius: 8px;
+  background: var(--ob-surface, transparent);
+  color: var(--wb-text-strong, inherit);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ob-email-draft__field textarea { resize: vertical; min-height: 72px; }
+.ob-email-draft__actions { display: flex; justify-content: flex-end; }

@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import type { PiMessage, Plan, PromptComplete, SessionUpdate, ToolCallUpdate } from "@openbuddy/protocol/dto";
+import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
+import { ai2uiActionSummary } from "@openbuddy/protocol/ai2ui";
 import { parseUserText } from "@openbuddy/chat-core/user-text";
 import type { ChatMessage, MessageMeta, MessagePart, RetryState, SessionTranscript, ToolCallView, Usage } from "@openbuddy/chat-core/transcript";
 import { empty, ensureAssistant, finish, nextId, reduce, transcriptFromMessages } from "@openbuddy/chat-core/transcript-reducer";
@@ -18,7 +20,7 @@ interface SessionState {
   startStreaming(sessionId?: string): void;
   markComplete(p: PromptComplete): void; setError(error: string | null, sessionId?: string): void;
   stopStreaming(sessionId?: string): void; dropSessionCache(id: string): void;
-  pushUser(text: string, attachments?: string[], sessionId?: string): void;
+  pushUser(text: string, attachments?: string[], sessionId?: string, ai2uiAction?: Ai2uiAction): void;
   /** Undo an optimistic send that never reached the engine. */
   dropPending(sessionId?: string): void;
   pushAssistant(text: string): void;
@@ -120,11 +122,14 @@ export const useSessionStore = create<SessionState>((set, get) => {
       const transcripts = { ...state.transcripts }; delete transcripts[id];
       return { transcripts, ...(state.sessionId === id ? mirror() : {}) };
     }); },
-    pushUser: (text, attachments, sessionId) => apply(sessionId ?? get().sessionId, t => {
+    pushUser: (text, attachments, sessionId, ai2uiAction) => apply(sessionId ?? get().sessionId, t => {
       const display = parseUserText(text);
+      const parts: MessagePart[] = ai2uiAction
+        ? [{ kind: "ai2ui_action", action: ai2uiAction, text: ai2uiActionSummary(ai2uiAction) }]
+        : display.text ? [{ kind: "text", text: display.text }] : [];
       return { ...t, error: null, messages: [...t.messages, {
         id: nextId(), role: "user", complete: true,
-        parts: display.text ? [{ kind: "text", text: display.text }] : [],
+        parts,
         meta: { pending: true, timestamp: Date.now(), ...(attachments?.length ? { attachments } : display.attachments.length ? { attachments: display.attachments } : {}), ...(display.skill ? { skill: display.skill } : {}), ...(display.mode ? { mode: display.mode } : {}) },
       }] };
     }),

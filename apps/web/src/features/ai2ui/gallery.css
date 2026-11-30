@@ -1,0 +1,153 @@
+/* §8 M2-8 AI2UI 画廊（设置 → 开发者）。只作用于画廊自身，不改全局样式。 */
+
+.ai2ui-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 2px 24px;
+  color: var(--wb-text-primary, #1f2329);
+}
+
+.ai2ui-gallery__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.ai2ui-gallery__title {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.ai2ui-gallery__desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--wb-text-tertiary, #8a8f98);
+  max-width: 62ch;
+}
+
+.ai2ui-gallery__switch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--wb-bg-tertiary, #f0f0f0);
+  flex: none;
+}
+.ai2ui-gallery__switch-btn {
+  height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--wb-text-secondary, #5a6068);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ai2ui-gallery__switch-btn.is-active {
+  background: var(--wb-bg-primary, #fff);
+  color: var(--wb-text-primary, #1f2329);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.ai2ui-gallery__covered {
+  margin: 0;
+  font-size: 12px;
+  color: var(--wb-text-tertiary, #8a8f98);
+  line-height: 1.6;
+}
+
+.ai2ui-gallery__sample {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai2ui-gallery__sample-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ai2ui-gallery__sample-desc {
+  margin: 0;
+  font-size: 12px;
+  color: var(--wb-text-tertiary, #8a8f98);
+}
+
+.ai2ui-gallery__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ai2ui-gallery__pair--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ai2ui-gallery__preview {
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--wb-border, #e6e6e6);
+  overflow: auto;
+}
+
+/* 明暗两态的 ob 令牌覆盖：AI2UI 组件用 --ob-*（带浅色回退），
+   这里在预览容器上显式给两套值，确保并排时不互相污染、且不依赖全局主题。 */
+.ai2ui-gallery__preview[data-theme="light"] {
+  --ob-fg-primary: #1f2329;
+  --ob-fg-secondary: #5a6068;
+  --ob-fg-tertiary: #8a8f98;
+  --ob-bg-elevated: #ffffff;
+  --ob-bg-subtle: rgba(0, 0, 0, 0.05);
+  --ob-border: rgba(0, 0, 0, 0.16);
+  --ob-border-subtle: rgba(0, 0, 0, 0.08);
+  --ob-accent: #3d7bfd;
+  --ob-success: #2f9d63;
+  --ob-warning: #c98a16;
+  --ob-danger: #d9534f;
+  --ob-info: #3f82cf;
+  background: #ffffff;
+  color: #1f2329;
+}
+
+.ai2ui-gallery__preview[data-theme="dark"] {
+  --ob-fg-primary: #e8eaed;
+  --ob-fg-secondary: #b3b8bf;
+  --ob-fg-tertiary: #80868f;
+  --ob-bg-elevated: #1f2024;
+  --ob-bg-subtle: rgba(255, 255, 255, 0.07);
+  --ob-border: rgba(255, 255, 255, 0.22);
+  --ob-border-subtle: rgba(255, 255, 255, 0.12);
+  --ob-accent: #7aa7ff;
+  --ob-success: #57c98f;
+  --ob-warning: #e6b45a;
+  --ob-danger: #e77d79;
+  --ob-info: #69a8ea;
+  background: #15161a;
+  color: #e8eaed;
+}
+
+.ai2ui-gallery__ob-demo {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--ob-border, rgba(0, 0, 0, 0.16));
+  background: var(--ob-bg-elevated, #fff);
+  color: var(--ob-fg-primary, #1f2329);
+}
+.ai2ui-gallery__ob-name { font-weight: 600; }
+.ai2ui-gallery__ob-symbol { color: var(--ob-fg-tertiary, #8a8f98); font-size: 12px; }
+.ai2ui-gallery__ob-price { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 720px) {
+  .ai2ui-gallery__pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai2ui-gallery__switch-btn {
+    transition: none;
+  }
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { HomePage } from "../HomePage";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
 
@@ -11,23 +11,60 @@ const base = {
   onPlaceholder: vi.fn(),
 };
 
-describe("HomePage", () => {
+describe("HomePage §9.2 首页/空会话", () => {
   beforeEach(() => {
     useSessionsStore.setState({ independent: [], workspaceSessions: {} });
   });
 
-  it("没有任务时展示应用使用指南（WorkBuddy 式指引卡）", () => {
+  it("空态只保留：问候 + 输入卡 + 最多 4 张启动建议 + 最近任务入口", () => {
     render(<HomePage {...base} />);
+    // 问候/标题。
+    expect(screen.getByText("OpenBuddy")).toBeInTheDocument();
+    expect(screen.getByText("你的职场超能力")).toBeInTheDocument();
+    // 居中输入卡（同一个 Composer）。
+    expect(screen.getByRole("textbox")).toBeInTheDocument();
+    // 启动建议 ≤ 4 张。
+    const cards = screen.getAllByTestId("startup-suggestion");
+    expect(cards.length).toBeGreaterThan(0);
+    expect(cards.length).toBeLessThanOrEqual(4);
+    // 最近任务入口（空态提示，不留空白）。
     expect(screen.getByRole("region", { name: "最近任务" })).toBeInTheDocument();
-    expect(screen.getByText("应用使用指南")).toBeInTheDocument();
-    expect(screen.getByText(/了解已安装应用的场景与工具/)).toBeInTheDocument();
+    expect(screen.getByText(/还没有任务/)).toBeInTheDocument();
   });
 
-  it("按更新时间展示最近任务，点击可打开", () => {
+  it("启动建议最多 4 张", () => {
+    render(<HomePage {...base} />);
+    expect(screen.getAllByTestId("startup-suggestion").length).toBeLessThanOrEqual(4);
+  });
+
+  it("点击启动建议把 prompt 填入输入框并保留可编辑（不直接发送）", async () => {
+    const onSend = vi.fn();
+    render(<HomePage {...base} onSend={onSend} />);
+    // 日常办公首个分类 = 文档处理 → 首个模板「财报分析全流程」。
+    fireEvent.click(screen.getByText("财报分析全流程"));
+    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
+    await waitFor(() => expect(input.value).toContain("财报分析"));
+    // 只填入，不发送。
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("切换场景 tab 更换副标题与建议列表", () => {
+    render(<HomePage {...base} />);
+    expect(screen.getByText("你的职场超能力")).toBeInTheDocument();
+    expect(screen.getByText("财报分析全流程")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /代码开发/ }));
+    expect(screen.getByText("你的开发超能力")).toBeInTheDocument();
+    expect(screen.queryByText("财报分析全流程")).toBeNull();
+    expect(screen.getByText("代码审查")).toBeInTheDocument();
+  });
+
+  it("最近任务按更新时间排序、最多 3 条，点击可打开", () => {
     useSessionsStore.setState({
       independent: [
         { sessionId: "s-old", title: "旧任务", cwd: "", updatedAt: "2026-01-01T00:00:00.000Z" } as never,
         { sessionId: "s-new", title: "新任务", cwd: "/w/openbuddy", updatedAt: "2026-11-21T12:00:00.000Z" } as never,
+        { sessionId: "s-3", title: "任务三", cwd: "", updatedAt: "2026-11-20T00:00:00.000Z" } as never,
+        { sessionId: "s-4", title: "任务四", cwd: "", updatedAt: "2026-11-19T00:00:00.000Z" } as never,
       ],
     });
     const onOpenSession = vi.fn();
@@ -35,9 +72,11 @@ describe("HomePage", () => {
 
     const items = screen.getAllByRole("button", { name: /任务/ });
     expect(items[0]).toHaveTextContent("新任务");
+    // 最近 3 条：按更新时间，最旧的「旧任务」不展示。
+    expect(items).toHaveLength(3);
+    expect(screen.queryByText("旧任务")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /新任务/ }));
     expect(onOpenSession).toHaveBeenCalledWith("s-new", "/w/openbuddy");
-    expect(screen.queryByText("还没有任务")).toBeNull();
   });
 
   it("「查看全部」打开任务搜索", () => {
@@ -50,80 +89,7 @@ describe("HomePage", () => {
     expect(onOpenSearch).toHaveBeenCalled();
   });
 
-  it("渲染双行大标题", () => {
-    render(<HomePage {...base} />);
-    expect(screen.getByText("OpenBuddy")).toBeInTheDocument();
-    expect(screen.getByText("你的职场超能力")).toBeInTheDocument();
-  });
-
-  it("副标题跟随场景 tab 切换", () => {
-    render(<HomePage {...base} />);
-    // 默认"日常办公"。
-    expect(screen.getByText("你的职场超能力")).toBeInTheDocument();
-    // 切到"代码开发"。
-    fireEvent.click(screen.getByRole("tab", { name: /代码开发/ }));
-    expect(screen.getByText("你的开发超能力")).toBeInTheDocument();
-    expect(screen.queryByText("你的职场超能力")).toBeNull();
-    // 切到"设计创意"。
-    fireEvent.click(screen.getByRole("tab", { name: /设计创意/ }));
-    expect(screen.getByText("你的设计超能力")).toBeInTheDocument();
-  });
-
-  it("场景标签可切换激活态并更换能力 chip 列表", () => {
-    render(<HomePage {...base} />);
-    // 默认"日常办公":应能看到能力 chip"文档处理"。
-    expect(screen.getByRole("button", { name: "文档处理" })).toBeInTheDocument();
-    const dev = screen.getByRole("tab", { name: /代码开发/ });
-    fireEvent.click(dev);
-    expect(dev.className).toContain("--active");
-    expect(screen.getByRole("tab", { name: /日常办公/ }).className).not.toContain("--active");
-    // 切到"代码开发"后,chip 列表换成 coding 的能力。
-    expect(screen.getByRole("button", { name: "日常开发" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "文档处理" })).toBeNull();
-  });
-
-  it("点击能力 chip 插入操作类型标签并把该行替换为模板行", () => {
-    render(<HomePage {...base} />);
-    fireEvent.click(screen.getByRole("button", { name: "文档处理" }));
-    // 输入框出现黑色"操作类型"标签。
-    expect(screen.getByRole("group", { name: /操作类型 文档处理/ })).toBeInTheDocument();
-    // 能力行被模板行替换:出现模板 chip。
-    expect(screen.getByRole("button", { name: "财报分析全流程" })).toBeInTheDocument();
-    // 其他能力 chip 被隐藏。
-    expect(screen.queryByRole("button", { name: "金融服务" })).toBeNull();
-  });
-
-  it("点击模板把 prompt 填入输入框并保留操作类型标签", () => {
-    render(<HomePage {...base} />);
-    fireEvent.click(screen.getByRole("button", { name: "文档处理" }));
-    fireEvent.click(screen.getByRole("button", { name: "财报分析全流程" }));
-    const input = screen.getByRole("textbox") as HTMLTextAreaElement;
-    expect(input.value).toContain("财报分析");
-    // 标签仍然保留。
-    expect(screen.getByRole("group", { name: /操作类型 文档处理/ })).toBeInTheDocument();
-  });
-
-  it("切换场景 tab 会清空操作类型标签与选中态", () => {
-    render(<HomePage {...base} />);
-    fireEvent.click(screen.getByRole("button", { name: "文档处理" }));
-    expect(screen.getByRole("group", { name: /操作类型 文档处理/ })).toBeInTheDocument();
-    // 选中分类后能力行被隐藏,无法再点同一 chip;切换 tab 来取消。
-    fireEvent.click(screen.getByRole("tab", { name: /代码开发/ }));
-    expect(screen.queryByRole("group", { name: /操作类型 文档处理/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "日常开发" })).toBeInTheDocument();
-  });
-
-  it("未展开时折叠为前 3 个 + 更多,点击更多展开全部", () => {
-    render(<HomePage {...base} />);
-    // 折叠态:第 4 个分类"深度研究"不可见,但"更多"可见。
-    expect(screen.queryByRole("button", { name: "深度研究" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "更多" }));
-    // 展开后可见全部分类,且不再有"更多"按钮。
-    expect(screen.getByRole("button", { name: "深度研究" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "更多" })).toBeNull();
-  });
-
-  it("未配置模型时显示可关闭的引导，并保留草稿入口", () => {
+  it("未配置模型时显示可关闭的引导，关闭后仍可看到场景 tab", () => {
     render(<HomePage {...base} apiReady={false} />);
     expect(screen.getByRole("region", { name: "快速开始" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "配置模型" }));
@@ -136,13 +102,5 @@ describe("HomePage", () => {
   it("模型已就绪时不显示首次引导", () => {
     render(<HomePage {...base} apiReady={true} />);
     expect(screen.queryByRole("region", { name: "快速开始" })).toBeNull();
-  });
-
-  it("输入框标签的 × 移除标签并回到能力行", () => {
-    render(<HomePage {...base} />);
-    fireEvent.click(screen.getByRole("button", { name: "文档处理" }));
-    fireEvent.click(screen.getByRole("button", { name: /移除 文档处理/ }));
-    expect(screen.queryByRole("group", { name: /操作类型 文档处理/ })).toBeNull();
-    expect(screen.getByRole("button", { name: "金融服务" })).toBeInTheDocument();
   });
 });

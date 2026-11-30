@@ -1,0 +1,35 @@
+/*
+ * §7.5 消息视觉 — 助手正文排版。
+ * 只作用于 `.turn` 作用域，覆盖 chat.css / polish.css 的既有助手样式，
+ * 不向全局样式表新增规则（约束见任务说明）。
+ */
+.turn {
+  /* 段距 token（计划 §7.5 记为 --ob-space-3；仓库此前无该 token，作用域内补全） */
+  --ob-space-3: 12px;
+}
+
+/* 无气泡，正文列宽 752px，15px / 行高 1.75 */
+.turn .turn__body {
+  max-width: 752px;
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+/* markdown 根节点自带 line-height:1.65，正文需要以 1.75 生效 */
+.turn .turn__body .markdown-body {
+  line-height: 1.75;
+}
+
+/* 段距 --ob-space-3（段落、列表、引用块） */
+.turn .turn__body .markdown-body p,
+.turn .turn__body .markdown-body ul,
+.turn .turn__body .markdown-body ol,
+.turn .turn__body .markdown-body blockquote {
+  margin-bottom: var(--ob-space-3);
+}
+
+/* 身份行只留名字：14px w600（状态并入 StreamingStatus 属 §7.2，尚在另一任务，暂保留） */
+.turn .turn__head .msg__name {
+  font-size: 14px;
+  font-weight: 600;
+}

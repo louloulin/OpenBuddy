@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useMarkdownHost } from "./host";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, WrapText } from "lucide-react";
 import type { CodeBlockAction } from "./types";
 
 type Props = {
@@ -16,6 +16,10 @@ type Props = {
     requestId?: string,
   ) => void;
   copyIconOnly?: boolean;
+  /** 代码块就绪后的显示方式切换（预览 / 源码），由 MarkdownPre 传入。 */
+  tabSwitch?: ReactNode;
+  /** 换行切换 (§7.5)：长行折行而不是横向滚动。 */
+  wrap?: { on: boolean; onToggle: () => void };
 };
 
 export const CodeBlockActions = memo(function CodeBlockActions({
@@ -26,6 +30,8 @@ export const CodeBlockActions = memo(function CodeBlockActions({
   requestId,
   onAction,
   copyIconOnly = true,
+  tabSwitch,
+  wrap,
 }: Props) {
   const [copied, setCopied] = useState(false);
   // Copying goes through the app's host (the main-process clipboard in Electron), 20261115-md R6.
@@ -55,6 +61,7 @@ export const CodeBlockActions = memo(function CodeBlockActions({
 
   return (
     <div className="md-code-actions">
+      {tabSwitch}
       <button
         type="button"
         className="md-code-action"
@@ -71,6 +78,18 @@ export const CodeBlockActions = memo(function CodeBlockActions({
           <span className="md-code-action-label">{copied ? "已复制" : "复制"}</span>
         )}
       </button>
+      {wrap ? (
+        <button
+          type="button"
+          className="md-code-action"
+          onClick={wrap.onToggle}
+          aria-pressed={wrap.on}
+          aria-label={wrap.on ? "关闭自动换行" : "自动换行"}
+          title={wrap.on ? "关闭自动换行" : "自动换行"}
+        >
+          <WrapText size={14} className="md-code-action-icon" />
+        </button>
+      ) : null}
       {visibleActions.map((action) => (
         <button
           key={action.id}
