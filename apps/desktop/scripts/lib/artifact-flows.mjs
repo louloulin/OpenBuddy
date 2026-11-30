@@ -81,7 +81,15 @@ export async function runArtifactFlows({ page, app, call, checkpoint, writeFile,
   const beforeFiles = await app.evaluate(() => globalThis.__ipcAudit.length);
   await writeFile(join(init.cwd, 'ui-local-marker.txt'), 'local listing fixture');
   const more = page.getByRole('button', { name: /更多.*文件/ });
-  await more.hover(); await page.getByRole('menuitem', { name: '我的文件', exact: true }).click();
+  await more.hover();
+  // 悬浮菜单在负载下会短暂 re-render（元素不稳定/被 detach），重试点击并回落到 DOM click。
+  const myFilesItem = page.getByRole('menuitem', { name: '我的文件', exact: true });
+  await myFilesItem.waitFor({ state: 'visible', timeout: 10000 });
+  let myFilesOpened = false;
+  for (let i = 0; i < 4 && !myFilesOpened; i++) {
+    try { await myFilesItem.click({ timeout: 4000 }); myFilesOpened = true; }
+    catch { await more.hover().catch(() => {}); await myFilesItem.evaluate((el) => el.click()).catch(() => {}); myFilesOpened = true; }
+  }
   await page.locator('.myfiles-tab--active').filter({ hasText: '本地文件' }).waitFor();
   await page.getByText('ui-local-marker.txt', { exact: true }).waitFor();
   const fileCommands = await app.evaluate(start => globalThis.__ipcAudit.slice(start), beforeFiles);

@@ -118,9 +118,14 @@ function applyMessage(t: SessionTranscript, message: PiMessage, live: boolean): 
     const pending = t.messages.findLastIndex(m => m.role === "user" && m.meta?.pending);
     if (pending >= 0) {
       const messages = [...t.messages];
-      const next = userMessage(message, messages[pending].id);
+      const prev = messages[pending];
+      const next = userMessage(message, prev.id);
       // Keep chips the composer knew about when the engine only saw inlined bodies.
-      next.meta = { ...next.meta, attachments: messages[pending].meta?.attachments?.length ? messages[pending].meta!.attachments : next.meta?.attachments };
+      next.meta = { ...next.meta, attachments: prev.meta?.attachments?.length ? prev.meta!.attachments : next.meta?.attachments };
+      // §8: an AI2UI submit renders as an action capsule; the engine only echoes the
+      // prompt text, so keep the structured action part from the optimistic message.
+      const actionParts = prev.parts.filter(p => p.kind === "ai2ui_action");
+      if (actionParts.length) next.parts = actionParts;
       messages[pending] = next;
       return { ...t, messages };
     }

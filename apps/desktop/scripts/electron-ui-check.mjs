@@ -82,6 +82,21 @@ const server = createServer(async (req, res) => {
     }
     chunk({ content: 'fixture artifacts done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
   }
+  // 20261128-ui wave2 §10.1/§10.5: 用独立文件名，避免与上方 baseline §10.1 块已写入的 ui-inline.*
+  // 冲突——同名再写会被判为「改动」而不是「产物」，导致回合尾没有「产物 N 份」、也不出内联预览。
+  if (lastUserText.includes('__ARTIFACT_WAVE2_FIXTURE__')) {
+    const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');
+    const toolTurns = input.messages.slice(lastUserIndex).filter(message => message.role === 'tool').length;
+    const step = [
+      ['write', { path: 'ui-wave2.md', content: '# 内联预览\n\n第一行内容\n' }],
+      ['write', { path: 'ui-wave2.html', content: '<!doctype html><html><body><h1 id="hi">内联 HTML</h1></body></html>' }],
+    ][toolTurns];
+    if (step) {
+      chunk({ tool_calls: [{ index: 0, id: `w2-${requests.length}`, type: 'function', function: { name: step[0], arguments: JSON.stringify(step[1]) } }] });
+      chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
+    }
+    chunk({ content: 'fixture artifacts done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
+  }
   // ===== 20261128-ui wave2 fixtures =====
   const toolTurnsFor = () => {
     const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');

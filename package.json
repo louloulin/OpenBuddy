@@ -1,7 +1,7 @@
 {
   "name": "openbuddy",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "main": "dist-electron/main.js",
   "packageManager": "pnpm@10.29.3",
   "engines": {
@@ -76,6 +76,10 @@
     "verify:e2e": "node tools/verify/e2e-shots.mjs",
     "demo:gif": "node tools/demo/demo-gif.mjs",
     "verify:real-model": "OPENBUDDY_REAL_MODEL=1 vitest run packages/host/test/real-model.integration.test.ts",
+    "verify:release": "node tools/verify-release.mjs",
+    "verify:release:e2e": "node tools/verify-release.mjs --with-e2e",
+    "verify:release:dmg": "node tools/verify-release.mjs --dmg-auto",
+    "release:mac": "node tools/verify-release.mjs --package --dmg-auto",
     "verify:mobile-loop": "bun run scripts/verify-mobile-loop.ts",
     "verify:mobile-metrics": "bun run scripts/verify-mobile-metrics.ts",
     "verify:mobile-gating": "bun run scripts/verify-mobile-gating.ts",

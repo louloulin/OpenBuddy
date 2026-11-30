@@ -424,9 +424,6 @@ export async function runWave2Flows({ page, call, checkpoint, assert, send, wait
       chips: await page.locator(".msg__chip--action").count(),
       submitted: await surface.locator(".a2ui-submitted").count(),
       requests: requests.length - beforeSubmit,
-      userMsgs: await page.locator(".msg--user").count(),
-      lastUserText: (await page.locator(".msg--user").last().innerText().catch(() => "")).replace(/\s+/g, " ").slice(0, 160),
-      lastUserHtml: (await page.locator(".msg--user").last().evaluate((el) => el.outerHTML).catch(() => "")).replace(/\s+/g, " ").slice(0, 400),
     };
     console.log("WAVE2 §8 submit diag", JSON.stringify(diag));
     await actionChip.waitFor({ timeout: 3000 });
@@ -461,7 +458,8 @@ export async function runWave2Flows({ page, call, checkpoint, assert, send, wait
   {
     await newTask();
     await sendAndWait("__AI2UI_BLOCK_FIXTURE__ 给我个代码块卡片");
-    const blockSurface = page.locator('[data-ai2ui-surface="wave2-block"]');
+    // MarkdownPreAi2ui 外层 div 与内层 Ai2uiSurfaceView 根节点都带 data-ai2ui-surface，取外层。
+    const blockSurface = page.locator('[data-ai2ui-surface="wave2-block"]').first();
     await blockSurface.waitFor({ timeout: 20000 });
     assert.ok((await blockSurface.locator(".a2ui").count()) >= 1);
     checkpoint("§8 ```ai2ui 代码块：闭合后渲染为 surface", {});
@@ -505,7 +503,7 @@ export async function runWave2Flows({ page, call, checkpoint, assert, send, wait
     const priorPolicy = await call("security_policy_get").catch(() => null);
     await call("permission_mode_set", { mode: "always-approve" });
     if (priorPolicy) await call("security_policy_set", { ...priorPolicy, fileWriteAllow: [] });
-    await sendAndWait("__ARTIFACT_FIXTURE__ 写两个文件");
+    await sendAndWait("__ARTIFACT_WAVE2_FIXTURE__ 写两个文件");
     await page.getByText("fixture artifacts done", { exact: true }).first().waitFor({ timeout: 30000 });
 
     const footerText = (await lastTurn().locator(".turn-footer__stats").innerText()).replace(/\s+/g, " ");
@@ -514,7 +512,7 @@ export async function runWave2Flows({ page, call, checkpoint, assert, send, wait
     assert.equal(await lastTurn().locator(".followup-chips").count(), 0, "含写文件的回合不生成追问建议");
 
     // §10.5 内联产物全屏 + Esc 焦点返回
-    const htmlCard = page.locator('[data-inline-artifact$="ui-inline.html"]').last();
+    const htmlCard = page.locator('[data-inline-artifact$="ui-wave2.html"]').last();
     await htmlCard.waitFor({ timeout: 20000 });
     const fullBtn = htmlCard.getByRole("button", { name: /全屏预览/ });
     await fullBtn.scrollIntoViewIfNeeded().catch(() => {});

@@ -177,26 +177,26 @@ describe("全屏与版本条 (§10.5)", () => {
 describe("回合内产物卡片", () => {
   it("shows up to 3 cards, the rest as a count, and routes clicks", () => {
     const api: ArtifactsApi = { all: [], open: vi.fn(), openChanges: vi.fn(), openList: vi.fn(), revert: vi.fn() };
-    const items = [art("/w/1.md"), art("/w/2.ts", "modified"), art("/w/3.csv"), art("/w/4.json")];
+    const items = [art("/w/1.md"), art("/w/2.zip", "modified"), art("/w/3.csv"), art("/w/4.json")];
     render(themed(<ArtifactCards items={items} total={9} api={api} />));
     expect(screen.queryByText("4.json")).not.toBeInTheDocument();
     expect(screen.getByText(/还有 1 个 · 查看所有产物（9）/)).toBeInTheDocument();
     fireEvent.click(screen.getByText("1.md"));
     expect(api.open).toHaveBeenCalledWith("/w/1.md");
     fireEvent.click(screen.getByText("查看变更"));
-    expect(api.openChanges).toHaveBeenCalledWith("/w/2.ts");
+    expect(api.openChanges).toHaveBeenCalledWith("/w/2.zip");
   });
 
   it("previews new files inline (§10.1): content in the chat, edits stay one row", async () => {
     const api: ArtifactsApi = { all: [], open: vi.fn(), openChanges: vi.fn(), openList: vi.fn(), revert: vi.fn() };
-    const { container } = render(themed(<ArtifactCards items={[art("/w/report.md"), art("/w/page.html"), art("/w/a.ts", "modified")]} total={3} api={api} />));
+    const { container } = render(themed(<ArtifactCards items={[art("/w/report.md"), art("/w/page.html"), art("/w/a.zip", "modified")]} total={3} api={api} />));
     expect(container.querySelectorAll("[data-inline-artifact]")).toHaveLength(2);
     expect(await screen.findByRole("heading", { name: "Report" })).toBeInTheDocument();
     const frame = container.querySelector("[data-inline-artifact='/w/page.html'] iframe")!;
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame.getAttribute("src")).toBe(previewUrl("/w/page.html"));
-    // The edited file is a compact row, not a preview.
-    expect(container.querySelector("[data-inline-artifact='/w/a.ts']")).toBeNull();
+    // The edited file (a non-previewable binary) is a compact row, not a preview.
+    expect(container.querySelector("[data-inline-artifact='/w/a.zip']")).toBeNull();
     expect(screen.getByText("查看变更")).toBeInTheDocument();
     // html: switch to code view.
     const card = container.querySelector<HTMLElement>("[data-inline-artifact='/w/page.html']")!;

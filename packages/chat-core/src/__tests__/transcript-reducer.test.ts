@@ -33,4 +33,21 @@ describe("transcript reducer (node, no store)", () => {
     expect(settled.messages[0].complete).toBe(true);
     expect(reduceTranscript).toBe(reduce);
   });
+
+  it("keeps an AI2UI action part when the engine echoes the prompt as a user message", () => {
+    // §8: submit pushes an action capsule optimistically; the engine then echoes the
+    // prompt text as a user message. Replacing the pending copy must not drop the chip.
+    const actionPart = { kind: "ai2ui_action" as const, action: { surfaceId: "s", name: "筛选条件" }, text: "提交了『筛选条件』：region=east" };
+    const optimistic = empty();
+    optimistic.messages = [
+      { id: "u1", role: "user", complete: true, parts: [actionPart], meta: { pending: true, timestamp: 1 } },
+    ];
+    const echoed = reduce(optimistic, {
+      type: "message_end",
+      message: { role: "user", content: "用户在 AI2UI 卡片上完成了操作。\n用户可见摘要：提交了『筛选条件』：region=east", timestamp: 2 },
+    });
+    expect(echoed.messages).toHaveLength(1);
+    expect(echoed.messages[0].id).toBe("u1");
+    expect(echoed.messages[0].parts).toEqual([actionPart]);
+  });
 });
