@@ -23,7 +23,7 @@ const DENIED_COMMANDS = new Set([
   // Filesystem writes stay on the machine that owns the disk. v1 is read-only
   // for content (read_text_file / list_dir / browse_directory are allowed).
   'write_text_file', 'export_text_file', 'artifact_save',
-  'agent_extensions_add', 'agent_extensions_remove', 'agents_delete',
+  'agent_extensions_add', 'agent_extensions_remove', 'apps_install_package', 'agents_delete',
   'agents_save', 'experts_set_roots', 'skills_add', 'skills_remove',
   'mcp_upsert', 'mcp_delete', 'mcp_config_save',
 ])

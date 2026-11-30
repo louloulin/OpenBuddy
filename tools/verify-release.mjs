@@ -122,7 +122,7 @@ function buildGates() {
       record("打包 dist:mac", false, "--package 仅支持在 macOS 上执行");
       aborted();
     }
-    // dist:mac = build:electron + bundle:upup + electron-builder --mac dmg；已包含构建。
+    // dist:mac = build:electron + electron-builder --mac dmg；已包含构建。
     if (!gate("打包 dist:mac", "dist:mac")) aborted();
   } else if (skipBuild) {
     record("构建 (build:electron)", true, "已跳过（RELEASE_SKIP_BUILD）");

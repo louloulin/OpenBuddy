@@ -6,7 +6,7 @@
 // 启动后自动自检写日志；设置 → 帮助与反馈 → 运行自检（勾选测试默认模型）真实请求模型；
 // 再跑一轮真实对话确认应用照常工作。截图 release/ui-self-check.png，报告 release/self-check-ui.json。
 import { _electron as electron } from 'playwright-core';
-import { mkdtemp, mkdir, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,8 +20,6 @@ const main = resolve(process.env.OPENBUDDY_MAIN ?? 'dist-electron/main.js');
 const temp = await mkdtemp(join(tmpdir(), 'openbuddy-selfcheck-ui-'));
 const profile = join(temp, 'profile'), harness = join(temp, 'bootstrap'), resources = join(temp, 'Resources');
 await mkdir(profile); await mkdir(harness); await mkdir(resources); await mkdir('release', { recursive: true });
-// 打包形态：内置 UpUp 在 <resources>/upup，这里指向构建产物 vendor/upup。
-await symlink(resolve('vendor/upup'), join(resources, 'upup'));
 await writeFile(join(harness, 'package.json'), JSON.stringify({ name: 'openbuddy-selfcheck-ui', main: 'bootstrap.cjs' }));
 await writeFile(join(harness, 'bootstrap.cjs'), `
 const {app}=require('electron');
@@ -55,10 +53,10 @@ try {
   await page.setViewportSize({ width: 1440, height: 960 }).catch(() => {});
   await page.locator('.wb-composer__input').waitFor({ state: 'visible', timeout: 60_000 });
 
-  // 1) 启动自检：没配模型时自动跑一遍，「模型配置」失败，内置 UpUp 完整。
+  // 1) 启动自检：没配模型时自动跑一遍，「模型配置」失败；没装应用包时 apps.packages 只是提示。
   const startup = await waitFor(async () => (await readLogs()).find(r => r.message === 'self-check'), 30_000, 'startup self-check');
   out.startup = { level: startup.level, counts: startup.data.counts, issues: startup.data.issues, file: startup.data.file };
-  assert.equal(startup.data.issues.find(i => i.id === 'apps.bundled'), undefined, 'bundled UpUp is complete');
+  assert.ok(!startup.data.issues.some(i => i.id === 'apps.packages' && i.status === 'fail'), 'no broken app packages');
   assert.ok(startup.data.issues.some(i => i.id === 'model.config' && i.status === 'fail'));
   console.log('SELF_CHECK_UI startup', JSON.stringify(out.startup));
 
@@ -77,7 +75,7 @@ try {
   const byId = Object.fromEntries(rows.map(r => [r.id, r]));
   assert.equal(byId['model.config'].status, 'pass');
   assert.equal(byId['model.reachable'].status, 'pass', byId['model.reachable'].text);
-  assert.equal(byId['apps.bundled'].status, 'pass');
+  assert.notEqual(byId['apps.packages']?.status, 'fail');
   assert.ok(!JSON.stringify(rows).includes(apiKey) && !JSON.stringify(rows).includes(profile));
   await list.scrollIntoViewIfNeeded();
   await page.screenshot({ path: 'release/ui-self-check.png' });

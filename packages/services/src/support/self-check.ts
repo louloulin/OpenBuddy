@@ -127,26 +127,33 @@ export function writableCheck(dir: string): SelfCheckItem {
   };
 }
 
-/** 内置应用 (§1.15) 是否完整：目录、package.json、node_modules、版本标记。 */
-export function bundledAppsCheck(dirs: string[], readVersion: (dir: string) => { version?: string; commit?: string } | undefined): SelfCheckItem {
+/**
+ * 已安装的应用包（`.obapp`，20261130-upup-dynamic）是否完整：目录、package.json、node_modules、
+ * 包标记里记录的链接。`dirs` 只传带 `.openbuddy-app.json` 的安装目录。
+ */
+export function appPackagesCheck(
+  dirs: string[],
+  readMarker: (dir: string) => { id: string; version?: string; commit?: string; links: Array<{ path: string }> } | undefined,
+): SelfCheckItem {
   return {
-    id: "apps.bundled", title: "内置应用",
+    id: "apps.packages", title: "应用包",
     async run() {
-      if (dirs.length === 0) return { status: "info", summary: "本构建没有内置应用" };
+      if (dirs.length === 0) return { status: "info", summary: "未安装应用包（可在应用页「从文件安装」）" };
       const lines: string[] = [];
       let status: SelfCheckStatus = "pass";
       for (const dir of dirs) {
-        const name = dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
-        if (!existsSync(join(dir, "package.json"))) { status = "fail"; lines.push(`${name}：目录缺失`); continue; }
+        const marker = readMarker(dir);
+        const name = marker?.id ?? dir.split(/[\\/]/).filter(Boolean).pop() ?? dir;
+        if (!marker || !existsSync(join(dir, "package.json"))) { status = "fail"; lines.push(`${name}：目录缺失或已损坏`); continue; }
         if (!existsSync(join(dir, "node_modules"))) { status = "fail"; lines.push(`${name}：缺少依赖（node_modules）`); continue; }
-        const marker = readVersion(dir);
-        if (!marker?.commit) { if (status === "pass") status = "warning"; lines.push(`${name}：缺少版本标记`); continue; }
-        lines.push(`${name}：${marker.version ?? "?"} · ${marker.commit.slice(0, 7)}`);
+        const broken = marker.links.filter((link) => !existsSync(join(dir, ...link.path.split("/")))).length;
+        if (broken) { if (status === "pass") status = "warning"; lines.push(`${name}：${broken} 个链接缺失`); continue; }
+        lines.push(`${name}：${marker.version ?? "?"}${marker.commit ? ` · ${marker.commit.slice(0, 7)}` : ""}`);
       }
       return {
         status,
         summary: lines.join("；"),
-        ...(status === "fail" ? { advice: "安装包不完整，请重新安装 OpenBuddy（开发态先运行 pnpm bundle:upup）" } : {}),
+        ...(status === "pass" ? {} : { advice: "到应用页卸载后，用同一个 .obapp 文件重新安装" }),
       };
     },
   };

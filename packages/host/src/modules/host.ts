@@ -4,11 +4,10 @@ import { PROTOCOL_VERSION } from "@openbuddy/protocol/version";
 import type { HostCapabilities } from "@openbuddy/protocol/host";
 import { buildDiagnostics, sanitizeDiagnostics } from "@openbuddy/services/support/diagnostics";
 import {
-  bundledAppsCheck, crashLogCheck, diskSpaceCheck, formatSelfCheckReport, runSelfCheck, saveSelfCheckReport,
+  appPackagesCheck, crashLogCheck, diskSpaceCheck, formatSelfCheckReport, runSelfCheck, saveSelfCheckReport,
   systemInfoCheck, writableCheck, type SelfCheckItem,
 } from "@openbuddy/services/support/self-check";
-import { readBundleMarker } from "@openbuddy/services/apps/manifest";
-import { readFileSync } from "node:fs";
+import { readAppPackageMarker } from "@openbuddy/services/apps/app-package";
 import { join, resolve } from "node:path";
 import { text } from "@openbuddy/services/settings/settings";
 import { getQuotaProviderForProvider } from "@openbuddy/services/usage/quota";
@@ -135,12 +134,13 @@ export function hostModule(ctx: HostContext): HostModule {
         const items: SelfCheckItem[] = [
           diskSpaceCheck(dataDir),
           writableCheck(dataDir),
-          bundledAppsCheck((options.bundledApps ?? []).map((dir) => resolve(dir)), (dir) => {
-            const marker = readBundleMarker(dir);
-            let version: string | undefined;
-            try { version = (JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { version?: string }).version; } catch { /* missing */ }
-            return marker ? { ...marker, ...(version ? { version } : {}) } : undefined;
-          }),
+          appPackagesCheck(
+            [...new Set((engine.extensionPackages() as Array<{ installedPath?: string }>)
+              .map((pkg) => pkg.installedPath)
+              .filter((dir): dir is string => !!dir && !!readAppPackageMarker(dir))
+              .map((dir) => resolve(dir)))],
+            readAppPackageMarker,
+          ),
           crashLogCheck(join(dataDir, "logs")),
           {
             id: "model.config", title: "模型配置",

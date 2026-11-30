@@ -16,6 +16,8 @@ const agentExtensionsPreviewPackage = vi.fn();
 const agentExtensionsList = vi.fn();
 const agentExtensionsSetEnabled = vi.fn();
 const agentExtensionsCheckUpdates = vi.fn();
+const appsInstallPackage = vi.fn();
+const openFileDialog = vi.fn();
 vi.mock("@openbuddy/client/api/files", () => ({
   appsList: (...args: unknown[]) => appsList(...args),
   appsSetEnabled: (...args: unknown[]) => appsSetEnabled(...args),
@@ -26,6 +28,7 @@ vi.mock("@openbuddy/client/api/files", () => ({
   appsEnsureDefault: (...args: unknown[]) => appsEnsureDefault(...args),
   appsHygiene: (...args: unknown[]) => appsHygiene(...args),
   appsHygieneKeep: (...args: unknown[]) => appsHygieneKeep(...args),
+  appsInstallPackage: (...args: unknown[]) => appsInstallPackage(...args),
 }));
 vi.mock("@openbuddy/client/agent-client", () => ({
   agentExtensionsPackages: (...args: unknown[]) => agentExtensionsPackages(...args),
@@ -33,6 +36,7 @@ vi.mock("@openbuddy/client/agent-client", () => ({
   agentExtensionsList: (...args: unknown[]) => agentExtensionsList(...args),
   agentExtensionsSetEnabled: (...args: unknown[]) => agentExtensionsSetEnabled(...args),
   agentExtensionsCheckUpdates: (...args: unknown[]) => agentExtensionsCheckUpdates(...args),
+  openFileDialog: (...args: unknown[]) => openFileDialog(...args),
 }));
 
 
@@ -67,6 +71,8 @@ beforeEach(() => {
   agentExtensionsPackages.mockReset().mockResolvedValue([
     { source: "/repo/upup", scope: "user", filtered: false, installedPath: "/repo/upup" },
   ]);
+  openFileDialog.mockReset().mockResolvedValue(null);
+  appsInstallPackage.mockReset().mockResolvedValue({ installed: true, app: "upup", version: "2026.10.11", path: "/u/apps/upup/2026.10.11-1e465231", extensionsEnabled: true });
 });
 
 describe("应用页 (UP-2.4)", () => {
@@ -165,21 +171,36 @@ describe("应用页 (UP-2.4)", () => {
     expect(screen.getByRole("button", { name: "确认安装" })).toBeDisabled();
   });
 
-  it("内置 UpUp：显示「内置」与版本，可停用，没有更新/回滚入口 (§1.15)", async () => {
+  it("应用包 UpUp：显示「应用包」与版本，可停用，没有在线更新入口", async () => {
     appsList.mockResolvedValue([
-      { id: "upup", name: "upup", version: "2026.10.11", kind: "app", source: "pi", packageSource: "/Applications/OpenBuddy.app/Contents/Resources/upup", installedPath: "/Applications/OpenBuddy.app/Contents/Resources/upup", tagline: "证券智能投研助手", bundled: { commit: "690500427869ea1f" } },
+      { id: "upup", name: "upup", version: "2026.10.11", kind: "app", source: "pi", packageSource: "/u/apps/upup/2026.10.11-1e465231", installedPath: "/u/apps/upup/2026.10.11-1e465231", tagline: "证券智能投研助手", packed: { commit: "1e4652318ab0" } },
     ]);
-    agentExtensionsPackages.mockResolvedValue([{ source: "/Applications/OpenBuddy.app/Contents/Resources/upup", scope: "user", filtered: false }]);
-    appsInstallState.mockResolvedValue({ "/Applications/OpenBuddy.app/Contents/Resources/upup": { current: { source: "x", version: "1" }, previous: { source: "y", version: "0" } } });
-    agentExtensionsCheckUpdates.mockResolvedValue([{ source: "/Applications/OpenBuddy.app/Contents/Resources/upup" }]);
+    agentExtensionsPackages.mockResolvedValue([{ source: "/u/apps/upup/2026.10.11-1e465231", scope: "user", filtered: false }]);
+    agentExtensionsCheckUpdates.mockResolvedValue([{ source: "/u/apps/upup/2026.10.11-1e465231" }]);
     render(<AppsPanel />);
-    expect(await screen.findByText("内置")).toBeInTheDocument();
-    expect(screen.getByText("当前版本 2026.10.11 · 6905004")).toBeInTheDocument();
+    expect(await screen.findByText("应用包")).toBeInTheDocument();
+    expect(screen.getByText("当前版本 2026.10.11 · 1e46523")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: /upup/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "检查更新" }));
     await waitFor(() => expect(agentExtensionsCheckUpdates).toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: /更新 upup|回滚 upup/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /更新 upup/ })).toBeNull();
     expect(screen.queryByRole("region", { name: "安装 UpUp" })).toBeNull();
+  });
+
+  it("从文件安装应用：选中 .obapp 后走宿主命令", async () => {
+    openFileDialog.mockResolvedValue("/Downloads/upup-2026.10.11-1e465231.obapp");
+    const onToast = vi.fn();
+    render(<AppsPanel onToast={onToast} />);
+    fireEvent.click(await screen.findByRole("button", { name: "从文件安装应用" }));
+    await waitFor(() => expect(appsInstallPackage).toHaveBeenCalledWith("/Downloads/upup-2026.10.11-1e465231.obapp"));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.stringContaining("已安装并启用")));
+  });
+
+  it("从文件安装应用：取消选择不调用安装", async () => {
+    render(<AppsPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "从文件安装应用" }));
+    await waitFor(() => expect(openFileDialog).toHaveBeenCalled());
+    expect(appsInstallPackage).not.toHaveBeenCalled();
   });
 
   it("已安装 UpUp 后不再显示 Git 安装入口", async () => {

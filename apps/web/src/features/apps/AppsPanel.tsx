@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpCircle, Blocks, Download, History, RefreshCw } from "lucide-react";
+import { ArrowUpCircle, Blocks, Download, FolderInput, History, RefreshCw } from "lucide-react";
 import {
   appsEnsureDefault,
   appsHygiene,
   appsHygieneKeep,
   appsIcon,
+  appsInstallPackage,
   appsInstallState,
   appsList,
   appsRollback,
@@ -21,6 +22,7 @@ import {
   agentExtensionsPackages,
   agentExtensionsPreviewPackage,
   agentExtensionsSetEnabled,
+  openFileDialog,
 } from "@openbuddy/client/agent-client";
 import { describeAppInstallError } from "@openbuddy/protocol/apps";
 import type { ExtensionPackage, ExtensionPackagePreview } from "@openbuddy/protocol/extensions";
@@ -220,6 +222,30 @@ export function AppsPanel({
     }
   };
 
+  /** 从本地 `.obapp` 安装应用包：已装好依赖，用户机器上不跑 git / npm。 */
+  const installFromFile = async () => {
+    if (gitBusy) return;
+    const path = await openFileDialog({
+      title: "从文件安装应用",
+      filters: [{ name: "OpenBuddy 应用包", extensions: ["obapp", "tgz", "gz"] }],
+    }).catch(() => null);
+    if (!path) return;
+    setGitBusy("package");
+    try {
+      const result = await appsInstallPackage(path);
+      await load();
+      onToast?.(
+        result.unchanged
+          ? `${result.app} ${result.version ?? ""} 已是当前版本`.trim()
+          : `${result.app} ${result.version ?? ""} 已安装并启用；新建会话即可使用`.replace(/\s+/g, " "),
+      );
+    } catch (error) {
+      onToast?.(describeAppInstallError(error));
+    } finally {
+      setGitBusy("");
+    }
+  };
+
   const real = apps.filter((app) => app.kind !== "extension");
   const extensions = apps.filter((app) => app.kind === "extension");
   // 是否已装 UpUp（按包 id/source 判断；Git 源同样会出现在 apps_list 里）。
@@ -234,6 +260,9 @@ export function AppsPanel({
           <h1 className="apps-page__title">应用</h1>
           <p className="apps-page__sub">已安装的应用与扩展。应用带场景与工具策略；扩展包只提供工具/技能。</p>
         </div>
+        <button type="button" className="apps-page__refresh" onClick={() => void installFromFile()} disabled={gitBusy === "package"} aria-label="从文件安装应用" title="从文件安装应用（.obapp）">
+          <FolderInput size={15} />
+        </button>
         <button type="button" className="apps-page__refresh" onClick={() => void checkUpdates()} disabled={checking} aria-label="检查更新">
           <ArrowUpCircle size={15} />
         </button>
@@ -266,7 +295,7 @@ export function AppsPanel({
           <div className="apps-bundled__text">
             <strong className="apps-bundled__title">安装 UpUp</strong>
             <span className="apps-bundled__desc">
-              从 <code>{UPUP_GIT_SOURCE}</code> 安装（与 <code>pi install</code> 相同）。装完后它有卡片、场景与工具策略。
+              推荐用右上角「从文件安装应用」选择 <code>upup-*.obapp</code>（无需 git / npm）；也可从 <code>{UPUP_GIT_SOURCE}</code> 安装（需要 Node.js 与仓库权限）。
             </span>
           </div>
           {!gitPreview && (
@@ -322,11 +351,11 @@ export function AppsPanel({
                   const on = isOn(app);
                   const icon = icons[app.packageSource ?? ""];
                   const builtin = app.source === "builtin";
-                  // 内置 UpUp (§1.15)：随 OpenBuddy 一起升级，没有单独的更新/回滚；仍可停用。
-                  const bundled = !!app.bundled;
-                  const history = app.packageSource && !bundled ? installs[sourceKey(app.packageSource)] : undefined;
-                  const version = bundled
-                    ? [app.version, app.bundled?.commit?.slice(0, 7)].filter(Boolean).join(" · ")
+                  // 应用包 (.obapp)：升级方式是安装新文件，没有在线更新；回滚切回上一份包目录。
+                  const packed = !!app.packed;
+                  const history = app.packageSource ? installs[sourceKey(app.packageSource)] : undefined;
+                  const version = packed
+                    ? [app.version, app.packed?.commit?.slice(0, 7)].filter(Boolean).join(" · ")
                     : history?.current.version ?? history?.current.commit?.slice(0, 7);
                   const canRollback = !!history?.previous;
                   return (
@@ -341,7 +370,7 @@ export function AppsPanel({
                             {app.tagline ?? (app.kind === "skill-pack" ? "技能包" : app.kind === "connector" ? "连接器" : "应用")}
                           </span>
                         </div>
-                        {bundled && <span className="app-card__builtin" title="随 OpenBuddy 安装包内置">内置</span>}
+                        {packed && <span className="app-card__builtin" title="从应用包文件安装；升级请安装新版本的 .obapp">应用包</span>}
                         {builtin ? (
                           <span className="app-card__builtin">内置</span>
                         ) : (
@@ -364,7 +393,7 @@ export function AppsPanel({
                           当前版本 {version}
                         </span>
                       )}
-                      {!bundled && app.packageSource && updates[sourceKey(app.packageSource)] && (
+                      {!packed && app.packageSource && updates[sourceKey(app.packageSource)] && (
                         <button
                           type="button"
                           className="app-card__scene"

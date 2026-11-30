@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { readAppPackageMarker } from "./app-package.js";
 
 /**
  * 应用 manifest (20261126-upup UP-2.1)。
@@ -34,27 +35,21 @@ export interface AppEntry {
   /** 解析后的场景卡（没有 scenes.json 或文件坏掉时为空数组）。 */
   sceneList?: AppScene[];
   /**
-   * 随安装包内置 (20261127-upup §1.15)：包目录里有 `scripts/bundle-upup.mjs` 写的
-   * `.openbuddy-bundle.json`。内置应用跟着 OpenBuddy 升级，不走 git/npm 更新、不可卸载。
+   * 来自 OpenBuddy 标准应用包 (20261130-upup-dynamic)：包目录里有 `.openbuddy-app.json`。
+   * 这类包不走 git/npm 更新；新版本用新的应用包覆盖安装。
    */
-  bundled?: { commit?: string; bundledAt?: string };
+  packed?: { commit?: string; packedAt?: string };
 }
 
-/** 读内置标记；没有或坏掉时返回 undefined。 */
-export function readBundleMarker(pkgRoot: string): AppEntry["bundled"] {
-  const path = join(pkgRoot, BUNDLE_MARKER);
-  if (!existsSync(path)) return undefined;
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
-    return {
-      ...(typeof raw.commit === "string" ? { commit: raw.commit } : {}),
-      ...(typeof raw.bundledAt === "string" ? { bundledAt: raw.bundledAt } : {}),
-    };
-  } catch {
-    return undefined;
-  }
+/** 读应用包标记；没有或坏掉时返回 undefined。 */
+export function readPackedMarker(pkgRoot: string): AppEntry["packed"] {
+  const marker = readAppPackageMarker(pkgRoot);
+  if (!marker) return undefined;
+  return {
+    ...(marker.commit ? { commit: marker.commit } : {}),
+    ...(marker.packedAt ? { packedAt: marker.packedAt } : {}),
+  };
 }
-export const BUNDLE_MARKER = ".openbuddy-bundle.json";
 
 /** 应用自带场景 (UP-4.1)：选中即把 prompt 填进输入框，由用户确认后发送。 */
 export interface AppScene {
@@ -137,6 +132,6 @@ export function readAppEntry(pkgRoot: string, source = "pi", packageSource?: str
       ? { scenes: app.scenes.trim(), sceneList: readAppScenes(pkgRoot, app.scenes.trim()) }
       : {}),
     ...(app && policyOf(app.toolPolicy) ? { toolPolicy: policyOf(app.toolPolicy) } : {}),
-    ...(readBundleMarker(pkgRoot) ? { bundled: readBundleMarker(pkgRoot) } : {}),
+    ...(readPackedMarker(pkgRoot) ? { packed: readPackedMarker(pkgRoot) } : {}),
   };
 }

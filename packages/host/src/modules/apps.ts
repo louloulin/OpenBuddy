@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { readUpupPlugins, writeUpupPlugins } from "@openbuddy/services/apps/upup-settings";
 import { appEnabled, collectApps, type InstalledPackage } from "@openbuddy/services/apps/catalog";
@@ -19,8 +19,16 @@ import {
 } from "@openbuddy/services/apps/install-state";
 import { describeAppInstallError } from "@openbuddy/protocol/apps";
 import { PLATFORM_DENIED_PATTERNS } from "@openbuddy/engine/permissions/permissions";
-import { readAppEntry, readBundleMarker, type AppEntry } from "@openbuddy/services/apps/manifest";
-import { existsSync } from "node:fs";
+import { readAppEntry, type AppEntry } from "@openbuddy/services/apps/manifest";
+import { validateAppEntry } from "@openbuddy/services/apps/standard";
+import {
+  appDirName,
+  extractAppPackage,
+  isAppPackageFile,
+  packageDirName,
+  readAppPackageMarker,
+  restoreAppPackageLinks,
+} from "@openbuddy/services/apps/app-package";
 import { text } from "@openbuddy/services/settings/settings";
 import type { Handler, HostContext, HostModule } from "../module.js";
 
@@ -39,15 +47,17 @@ export function appsModule(ctx: HostContext): HostModule {
   let usage: AppUsageStore | undefined;
   const usageStore = () => (usage ??= new AppUsageStore(agentDir));
   const run = promisify(execFile);
-  /** 内置应用目录（§1.15）：只认真实存在、带 package.json 的目录。 */
-  const bundledDirs = () => (ctx.options.bundledApps ?? []).map((dir) => resolve(dir)).filter((dir) => existsSync(join(dir, "package.json")));
-  const isBundled = (source: string) => {
-    const dir = packageFor(source)?.installedPath ?? source;
-    return !!readBundleMarker(dir) || bundledDirs().includes(resolve(dir));
+  /** 应用包安装根目录 (20261130-upup-dynamic)：`<userData>/apps/<id>/<version>-<commit8>`。 */
+  const appsRoot = () => join(ctx.options.userDataDir, "apps");
+  const underAppsRoot = (dir: string | undefined) => {
+    if (!dir) return false;
+    const rel = relative(resolve(appsRoot()), resolve(dir));
+    return !!rel && !rel.startsWith("..") && !isAbsolute(rel);
   };
-  /** 内置应用跟着 OpenBuddy 升级：不走 git/npm 更新、回滚，也不能卸载（可以停用）。 */
-  const refuseBundled = (source: string, action: string) => {
-    if (isBundled(source)) throw new Error(`bundled_app: 内置应用随 OpenBuddy 一起${action}，不能单独操作；不想用可以在卡片上停用`);
+  /** 应用包装的是现成目录，Pi 的 update 对本地路径什么也不做；升级 = 装新版本的 .obapp。 */
+  const refusePacked = (source: string) => {
+    const dir = packageFor(source)?.installedPath ?? source;
+    if (readAppPackageMarker(dir)) throw new Error("app_package: 应用包不能在线更新，请从文件安装新版本的 .obapp");
   };
   /** 读 Git HEAD；非 Git 目录或缺少 git 时返回 undefined（不阻塞安装/更新）。 */
   const gitCommit = async (dir: string): Promise<string | undefined> => {
@@ -74,13 +84,17 @@ export function appsModule(ctx: HostContext): HostModule {
     } catch {
       /* 本地包可能没有 package.json */
     }
-    const commit = isGitSource(pkg.source) ? await gitCommit(pkg.installedPath) : undefined;
+    const commit = isGitSource(pkg.source) ? await gitCommit(pkg.installedPath) : readAppPackageMarker(pkg.installedPath)?.commit;
     return { source: pkg.source, version, commit, at: new Date().toISOString() };
   };
   const historyOf = (source: string) => ctx.settings.config.read().appInstalls?.[installKey(source)];
-  const saveHistory = (source: string, history: AppInstallHistory) =>
+  /** `replaces`：应用包换了目录（新版本 / 回滚）时，把旧目录那条记录一并去掉。 */
+  const saveHistory = (source: string, history: AppInstallHistory, replaces?: string) =>
     ctx.update((config) => {
-      config.appInstalls = { ...(config.appInstalls ?? {}), [installKey(source)]: history };
+      const next = { ...(config.appInstalls ?? {}) };
+      if (replaces && installKey(replaces) !== installKey(source)) delete next[installKey(replaces)];
+      next[installKey(source)] = history;
+      config.appInstalls = next;
     });
   const commands: Record<string, Handler> = {
     // 应用列表 (UP-2.2)：内置通用应用永远排第一；其后是 pi.app 的 Pi 包，没有 manifest 的记为扩展包。
@@ -125,7 +139,7 @@ export function appsModule(ctx: HostContext): HostModule {
     // U6：升级前保留当前 {source,version,commit}，升级后记录新状态，回滚才有目标。
     apps_update: async (p) => {
       const source = text(p.packageSource, "packageSource");
-      refuseBundled(source, "升级");
+      refusePacked(source);
       // U6：升级前先拍一次快照，第一次更新后就能回滚（previous = 升级前状态）。
       const before = await snapshot(source);
       const packages = await ctx.engine.updateExtensionPackages(source);
@@ -141,9 +155,14 @@ export function appsModule(ctx: HostContext): HostModule {
     },
     apps_uninstall: async (p) => {
       const source = text(p.packageSource, "packageSource");
-      refuseBundled(source, "安装与卸载");
-      const key = usageKey({ packageSource: source, installedPath: packageFor(source)?.installedPath });
+      const installedPath = packageFor(source)?.installedPath;
+      const key = usageKey({ packageSource: source, installedPath });
       const packages = await ctx.engine.removeExtensionPackage(source);
+      // 应用包目录归 OpenBuddy 管：卸载时连同保留的上一版本一起删掉（`<userData>/apps/<id>`）。
+      if (underAppsRoot(installedPath) && readAppPackageMarker(installedPath!)) {
+        const appDir = join(appsRoot(), relative(appsRoot(), installedPath!).split(sep)[0]!);
+        await rm(appDir, { recursive: true, force: true });
+      }
       const cleared = writeUpupPlugins(agentDir, { disabled: [], enabled: [] });
       ctx.update((config) => {
         const next = { ...(config.appInstalls ?? {}) };
@@ -157,7 +176,6 @@ export function appsModule(ctx: HostContext): HostModule {
     apps_install_state: () => ctx.settings.config.read().appInstalls ?? {},
     apps_rollback: async (p) => {
       const source = text(p.packageSource, "packageSource");
-      refuseBundled(source, "升级");
       const history = historyOf(source);
       const target = rollbackSource(history);
       if (!history || !target) throw new Error("rollback_unavailable: 没有可用的上一版本记录");
@@ -170,7 +188,7 @@ export function appsModule(ctx: HostContext): HostModule {
           .setExtensionPackageResources(target, { extensions: true, skills: true, prompts: true, themes: false })
           .catch(() => undefined);
         const restored = (await snapshot(target)) ?? { ...history.previous!, source: target, at: new Date().toISOString() };
-        saveHistory(source, afterRollback(restored));
+        saveHistory(target, afterRollback(restored), source);
         return { packageSource: source, rolledBackTo: target, packages };
       } catch (error) {
         // 回滚失败时尽力恢复原来的源，避免应用从列表里消失。
@@ -207,52 +225,86 @@ export function appsModule(ctx: HostContext): HostModule {
       ctx.settings.config.write({ ...config, deniedTools: list("denied"), readonlyTools: list("readonly") });
       return { platformDenied: PLATFORM_DENIED_PATTERNS.map((pattern) => pattern.source), denied: list("denied"), readonly: list("readonly") };
     },
-    // 默认应用 (2026-11-27)：首次启动把 UpUp 从官方 Git 源装上（幂等；已装则直接返回）。
-    // 失败不抛错——离线/私有网络时界面仍可用，只是应用页保留「安装 UpUp」入口。
-    // U1 (2026-11-27)：真正安装时同时打开全局扩展开关，否则包记录在、会话仍不加载扩展。
-    // 已经安装过的不改开关（尊重用户后来在扩展中心做的关闭）。
     /**
-     * 内置应用登记 (20261127-upup §1.15)，启动时调用，幂等：
-     * 1. 上次登记、这次已不在的内置目录（OpenBuddy 换了位置或升级）→ 去掉登记；
-     * 2. 同 id 的动态安装副本（以前从 Git/npm 装的 UpUp）→ 移除，免得同名工具注册两遍；
-     * 3. 当前内置目录还没登记 → 按本地 Pi 包登记（Pi 对本地包只记路径，不跑 git/npm）。
-     * 用户对内置应用的「停用」是包过滤，第 3 步不会覆盖。
+     * 启动对账 (20261130-upup-dynamic)：UpUp 不再随安装包分发。旧版登记过的内置目录
+     * （`bundledAppPaths`，如 `<Resources>/upup`）随旧版一起没了，这里去掉它们的登记，
+     * 免得扩展加载报错；之后用户从应用页「从文件安装」.obapp。幂等。
      */
-    apps_ensure_bundled: async () => {
-      const dirs = bundledDirs();
-      const list = () => ctx.engine.extensionPackages() as Array<{ source: string; installedPath?: string }>;
+    apps_reconcile: async () => {
       const removed: string[] = [];
-      const replaced: string[] = [];
-      const registered: string[] = [];
       for (const old of ctx.settings.config.read().bundledAppPaths ?? []) {
-        if (dirs.includes(old)) continue;
-        if (list().some((pkg) => pkg.source === old)) {
-          await ctx.engine.removeExtensionPackage(old);
+        if ((ctx.engine.extensionPackages() as Array<{ source: string }>).some((pkg) => pkg.source === old)) {
+          await ctx.engine.removeExtensionPackage(old).catch(() => undefined);
           removed.push(old);
         }
       }
-      const apps: Array<{ id: string; version?: string; path: string; commit?: string }> = [];
-      for (const dir of dirs) {
-        const entry = readAppEntry(dir);
-        if (!entry) continue;
-        for (const pkg of list()) {
-          if (pkg.source === dir || !pkg.installedPath || resolve(pkg.installedPath) === dir) continue;
-          if (readAppEntry(pkg.installedPath)?.id !== entry.id) continue;
-          await ctx.engine.removeExtensionPackage(pkg.source);
-          replaced.push(pkg.source);
+      if (ctx.settings.config.read().bundledAppPaths) ctx.update((config) => { delete config.bundledAppPaths; });
+      return { removed };
+    },
+    /**
+     * 从文件安装应用包 (.obapp，20261130-upup-dynamic)：解压 → 校验 → 搬到
+     * `<userData>/apps/<id>/<version>-<commit8>` → 重建链接 → 登记为本地 Pi 包。
+     * 用户机器上不跑 git / npm。同 id 的旧副本（旧版本包、Git 安装）移除，上一版本目录保留为回滚目标。
+     */
+    apps_install_package: async (p) => {
+      const file = resolve(text(p.path, "path"));
+      if (!isAppPackageFile(file)) throw new Error("invalid_app_package: 请选择 .obapp 应用包");
+      await mkdir(appsRoot(), { recursive: true });
+      const staging = await mkdtemp(join(appsRoot(), ".staging-"));
+      try {
+        const marker = await extractAppPackage(file, staging);
+        const entry = readAppEntry(staging);
+        if (!entry) throw new Error("invalid_app_package: 包里缺少 package.json");
+        const issues = validateAppEntry(entry);
+        if (issues.length) throw new Error(`invalid_app_package: ${issues.map((issue) => issue.message).join("；")}`);
+        if (entry.id !== marker.id) throw new Error(`invalid_app_package: 包标记 id（${marker.id}）与 package.json#name（${entry.id}）不一致`);
+        const appDir = join(appsRoot(), appDirName(marker.id));
+        const target = join(appDir, packageDirName(marker, String(Date.now())));
+        const list = () => ctx.engine.extensionPackages() as Array<{ source: string; installedPath?: string }>;
+        const same = list().find((pkg) => pkg.installedPath && resolve(pkg.installedPath) === target);
+        if (same) {
+          return { installed: true, app: entry.id, version: marker.version ?? null, path: target, unchanged: true, extensionsEnabled: ctx.settings.config.read().extensionsEnabled === true };
         }
-        if (!list().some((pkg) => pkg.source === dir || (pkg.installedPath && resolve(pkg.installedPath) === dir))) {
-          await ctx.engine.installExtensionPackage(dir);
-          await ctx.engine.setExtensionPackageResources(dir, { extensions: true, skills: true, prompts: true, themes: false });
-          registered.push(dir);
+        // 同 id 的其它副本：记下当前这份作回滚目标，然后移除，免得同名工具注册两遍。
+        const others = list().filter((pkg) => pkg.installedPath && readAppEntry(pkg.installedPath)?.id === entry.id);
+        const before = others[0] ? await snapshot(others[0].source) : undefined;
+        await mkdir(appDir, { recursive: true });
+        await rm(target, { recursive: true, force: true });
+        await rename(staging, target);
+        await restoreAppPackageLinks(target, marker.links);
+        for (const pkg of others) await ctx.engine.removeExtensionPackage(pkg.source);
+        try {
+          await ctx.engine.installExtensionPackage(target);
+        } catch (error) {
+          for (const pkg of others) await ctx.engine.installExtensionPackage(pkg.source).catch(() => undefined);
+          await rm(target, { recursive: true, force: true }).catch(() => undefined);
+          throw error;
         }
-        apps.push({ id: entry.id, ...(entry.version ? { version: entry.version } : {}), path: dir, ...(entry.bundled?.commit ? { commit: entry.bundled.commit } : {}) });
+        await ctx.engine.setExtensionPackageResources(target, { extensions: true, skills: true, prompts: true, themes: false });
+        ctx.update((config) => { config.extensionsEnabled = true; });
+        const after = await snapshot(target);
+        if (after) {
+          const history = before && before.source !== after.source ? { current: after, previous: before } : recordInstall(undefined, after);
+          saveHistory(target, history, others[0]?.source);
+        }
+        // 只保留当前与上一版本两个目录。
+        const keep = new Set([target, ...(before && underAppsRoot(before.source) ? [resolve(before.source)] : [])]);
+        for (const name of await readdir(appDir)) {
+          const dir = join(appDir, name);
+          if (!keep.has(dir)) await rm(dir, { recursive: true, force: true });
+        }
+        return {
+          installed: true,
+          app: entry.id,
+          version: marker.version ?? null,
+          path: target,
+          replaced: others.map((pkg) => pkg.source),
+          extensionsEnabled: true,
+          hint: "扩展已启用；为当前空间授权信任后，新建会话即可使用。",
+        };
+      } finally {
+        await rm(staging, { recursive: true, force: true }).catch(() => undefined);
       }
-      ctx.update((config) => {
-        config.bundledAppPaths = dirs;
-        if (registered.length) config.extensionsEnabled = true;
-      });
-      return { apps, registered, replaced, removed, extensionsEnabled: ctx.settings.config.read().extensionsEnabled === true };
     },
     apps_ensure_default: async (p) => {
       const source = typeof p.source === "string" && p.source.trim() ? p.source.trim() : DEFAULT_APP_SOURCE;

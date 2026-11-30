@@ -254,8 +254,6 @@ app.whenReady().then(async () => {
     fetchImpl: ((input: string | URL | Request, init?: RequestInit) => net.fetch(input as string, init)) as typeof fetch,
     platform: { kind: 'desktop', commands: NATIVE_COMMANDS, events: DESKTOP_EVENTS },
     appVersion: app.getVersion(),
-    // 内置 UpUp (§1.15)：打包后在 <resources>/upup（electron-builder extraResources），开发态是仓库 vendor/upup。
-    bundledApps: [app.isPackaged ? join(process.resourcesPath, 'upup') : join(app.getAppPath(), 'vendor', 'upup')],
     ...(process.env.OPENBUDDY_UPDATE_FEED ? { updateFeed: process.env.OPENBUDDY_UPDATE_FEED } : {}),
     emit: (event: string, payload: unknown) => {
       events.emit(event, payload);
@@ -272,16 +270,13 @@ app.whenReady().then(async () => {
   notificationsEnabled = engine.notificationsEnabled;
   cleanup = undefined;
   shutdown = async () => { await engine!.shutdown(); };
-  // 内置应用 (§1.15)：UpUp 随安装包分发，启动时登记为本地 Pi 包（只记路径，不跑 git/npm，幂等）。
-  // 放在开窗口之前，第一个会话就有 UpUp 的工具。`OPENBUDDY_DEFAULT_APPS=off` 可关闭（走查要「未安装」空态时用）。
-  if (process.env.OPENBUDDY_DEFAULT_APPS !== 'off') {
-    try {
-      const started = Date.now();
-      const result = await engine.handlers.apps_ensure_bundled({});
-      log().info('main', 'bundled-apps', { ...(result as Record<string, unknown>), ms: Date.now() - started });
-    } catch (error) {
-      log().warn('main', 'bundled-apps-failed', { message: error instanceof Error ? error.message : String(error) });
-    }
+  // 应用包 (20261130-upup-dynamic)：UpUp 不再随安装包分发。清掉旧版内置副本留下的登记（目录已随旧版删除），
+  // 用户之后在应用页「从文件安装」.obapp。
+  try {
+    const result = await engine.handlers.apps_reconcile({});
+    log().info('main', 'apps-reconcile', result as Record<string, unknown>);
+  } catch (error) {
+    log().warn('main', 'apps-reconcile-failed', { message: error instanceof Error ? error.message : String(error) });
   }
   runningTasks = async () => { try { return await engine!.handlers.tasks_list({}) as unknown[]; } catch { return []; } };
   const workspaceAccess = await WorkspaceAccess.create(app.getPath('userData'));

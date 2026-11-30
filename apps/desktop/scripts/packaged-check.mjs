@@ -84,26 +84,29 @@ try {
   };
   await rss('launched');
 
-  // 3) 内置 UpUp（§1.15）：启动时登记 <Resources>/upup，不跑 git/npm；开窗口前就完成。
-  const resources = join(work, bundle, 'Contents', 'Resources', 'upup');
-  const apps = await call('apps_list', {});
-  const upup = apps.find((entry) => entry.id === 'upup');
-  const registered = mainLog().find((line) => /bundled-apps/.test(line));
-  if (!upup) throw new Error(`内置 UpUp 没有出现在应用列表：${registered ?? '没有 bundled-apps 日志'}`);
-  if (!upup.bundled || realpathSync(upup.installedPath) !== realpathSync(resources)) throw new Error(`UpUp 不是内置副本：${JSON.stringify(upup)}`);
-  if (mainLog().some((line) => /git clone|npm install|default-app/.test(line))) throw new Error('启动时仍在动态安装');
-  step('bundled UpUp registered from Resources at startup (no git/npm)', { installedPath: upup.installedPath, version: upup.version, commit: upup.bundled.commit?.slice(0, 8), scenes: upup.sceneList?.length ?? 0, log: registered?.slice(0, 300) });
-  await rss('upup registered');
-  // 应用页：UpUp 卡片标「内置」、带版本，没有「安装 UpUp」入口。
+  // 3) 应用包（20261130-upup-dynamic）：安装包里不再有 UpUp；从 .obapp 文件安装，不跑 git/npm。
+  if (existsSync(join(work, bundle, 'Contents', 'Resources', 'upup'))) throw new Error('安装包里仍然内置了 UpUp');
+  const appPackage = resolve(process.env.OPENBUDDY_APP_PACKAGE ?? (readdirSync('release/apps').filter((name) => name.endsWith('.obapp')).sort().map((name) => join('release/apps', name)).pop() ?? ''));
+  if (!existsSync(appPackage)) throw new Error('缺少应用包：先运行 pnpm pack:upup，或设置 OPENBUDDY_APP_PACKAGE');
   await page.getByRole('button', { name: /更多.*文件/ }).hover();
   await page.getByRole('menuitem', { name: '应用', exact: true }).click();
+  if (!(await page.getByRole('region', { name: '安装 UpUp' }).count())) throw new Error('未安装时没有显示「安装 UpUp」');
+  // 只替换原生选择框（返回固定路径）；授权、解压、登记全部走真实链路。
+  await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, appPackage);
+  const installStarted = Date.now();
+  await page.getByRole('button', { name: '从文件安装应用' }).click();
   const upupCard = page.locator('article.app-card').filter({ hasText: '证券智能投研助手' });
-  await upupCard.waitFor({ timeout: 30_000 });
+  await upupCard.waitFor({ timeout: 180_000 });
+  const upup = (await call('apps_list', {})).find((entry) => entry.id === 'upup');
+  if (!upup?.packed || !realpathSync(upup.installedPath).startsWith(realpathSync(join(userData, 'apps')))) throw new Error(`UpUp 不是应用包副本：${JSON.stringify(upup)}`);
+  if (mainLog().some((line) => /git clone|npm install/.test(line))) throw new Error('安装应用包时仍在跑 git/npm');
+  step('UpUp installed from .obapp (no git/npm)', { ms: Date.now() - installStarted, file: appPackage, installedPath: upup.installedPath, version: upup.version, commit: upup.packed.commit?.slice(0, 8), scenes: upup.sceneList?.length ?? 0 });
+  await rss('upup installed');
   const cardText = await upupCard.innerText();
-  if (!/内置/.test(cardText) || !/当前版本 2026/.test(cardText)) throw new Error(`应用页 UpUp 卡片不对：${cardText}`);
-  if (await page.getByRole('region', { name: '安装 UpUp' }).count()) throw new Error('内置后仍显示「安装 UpUp」');
-  await page.screenshot({ path: 'release/packaged-apps-bundled.png' });
-  step('apps page shows UpUp as 内置 with its version and no install card', { card: cardText.split('\n').slice(0, 6) });
+  if (!/应用包/.test(cardText) || !/当前版本 2026/.test(cardText)) throw new Error(`应用页 UpUp 卡片不对：${cardText}`);
+  if (await page.getByRole('region', { name: '安装 UpUp' }).count()) throw new Error('安装后仍显示「安装 UpUp」');
+  await page.screenshot({ path: 'release/packaged-apps-package.png' });
+  step('apps page shows UpUp as 应用包 with its version and no install card', { card: cardText.split('\n').slice(0, 6) });
   await page.getByRole('button', { name: '新建任务' }).first().click();
   await page.locator('.wb-composer__input').waitFor({ state: 'visible', timeout: 60_000 });
 

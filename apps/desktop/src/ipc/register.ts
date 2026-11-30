@@ -47,6 +47,7 @@ export function registerIpc(windows: () => BrowserWindow[], handlers: CommandHan
       if (typeof payload.cwd !== 'string' || !await workspaces.allows(payload.cwd)) throw new Error('workspace_not_authorized: select a folder using the native dialog');
     }
     if (command === 'agent_extensions_add' && !await fileAccess.allowsNativePath(payload.path as string)) throw new Error('extension_path_not_authorized: select the extension using the native dialog');
+    if (command === 'apps_install_package' && !await fileAccess.allowsNativePath(payload.path as string)) throw new Error('app_package_not_authorized: select the package using the native dialog');
     // Expert library roots (W2.3) feed experts_load / experts_image_bytes: a root being added needs the
     // same native folder grant as a workspace. Roots already configured stay; removing one needs none.
     if (workspaces && command === 'experts_set_roots') {

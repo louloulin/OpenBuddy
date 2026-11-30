@@ -45,9 +45,10 @@ export function pinSource(source: string, commit: string): string {
 export function rollbackSource(history: AppInstallHistory | undefined): string | null {
   const previous = history?.previous;
   if (!previous) return null;
-  if (previous.commit) return pinSource(previous.source, previous.commit);
-  // Git 源没有 commit 就无法回到旧版本；npm/local 直接按原 source 重装。
-  return isGitSource(previous.source) ? null : previous.source;
+  // npm/本地源（含应用包目录，它的 commit 只是展示用）直接按原 source 重装；
+  // Git 源没有 commit 就无法回到旧版本。
+  if (!isGitSource(previous.source)) return previous.source;
+  return previous.commit ? pinSource(previous.source, previous.commit) : null;
 }
 
 const sameState = (a: AppInstallRecord, b: AppInstallRecord): boolean =>

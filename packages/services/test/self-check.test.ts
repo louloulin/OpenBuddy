@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  bundledAppsCheck, crashKind, crashLogCheck, diskSpaceCheck, formatSelfCheckReport, runSelfCheck, saveSelfCheckReport, writableCheck,
+  appPackagesCheck, crashKind, crashLogCheck, diskSpaceCheck, formatSelfCheckReport, runSelfCheck, saveSelfCheckReport, writableCheck,
 } from "../src/support/self-check";
 
 const dirs: string[] = [];
@@ -39,23 +39,23 @@ describe("启动自检 (§1.18)", () => {
     expect((await writableCheck(join(dir, "missing")).run()).status).toBe("fail");
   });
 
-  it("内置应用：缺目录 / 缺依赖失败，缺版本标记警告，完整时给出版本", async () => {
+  it("应用包：缺目录 / 缺依赖失败，链接缺失警告，完整时给出版本", async () => {
     const root = tmp();
     const full = join(root, "upup");
-    mkdirSync(join(full, "node_modules"), { recursive: true });
+    mkdirSync(join(full, "node_modules", "@upup"), { recursive: true });
     writeFileSync(join(full, "package.json"), "{}");
+    writeFileSync(join(full, "node_modules", "@upup", "core"), "");
     const noDeps = join(root, "nodeps");
     mkdirSync(noDeps);
     writeFileSync(join(noDeps, "package.json"), "{}");
-    const read = (dir: string) => (dir === full ? { version: "2026.10.11", commit: "69050042abc" } : undefined);
-    expect(await bundledAppsCheck([full], read).run()).toMatchObject({ status: "pass", summary: "upup：2026.10.11 · 6905004" });
-    expect((await bundledAppsCheck([full, noDeps], read).run()).status).toBe("fail");
-    expect((await bundledAppsCheck([join(root, "gone")], read).run()).summary).toContain("目录缺失");
-    const noMarker = join(root, "nomarker");
-    mkdirSync(join(noMarker, "node_modules"), { recursive: true });
-    writeFileSync(join(noMarker, "package.json"), "{}");
-    expect((await bundledAppsCheck([noMarker], read).run()).status).toBe("warning");
-    expect((await bundledAppsCheck([], read).run()).status).toBe("info");
+    const marker = { id: "upup", version: "2026.10.11", commit: "69050042abc", links: [{ path: "node_modules/@upup/core" }] };
+    const read = (dir: string) => (dir === join(root, "gone") ? undefined : marker);
+    expect(await appPackagesCheck([full], read).run()).toMatchObject({ status: "pass", summary: "upup：2026.10.11 · 6905004" });
+    expect((await appPackagesCheck([full, noDeps], read).run()).status).toBe("fail");
+    expect((await appPackagesCheck([join(root, "gone")], read).run()).summary).toContain("目录缺失");
+    const brokenLinks = () => ({ ...marker, links: [{ path: "node_modules/@upup/missing" }] });
+    expect((await appPackagesCheck([full], brokenLinks).run())).toMatchObject({ status: "warning", summary: "upup：1 个链接缺失" });
+    expect((await appPackagesCheck([], read).run()).status).toBe("info");
   });
 
   it("崩溃记录：只算真崩溃，正常退出、卡死快照、EPIPE 和 7 天前的不算", async () => {

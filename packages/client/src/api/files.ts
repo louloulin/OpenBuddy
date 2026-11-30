@@ -103,8 +103,8 @@ export interface AppEntry {
   toolPolicy?: { readonly?: string[]; deny?: string[] };
   scenes?: string;
   sceneList?: Array<{ id: string; name: string; group?: string; prompt: string }>;
-  /** 随安装包内置 (§1.15)：跟 OpenBuddy 一起升级，不可卸载/单独更新。 */
-  bundled?: { commit?: string; bundledAt?: string };
+  /** 从 .obapp 应用包安装（20261130-upup-dynamic）：包标记里的 commit / 打包时间。 */
+  packed?: { commit?: string; packedAt?: string };
   /** 最近使用日 YYYY-MM-DD（宿主 `app-usage.json`；内置应用与从未用过的没有）。§8.5 */
   lastUsedAt?: string;
   /** 安装时间 ISO（`appInstalls[...].current.at`）。 */
@@ -119,6 +119,12 @@ export const appsEnsureDefault = (source?: string) =>
   invoke<{ installed: boolean; source: string; packages: unknown[]; error?: string; extensionsEnabled?: boolean; hint?: string }>(
     "apps_ensure_default",
     source ? { source } : {},
+  );
+/** 从文件安装应用包 (.obapp)：路径必须来自原生文件对话框（桌面 IPC 会校验）。 */
+export const appsInstallPackage = (path: string) =>
+  invoke<{ installed: boolean; app: string; version: string | null; path: string; unchanged?: boolean; replaced?: string[]; extensionsEnabled: boolean; hint?: string }>(
+    "apps_install_package",
+    { path },
   );
 /** 当前应用 (2026-11-27 U4)：宿主持久化；会话打开时把应用身份/边界注入 system prompt。 */
 export const appsSetCurrent = (appId: string, cwd?: string) =>

@@ -42,6 +42,8 @@ describe("安装来源记录 (U6)", () => {
   it("回滚源：Git 源固定到上一份 commit，npm/本地按原源", () => {
     expect(rollbackSource({ current: record(git, "2"), previous: record(git, "1", "aaa") })).toBe(`${git}@aaa`);
     expect(rollbackSource({ current: record("/tmp/upup", "2"), previous: record("/tmp/upup", "1") })).toBe("/tmp/upup");
+    // 应用包目录带 commit 也不能拼 @commit（本地路径不认 ref）。
+    expect(rollbackSource({ current: record("/apps/upup/2-bbb", "2"), previous: record("/apps/upup/1-aaa", "1", "aaa") })).toBe("/apps/upup/1-aaa");
     // Git 源没有 commit 就无法回到旧版本。
     expect(rollbackSource({ current: record(git, "2"), previous: record(git, "1") })).toBeNull();
     expect(rollbackSource(undefined)).toBeNull();
