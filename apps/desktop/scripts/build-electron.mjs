@@ -15,7 +15,7 @@ const common = { bundle: true, platform: 'node', format: 'esm', target: 'node22'
 const out = new URL('../../../dist-electron/', import.meta.url);
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-await build({ ...common, entryPoints: ['apps/desktop/src/main/index.ts'], outfile: 'dist-electron/main.js', sourcemap: true });
+await build({ ...common, entryPoints: ['apps/desktop/src/main/index.ts'], outfile: 'dist-electron/main.js', sourcemap: process.env.OPENBUDDY_SOURCEMAP === '1' }); // B0-6：map 默认不产出，调试时设 OPENBUDDY_SOURCEMAP=1
 
 // The preload is plain CJS; its command/event allow-lists come from the shared contract.
 const contract = await build({ ...common, entryPoints: ['packages/protocol/src/contract.ts'], write: false });

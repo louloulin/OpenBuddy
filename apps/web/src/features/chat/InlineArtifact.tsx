@@ -8,6 +8,7 @@ import { SandboxFrame } from "@/shared/sandbox/SandboxFrame";
 import { DiffBlock, useFileContent, MermaidView, KIND_GLYPH, KIND_LABEL, benchKind, extOf, fence, formatSize, imageMime, parseCsv, type BenchKind } from "../workbench";
 import { useSessionStore } from "./state/session-store";
 import { ArtifactFullscreen, ArtifactMoreMenu, ArtifactThumbnail } from "./InlineArtifactChrome";
+import { InlineDeckCard, useInlineDeck } from "./InlineDeckCard";
 import type { ArtifactsApi } from "./artifact-api";
 import "./inline-artifact.css";
 
@@ -47,6 +48,7 @@ export function InlineArtifact({ item, api, onAskFix }: { item: ArtifactInfo; ap
   const { theme } = useTheme();
   const sessionId = useSessionStore((state) => state.sessionId);
   const fileName = name(item.path);
+  const deck = useInlineDeck(item.path, kind, item.lastAt, kind === "deck" && loaded ? loaded.text ?? null : undefined);
 
   // 版本数据：该文件的 checkpoint 记录（按时间升序）。没有数据时全部隐藏。
   useEffect(() => {
@@ -88,6 +90,7 @@ export function InlineArtifact({ item, api, onAskFix }: { item: ArtifactInfo; ap
   }, [diffOpen, sessionId, records]);
 
   const body = useMemo(() => {
+    if (isThumb && deck.spec && deck.deckPath) return <InlineDeckCard path={item.path} spec={deck.spec} deckPath={deck.deckPath} sessionId={sessionId} onOpen={api.open} />;
     if (isThumb) return <ArtifactThumbnail kind={kind} glyph={KIND_GLYPH[kind]} label={KIND_LABEL[kind]} fileName={fileName} />;
     if (kind === "html" && !source) return null; // the sandbox loads the file itself
     if (!loaded) return <div className="inline-artifact__hint">正在加载…</div>;
@@ -115,7 +118,7 @@ export function InlineArtifact({ item, api, onAskFix }: { item: ArtifactInfo; ap
     if (kind === "markdown") return <div className="inline-artifact__doc"><Markdown complete markdownTheme="loose" theme={theme}>{head.text}</Markdown>{head.more > 0 && <More n={head.more} />}</div>;
     if (kind === "text") return <div className="inline-artifact__code"><pre className="bench-plain">{head.text}</pre>{head.more > 0 && <More n={head.more} />}</div>;
     return <div className="inline-artifact__code"><Markdown complete theme={theme}>{fence(head.text, kind === "json" ? "json" : codeLanguage(fileName))}</Markdown>{head.more > 0 && <More n={head.more} />}</div>;
-  }, [kind, source, loaded, isSvg, theme, item.path, fileName, isThumb]);
+  }, [kind, source, loaded, isSvg, theme, item.path, fileName, isThumb, deck.spec, deck.deckPath, sessionId, api.open]);
 
   const preview = kind === "html" && !source
     ? <div className="inline-artifact__stage"><SandboxFrame key={item.lastAt} className="inline-artifact__frame" src={previewUrl(item.path)} title={`预览：${fileName}`} onError={(message) => setHtmlError(message)} /></div>

@@ -6,7 +6,8 @@ import { codeLanguage } from "@/shared/lib/files/file-kind";
 import { Markdown } from "@openbuddy/markdown";
 import { FilePreview } from "./FilePreview";
 import { MermaidView } from "./MermaidView";
-import { DeckPreview } from "./DeckPreview";
+import { DeckPreview, parseDeckSpec } from "./DeckPreview";
+import { useDeckSidecar } from "./deck-sidecar";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { SandboxFrame } from "@/shared/sandbox/SandboxFrame";
 import { benchKind, fence, imageMime, isBinaryLoaded, isTextKind, KIND_LABEL, parseCsv, type BenchKind } from "./bench-kind";
@@ -59,6 +60,11 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
   const loaded = useFileContent(path, kind, version);
   const { theme } = useTheme();
   const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>("desktop");
+  // D-2: a pptx with a valid `<name>.deck.json` next to it is previewed as laid-out slides; text is a toggle.
+  const sidecar = useDeckSidecar(path, version, kind === "pptx");
+  const deckText = useMemo(() => (sidecar && parseDeckSpec(sidecar).spec ? sidecar : null), [sidecar]);
+  const [pptxText, setPptxText] = useState(false);
+  useEffect(() => { setPptxText(false); }, [path]);
   const name = path.split(/[\\/]/).pop() ?? path;
 
   const markdownSource = useMemo(() => {
@@ -127,6 +133,22 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
     return (
       <div className="bench-preview bench-preview--image">
         <img className="bench-image" src={`data:${imageMime(path)};base64,${loaded.base64}`} alt={name} />
+      </div>
+    );
+  }
+  if (kind === "pptx" && sidecar === undefined) return <div className="bench-preview"><div className="bench-skeleton" aria-label="正在加载"><span /><span /><span /></div></div>;
+  if (kind === "pptx" && deckText) {
+    return (
+      <div className="bench-preview bench-preview--deck">
+        <div className="bench-preview__toolbar">
+          <div className="bench-seg" role="tablist" aria-label="PPT 显示方式">
+            <button type="button" role="tab" aria-selected={!pptxText} className={"bench-seg__opt" + (!pptxText ? " bench-seg__opt--on" : "")} onClick={() => setPptxText(false)}>版式</button>
+            <button type="button" role="tab" aria-selected={pptxText} className={"bench-seg__opt" + (pptxText ? " bench-seg__opt--on" : "")} onClick={() => setPptxText(true)}>看原文文字</button>
+          </div>
+        </div>
+        {pptxText
+          ? <div className="bench-preview bench-preview--doc"><FilePreview filename={name} content={loaded.base64 ?? ""} /></div>
+          : <DeckPreview text={deckText} />}
       </div>
     );
   }

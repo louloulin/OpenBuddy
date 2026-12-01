@@ -38,19 +38,15 @@ export function PluginsPanel({ sessionId, onToast }: PluginsPanelProps) {
     reload();
   }, [reload]);
 
-  const handleToggle = useCallback(
-    async (plugin: PluginEntry) => {
-      if (!sessionId) {
-        onToast?.("需要先开启一个会话才能操作插件");
-        return;
-      }
+  /** One registry action (启停 / 信任 / 卸载); the host reloads sessions after it. */
+  const act = useCallback(
+    async (plugin: PluginEntry, type: "enable" | "disable" | "trust" | "untrust" | "uninstall", done: string) => {
+      if (type === "uninstall" && !window.confirm(`卸载「${plugin.name}」？已安装的版本会一起删除。`)) return;
+      if (type === "trust" && !window.confirm(`信任「${plugin.name}」后，它的 MCP / Hooks / 扩展会开始运行。确认信任？`)) return;
       setBusy(plugin.name);
       try {
-        await pluginsAction(sessionId, {
-          type: plugin.enabled ? "disable" : "enable",
-          pluginName: plugin.name,
-        });
-        onToast?.(plugin.enabled ? `已禁用「${plugin.name}」` : `已启用「${plugin.name}」`);
+        await pluginsAction(sessionId, { type, pluginId: plugin.id, pluginName: plugin.name });
+        onToast?.(`${done}「${plugin.name}」`);
         reload();
       } catch (e) {
         onToast?.(`操作失败：${String(e).replace(/^Error:\s*/, "")}`);
@@ -60,6 +56,7 @@ export function PluginsPanel({ sessionId, onToast }: PluginsPanelProps) {
     },
     [sessionId, onToast, reload],
   );
+  const handleToggle = (plugin: PluginEntry) => act(plugin, plugin.enabled ? "disable" : "enable", plugin.enabled ? "已禁用" : "已启用");
 
   const enabledCount = plugins.filter((p) => p.enabled).length;
   const trustedCount = plugins.filter((p) => p.trusted).length;
@@ -82,23 +79,19 @@ export function PluginsPanel({ sessionId, onToast }: PluginsPanelProps) {
         {plugins.length} 个插件 · {enabledCount} 启用 · {trustedCount} 受信任
       </div>
 
-      {!sessionId && (
-        <p className="plugins-panel__hint">
-          ⚠ 启用/禁用插件需要一个活动会话。请先在主页开启对话。
-        </p>
-      )}
-
       <div className="plugins-panel__list">
         {plugins.length === 0 && !loading && (
           <div className="plugins-panel__empty">
             <PuzzlePieceIcon size="xl" color="var(--wb-text-tertiary)" />
             <p>暂无插件。</p>
             <p className="plugins-panel__hint">
-              在「市场」tab 安装插件，或把插件放到 <code>应用数据目录/pi/plugins/</code>。
+              在「市场」tab 添加本地目录或 Git 仓库作为插件源后安装。
             </p>
           </div>
         )}
-        {plugins.map((p) => (
+        {plugins.map((p) => {
+          const builtin = !!p.id && (p.id.startsWith("openbuddy-") || p.id.startsWith("builtin-"));
+          return (
           <div
             key={p.id ?? p.name}
             className={`plugins-panel__item ${p.enabled ? "" : "plugins-panel__item--muted"}`}
@@ -112,9 +105,13 @@ export function PluginsPanel({ sessionId, onToast }: PluginsPanelProps) {
                 {p.version && (
                   <span className="plugins-panel__version">v{p.version}</span>
                 )}
-                <span className={`plugins-panel__scope plugins-panel__scope--${p.scope}`}>
-                  {scopeLabel(p.scope)}
-                </span>
+                {builtin ? (
+                  <span className="plugins-panel__scope plugins-panel__scope--builtin">内置</span>
+                ) : (
+                  <span className={`plugins-panel__scope plugins-panel__scope--${p.scope}`}>
+                    {scopeLabel(p.scope)}
+                  </span>
+                )}
                 {!p.trusted && (
                   <span className="plugins-panel__warn">未受信任</span>
                 )}
@@ -149,9 +146,22 @@ export function PluginsPanel({ sessionId, onToast }: PluginsPanelProps) {
               >
                 {busy === p.name ? "…" : p.enabled ? "已启用" : "已禁用"}
               </button>
+              {(p.mcpServerCount ?? 0) + (p.hookCount ?? 0) > 0 && (
+                <button
+                  className="plugins-panel__action-btn"
+                  onClick={() => act(p, p.trusted ? "untrust" : "trust", p.trusted ? "已撤销信任" : "已信任")}
+                  disabled={busy === p.name}
+                >
+                  {p.trusted ? "撤销信任" : "信任"}
+                </button>
+              )}
+              <button className="plugins-panel__action-btn" onClick={() => act(p, "uninstall", "已卸载")} disabled={busy === p.name || builtin}>
+                {builtin ? "内置不可卸载" : "卸载"}
+              </button>
             </div>
           </div>
-        ))}
+          );
+        })}
         {loading && <div className="plugins-panel__empty">加载中…</div>}
       </div>
     </div>
@@ -168,6 +178,18 @@ function scopeLabel(scope?: string): string {
       return "配置";
     case "cli":
       return "命令行";
+    case "openbuddy":
+      return "OpenBuddy";
+    case "codebuddy":
+      return "WorkBuddy";
+    case "claude":
+      return "Claude";
+    case "pi-package":
+      return "Pi 包";
+    case "capability-pack":
+      return "能力包";
+    case "skill":
+      return "技能";
     default:
       return scope ?? "";
   }

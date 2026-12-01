@@ -1,0 +1,24 @@
+{
+  "name": "skill-wecom-forwarded-chat-resources",
+  "version": "5.11.3-wb.43806934.gecace0f7.h4094f2d5641e",
+  "description": "WorkBuddy bundled skill resource: wecom-forwarded-chat-resources.",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "category": "skill",
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "wecom-forwarded-chat-resources"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "wecom-forwarded-chat-resources",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "wecom-forwarded-chat-resources"
+    ]
+  }
+}

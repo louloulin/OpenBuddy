@@ -1,0 +1,2060 @@
+{
+  "schema_version": 1,
+  "preset_id": "generic-cn-thesis",
+  "preset_note": "通用论文规范兜底。结构与格式基线提取并泛化自一份中文学位论文 Word 模板，不绑定任何学校，不代表符合任何学校或期刊的正式提交规范。用户确认没有模板和规范、并已被告知这一点之后，把本文件复制为 paper_spec.json 再按用户 prompt 增补，不要重新生成一套。",
+  "paper": {
+    "title": "",
+    "paper_type": "",
+    "topic_requirement": "",
+    "task_requirement": "",
+    "global_content_requirements": [
+      "本次使用通用论文格式，不保证符合任何学校或期刊的正式提交规范。",
+      "题目、作者、学校、学号、导师、院系专业等关键信息无法从学生稿或用户取得时必须询问，不得编造。",
+      "不得虚构身份信息、实验数据、引用或研究结论。",
+      "没有正式规范依据时不改写学生已有的参考文献著录体例。"
+    ]
+  },
+  "sources": [
+    {
+      "id": "general-default",
+      "kind": "general_default",
+      "media_type": "builtin",
+      "preset_id": "generic-cn-thesis"
+    }
+  ],
+  "document": {
+    "defaults": {
+      "properties": {
+        "paragraph_style": {
+          "line_spacing": 20,
+          "line_spacing_rule": "atLeast"
+        },
+        "run_style": {
+          "font_east_asia": "宋体",
+          "font_ascii": "Times New Roman",
+          "font_size": 12
+        }
+      }
+    },
+    "page": {
+      "properties": {
+        "page_width": 595.3,
+        "page_height": 841.9,
+        "orientation": "portrait",
+        "top_margin": 72,
+        "bottom_margin": 72,
+        "left_margin": 85,
+        "right_margin": 70.9
+      }
+    },
+    "sections": [
+      {
+        "id": "front-matter",
+        "components": [
+          "cover",
+          "declaration",
+          "authorization",
+          "abstract-zh",
+          "abstract-en",
+          "toc"
+        ],
+        "start_type": "new_page",
+        "page": {},
+        "header_footer": {
+          "action": "clear",
+          "different_first_page": false,
+          "headers": [
+            {
+              "type": "default"
+            },
+            {
+              "type": "first"
+            }
+          ],
+          "footers": [
+            {
+              "type": "default"
+            },
+            {
+              "type": "first"
+            }
+          ],
+          "page_number": null
+        }
+      },
+      {
+        "id": "main-matter",
+        "components": [
+          "main-body",
+          "references",
+          "appendix",
+          "acknowledgements",
+          "publications"
+        ],
+        "start_type": "new_page",
+        "page": {},
+        "header_footer": {
+          "action": "write",
+          "different_first_page": false,
+          "headers": [],
+          "footers": [],
+          "page_number": {
+            "type": "default",
+            "scope": "current_section",
+            "position": "center",
+            "format": "decimal",
+            "continue_from_previous": false,
+            "start": 1,
+            "text_format": {
+              "font_ascii": "Times New Roman",
+              "font_size": 10.5
+            }
+          }
+        }
+      }
+    ],
+    "toc": {
+      "action": "auto",
+      "title_role_id": "toc-title",
+      "max_level": 3,
+      "styles": {
+        "toc 1": {
+          "strategy": "explicit",
+          "properties": {
+            "paragraph_style": {
+              "line_spacing": 20,
+              "line_spacing_rule": "atLeast"
+            },
+            "run_style": {
+              "font_east_asia": "黑体",
+              "font_ascii": "Times New Roman",
+              "font_size": 12
+            }
+          }
+        },
+        "toc 2": {
+          "strategy": "explicit",
+          "properties": {
+            "paragraph_style": {
+              "left_indent": 12,
+              "line_spacing": 20,
+              "line_spacing_rule": "atLeast"
+            },
+            "run_style": {
+              "font_east_asia": "宋体",
+              "font_ascii": "Times New Roman",
+              "font_size": 12
+            }
+          }
+        },
+        "toc 3": {
+          "strategy": "explicit",
+          "properties": {
+            "paragraph_style": {
+              "left_indent": 24,
+              "line_spacing": 20,
+              "line_spacing_rule": "atLeast"
+            },
+            "run_style": {
+              "font_east_asia": "宋体",
+              "font_ascii": "Times New Roman",
+              "font_size": 12
+            }
+          }
+        }
+      }
+    },
+    "header_footer": {}
+  },
+  "components": [
+    {
+      "id": "cover",
+      "label": "封面",
+      "required": true,
+      "order": 10,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "cover-school",
+        "cover-title",
+        "cover-title-en",
+        "cover-author",
+        "cover-student-id",
+        "cover-degree",
+        "cover-advisor",
+        "cover-department",
+        "cover-date"
+      ],
+      "values": [],
+      "content": {
+        "description": "通用封面按学校、论文题目、作者、学号、学位类型、指导教师、院系专业、日期的顺序逐行排列，每项单独成段。缺少关键信息时询问用户。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "declaration",
+      "label": "学术诚信声明",
+      "required": true,
+      "order": 20,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "declaration-title",
+        "declaration-body",
+        "signature-line",
+        "date-line"
+      ],
+      "values": [],
+      "content": {
+        "description": "声明由标题、通用声明正文、作者签名行和日期行组成。使用通用非学校专属正文，不编造学校专属措辞。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "authorization",
+      "label": "论文使用授权声明",
+      "required": true,
+      "order": 30,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "authorization-title",
+        "authorization-body",
+        "confidentiality-option",
+        "signature-line",
+        "date-line"
+      ],
+      "values": [],
+      "content": {
+        "description": "授权书由标题、通用授权正文、保密属性选项、签名行和日期行组成。保密选项保持未勾选，交用户确认。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "abstract-zh",
+      "label": "中文摘要",
+      "required": true,
+      "order": 40,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "abstract-zh-title",
+        "abstract-zh-body",
+        "keywords",
+        "keywords-label",
+        "keywords-content"
+      ],
+      "values": [],
+      "content": {
+        "description": "中文摘要由摘要标题、摘要正文和关键词行组成。关键词 3—5 个，写成「关键词：……」，词间用分号分隔。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "abstract-en",
+      "label": "英文摘要",
+      "required": true,
+      "order": 50,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "abstract-en-title",
+        "abstract-en-body",
+        "keywords-en",
+        "keywords-en-label",
+        "keywords-en-content"
+      ],
+      "values": [],
+      "content": {
+        "description": "英文摘要与中文摘要内容对应，不增加中文摘要没有的信息。关键词写成「Key words: ...」。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "toc",
+      "label": "目录",
+      "required": true,
+      "order": 60,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "toc-title"
+      ],
+      "values": [],
+      "content": {
+        "description": "只保留目录标题一段，目录条目由执行器生成，不保留学生手打目录或旧域结果。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "main-body",
+      "label": "正文",
+      "required": true,
+      "order": 70,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "heading-1",
+        "heading-2",
+        "heading-3",
+        "heading-4",
+        "body-text",
+        "body-text-en",
+        "list-item",
+        "figure-caption",
+        "table-caption",
+        "table-continued-caption",
+        "equation",
+        "equation-number",
+        "table-3line",
+        "table-header-cell",
+        "table-body-cell",
+        "footnote-body",
+        "endnote-body"
+      ],
+      "values": [],
+      "content": {
+        "description": "正文按章节层级组织。图题在图下方，表题在表上方，行间公式单独成段、编号在行末。图表和章节只按学生已有内容组织，不凭空增加。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "references",
+      "label": "参考文献",
+      "required": true,
+      "order": 80,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "references-title",
+        "references-entry"
+      ],
+      "values": [],
+      "content": {
+        "description": "保留学生已有著录内容和顺序，每条一段。没有正式规范时不改写著录体例。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "appendix",
+      "label": "附录",
+      "required": false,
+      "order": 90,
+      "repeat": {
+        "min": 0,
+        "max": 9
+      },
+      "roles": [
+        "appendix-title",
+        "appendix-body",
+        "table-3line",
+        "table-header-cell",
+        "table-body-cell",
+        "figure-caption",
+        "table-caption"
+      ],
+      "values": [],
+      "content": {
+        "description": "只在学生稿已有附录内容时保留，不凭空新增。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "acknowledgements",
+      "label": "致谢",
+      "required": true,
+      "order": 100,
+      "repeat": {
+        "min": 1,
+        "max": 1
+      },
+      "roles": [
+        "acknowledgements-title",
+        "acknowledgements-body"
+      ],
+      "values": [],
+      "content": {
+        "description": "由致谢标题和正文组成。学生没有写时生成简洁通用致谢，不虚构具体姓名、单位或项目。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    },
+    {
+      "id": "publications",
+      "label": "攻读学位期间取得的成果",
+      "required": false,
+      "order": 110,
+      "repeat": {
+        "min": 0,
+        "max": 1
+      },
+      "roles": [
+        "publications-title",
+        "publications-subtitle",
+        "publications-entry"
+      ],
+      "values": [],
+      "content": {
+        "description": "学位论文通常需要；课程论文等不需要。保留时优先整理学生稿已有成果，没有任何成果信息时写「暂无」，不编造论文或专利。"
+      },
+      "layout": {
+        "start_new_page": true
+      },
+      "render": {
+        "strategy": "compose"
+      },
+      "bindings": []
+    }
+  ],
+  "roles": [
+    {
+      "id": "cover-school",
+      "label": "封面-学校",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "学校名称，单独成段。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_size": 18,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-title",
+      "label": "封面-论文题目",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "论文中文题目，单独成段，不带「题目：」前缀。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "line_spacing": 28,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 22,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-title-en",
+      "label": "封面-英文题目",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "论文英文题目；学生稿或用户没有提供时不自行翻译新增。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "line_spacing": 24,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_ascii": "Times New Roman",
+            "font_size": 18,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-author",
+      "label": "封面-作者",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "作者姓名。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 14
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-student-id",
+      "label": "封面-学号",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "学号。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 14
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-degree",
+      "label": "封面-学位类型",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "学位类型或论文类型，例如「本科毕业论文」「工学硕士学位论文」。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 14
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-advisor",
+      "label": "封面-指导教师",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "指导教师姓名及职称。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 14
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-department",
+      "label": "封面-院系专业",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "院系与专业。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 14
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "cover-date",
+      "label": "封面-日期",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "完成日期，年月即可。缺失时询问用户。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "declaration-title",
+      "label": "声明标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「学术诚信声明」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "spacing_before": 24,
+            "spacing_after": 18
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "declaration-body",
+      "label": "声明正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "学生稿已有学校专属声明正文时保留原文；缺失时使用通用正文「本人郑重声明：本论文为本人在指导教师指导下独立完成的研究成果。除文中已注明引用的内容外，本论文不包含他人已发表或撰写的成果；对本研究作出贡献的个人和集体，均已在文中明确说明。」"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 2,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "authorization-title",
+      "label": "授权书标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「论文使用授权声明」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "spacing_before": 24,
+            "spacing_after": 18
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "authorization-body",
+      "label": "授权书正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "学生稿已有学校专属授权正文时保留原文；缺失时使用通用正文「本人同意在遵守相关法律法规和知识产权规定的前提下，授权有关单位保存、查阅和按规定使用本论文的纸质或电子版本。涉及保密事项的，按保密约定执行。」"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 2,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "confidentiality-option",
+      "label": "保密选项",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增「论文公开属性：□公开　□内部　□秘密　□机密」，保留未勾选状态交由用户确认，用户没有选择时不要自行勾选。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "signature-line",
+      "label": "签名行",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "签名行，声明和授权书各一条；缺失时新增「作者签名：____________」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "date-line",
+      "label": "日期行",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "日期行，声明和授权书各一条；缺失时新增「日期：____年__月__日」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "abstract-zh-title",
+      "label": "摘要标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「摘　要」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "abstract-zh-body",
+      "label": "摘要正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "中文摘要正文；缺失时根据正文归纳准确、简洁的摘要，不编造正文没有的结论或数据。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 2,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "keywords",
+      "label": "关键词行",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "中文关键词行，写成「关键词：……」，3—5 个、词间用分号分隔；缺失时从题目和摘要提取。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "keywords-label",
+      "label": "关键词标签",
+      "kind": "character",
+      "content": {
+        "text_requirement": "关键词行开头的固定标签「关键词：」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_size": 12,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "keywords-content",
+      "label": "关键词内容",
+      "kind": "character",
+      "content": {
+        "text_requirement": "关键词词表本身。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12,
+            "bold": false
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "abstract-en-title",
+      "label": "英文摘要标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「Abstract」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_ascii": "Times New Roman",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "abstract-en-body",
+      "label": "英文摘要正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "英文摘要正文；缺失时把中文摘要准确翻译为英文，不增加中文摘要没有的内容。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 1.5,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "keywords-en",
+      "label": "英文关键词行",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "英文关键词行，与中文关键词对应，写成「Key words: ...」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "keywords-en-label",
+      "label": "英文关键词标签",
+      "kind": "character",
+      "content": {
+        "text_requirement": "英文关键词行开头的固定标签「Key words: 」，标签自带结尾空格。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "run_style": {
+            "font_ascii": "Times New Roman",
+            "font_size": 12,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "keywords-en-content",
+      "label": "英文关键词内容",
+      "kind": "character",
+      "content": {
+        "text_requirement": "英文关键词词表本身。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "run_style": {
+            "font_ascii": "Times New Roman",
+            "font_size": 12,
+            "bold": false
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "toc-title",
+      "label": "目录标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「目　录」；只写标题一段，目录条目由执行器生成。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "heading-1",
+      "label": "一级标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "章标题。手写章号由 Word 自动编号生成，正文中不保留。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 0,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast",
+            "numbering_source_id": "chapter",
+            "numbering_lvl": 1,
+            "numbering_definition": {
+              "lvl": {
+                "0": {
+                  "ilvl": 0,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "第%1章"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  }
+                },
+                "1": {
+                  "ilvl": 1,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "%1.%2"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  },
+                  "isLgl": {
+                    "val": true
+                  }
+                },
+                "2": {
+                  "ilvl": 2,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "%1.%2.%3"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  },
+                  "isLgl": {
+                    "val": true
+                  }
+                }
+              }
+            }
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_ascii": "Times New Roman",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "heading-2",
+      "label": "二级标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "节标题。手写节号由 Word 自动编号生成，正文中不保留。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "outline_lvl": 1,
+            "spacing_before": 24,
+            "spacing_after": 6,
+            "line_spacing": 18,
+            "line_spacing_rule": "atLeast",
+            "numbering_source_id": "chapter",
+            "numbering_lvl": 2,
+            "numbering_definition": {
+              "lvl": {
+                "0": {
+                  "ilvl": 0,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "第%1章"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  }
+                },
+                "1": {
+                  "ilvl": 1,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "%1.%2"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  },
+                  "isLgl": {
+                    "val": true
+                  }
+                },
+                "2": {
+                  "ilvl": 2,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "%1.%2.%3"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  },
+                  "isLgl": {
+                    "val": true
+                  }
+                }
+              }
+            }
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_ascii": "Times New Roman",
+            "font_size": 14,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "heading-3",
+      "label": "三级标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "目标题。手写编号由 Word 自动编号生成，正文中不保留。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "outline_lvl": 2,
+            "spacing_before": 12,
+            "spacing_after": 6,
+            "line_spacing": 16,
+            "line_spacing_rule": "atLeast",
+            "numbering_source_id": "chapter",
+            "numbering_lvl": 3,
+            "numbering_definition": {
+              "lvl": {
+                "0": {
+                  "ilvl": 0,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "第%1章"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  }
+                },
+                "1": {
+                  "ilvl": 1,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "%1.%2"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  },
+                  "isLgl": {
+                    "val": true
+                  }
+                },
+                "2": {
+                  "ilvl": 2,
+                  "start": {
+                    "val": 1
+                  },
+                  "numFmt": {
+                    "val": "STNumberFormat_decimal"
+                  },
+                  "lvlText": {
+                    "val": "%1.%2.%3"
+                  },
+                  "lvlJc": {
+                    "val": "STJcWml_left"
+                  },
+                  "suff": {
+                    "val": "STLevelSuffix_space"
+                  },
+                  "isLgl": {
+                    "val": true
+                  }
+                }
+              }
+            }
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "heading-4",
+      "label": "四级标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "四级及以下标题，不进入目录。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "outline_lvl": 9,
+            "spacing_before": 6,
+            "spacing_after": 6,
+            "line_spacing": 16,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "body-text",
+      "label": "正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "论文正文段落。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 2,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "body-text-en",
+      "label": "英文正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "整段为英文的正文段落。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 1.5,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "list-item",
+      "label": "列表项",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "正文中的条目式内容。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "left_indent": 24,
+            "hanging_indent": 24,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "figure-caption",
+      "label": "图题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "图题位于图下方，一图一题。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "line_spacing": 14,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "table-caption",
+      "label": "表题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "表题位于表格上方，一表一题。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "line_spacing": 14,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "table-continued-caption",
+      "label": "续表题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "跨页续表的表题。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "line_spacing": 14,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "equation",
+      "label": "公式",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "行间公式单独成段，编号位于行末同一段内。公式本体不改写。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 9,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_ascii": "Cambria Math",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "equation-number",
+      "label": "公式编号",
+      "kind": "character",
+      "content": {
+        "text_requirement": "公式段末的编号片段，例如「（3.1）」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "table-3line",
+      "label": "三线表",
+      "kind": "table",
+      "content": {
+        "text_requirement": "论文数据表统一使用三线表。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "table_style": {
+            "v_align": "center",
+            "borders": {
+              "top": {
+                "style": "single",
+                "size": 12
+              },
+              "bottom": {
+                "style": "single",
+                "size": 12
+              },
+              "left": {
+                "style": "nil"
+              },
+              "right": {
+                "style": "nil"
+              },
+              "inside_h": {
+                "style": "nil"
+              },
+              "inside_v": {
+                "style": "nil"
+              }
+            },
+            "first_row": {
+              "borders": {
+                "bottom": {
+                  "style": "single",
+                  "size": 6
+                }
+              }
+            }
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "table-header-cell",
+      "label": "表头单元格",
+      "kind": "cell",
+      "content": {
+        "text_requirement": "表格首行单元格。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "first_line_indent_chars": 0
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "table-body-cell",
+      "label": "表体单元格",
+      "kind": "cell",
+      "content": {
+        "text_requirement": "表格数据行单元格。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "first_line_indent_chars": 0
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "references-title",
+      "label": "参考文献标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「参考文献」，不带章号。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 0,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "references-entry",
+      "label": "参考文献条目",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "每条著录单独成段，保留学生原有体例和顺序。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "outline_lvl": 9,
+            "left_indent": 21,
+            "hanging_indent": 21,
+            "spacing_before": 0,
+            "spacing_after": 3,
+            "line_spacing": 16,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "appendix-title",
+      "label": "附录标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "附录标题，例如「附录A 调查问卷」。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 0,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "appendix-body",
+      "label": "附录正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "附录正文段落。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 2,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "acknowledgements-title",
+      "label": "致谢标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时新增固定标题「致　谢」，不带章号。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 0,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "acknowledgements-body",
+      "label": "致谢正文",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "缺失时生成简洁通用致谢，感谢指导教师、同学和家人；不虚构具体姓名、单位或项目编号。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 2,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 12
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "publications-title",
+      "label": "成果目录标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "学位论文缺失时新增固定标题「攻读学位期间取得的成果」；课程论文等不需要本部分。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "center",
+            "outline_lvl": 0,
+            "spacing_before": 24,
+            "spacing_after": 18,
+            "line_spacing": 20,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 16,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "publications-subtitle",
+      "label": "成果子类标题",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "论文、专利、项目等子类标题。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "left",
+            "outline_lvl": 1,
+            "spacing_before": 12,
+            "spacing_after": 6
+          },
+          "run_style": {
+            "font_east_asia": "黑体",
+            "font_size": 12,
+            "bold": true
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "publications-entry",
+      "label": "成果条目",
+      "kind": "paragraph",
+      "content": {
+        "text_requirement": "优先整理学生稿已有成果；没有任何成果信息时写「暂无」，不编造。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "outline_lvl": 9,
+            "left_indent": 21,
+            "hanging_indent": 21,
+            "spacing_before": 0,
+            "spacing_after": 3,
+            "line_spacing": 16,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 10.5
+          }
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "footnote-body",
+      "label": "脚注正文",
+      "kind": "footnote",
+      "content": {
+        "text_requirement": "脚注正文。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 0,
+            "line_spacing": 12,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 9
+          },
+          "note_num_fmt": ""
+        }
+      },
+      "bindings": []
+    },
+    {
+      "id": "endnote-body",
+      "label": "尾注正文",
+      "kind": "endnote",
+      "content": {
+        "text_requirement": "尾注正文。"
+      },
+      "format": {
+        "strategy": "explicit",
+        "binding_id": null,
+        "properties": {
+          "paragraph_style": {
+            "alignment": "both",
+            "first_line_indent_chars": 0,
+            "line_spacing": 12,
+            "line_spacing_rule": "atLeast"
+          },
+          "run_style": {
+            "font_east_asia": "宋体",
+            "font_ascii": "Times New Roman",
+            "font_size": 9
+          },
+          "note_num_fmt": ""
+        }
+      },
+      "bindings": []
+    }
+  ]
+}

@@ -32,6 +32,11 @@ export function windowCommands(ctx: NativeContext): CommandHandlers {
       if (!ctx.options.openQuickWindow) throw new Error('not_supported: window_open_quick');
       ctx.options.openQuickWindow();
     },
+    // 设置独立窗口 (B0-3 §8.3): opens 设置 in its own window, optionally on one section.
+    window_open_settings: payload => {
+      if (!ctx.options.openSettingsWindow) throw new Error('not_supported: window_open_settings');
+      ctx.options.openSettingsWindow(typeof payload.section === 'string' ? payload.section : undefined);
+    },
     quick_shortcut_get: () => ctx.options.quickShortcut?.get() ?? '',
     quick_shortcut_set: payload => {
       if (!ctx.options.quickShortcut) throw new Error('not_supported: quick_shortcut_set');

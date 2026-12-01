@@ -157,7 +157,7 @@ export default function FilesScreen() {
     if (!initialFile || !transport) return
     void openFile({ path: initialFile, name: basename(initialFile), kind: 'file', size: 0 })
     // The path is fixed for the life of the screen; openFile closes over transport.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [initialFile, transport])
 
   const attach = async (file: { path: string }) => {    if (!sessionId) {

@@ -31,8 +31,8 @@ const SIZE_EXEMPT = [
   /features\/automation\//, /components\/automation\//, /AutomationPanel\.tsx$/,
   // The Expo app is a parallel track with its own review; this gate covers md §5 packages and apps.
   /^apps\/mobile\//,
-  // The gateway is a standalone service package with its own deployment/test track; it is not
-  // imported by the desktop graph (see "unreachable"), so its split is tracked separately.
+  // The gateway is a standalone service package (Bun) with its own deployment/test track; only
+  // `agentCore.ts` is pulled into the desktop graph (mobile-bridge.ts), so its split is tracked separately.
   /^packages\/gateway\//,
 ];
 // P3.2 explicit ceilings: files already over SIZE_BUDGET when the gate was introduced (end of M12).
@@ -41,7 +41,6 @@ const SIZE_EXEMPT = [
 // reported again, so renames must update this table.
 const SIZE_CEILING = {
   'apps/web/src/app/App.tsx': 1042,
-  'apps/web/src/features/assistant/AssistantsPanel.tsx': 703,
   'apps/web/src/features/chat/ChatView.tsx': 658,
   'apps/web/src/features/composer/Composer.tsx': 699,
   'apps/web/src/features/workbench/ToolSidePanel.tsx': 746,
@@ -55,7 +54,12 @@ const LAYERS = [
   { name: 'services', match: ['packages/services/'], allow: ['kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
   { name: 'engine', match: ['packages/engine/'], allow: ['services', 'kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
   { name: 'host', match: ['packages/host/'], allow: ['engine', 'services', 'kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
-  { name: 'desktop', match: ['apps/desktop/', 'electron/'], allow: ['host', 'engine', 'services', 'kernel', 'protocol'], forbid: [/^react/] },
+  // 手机桥：pi-bridge 是主进程内的 HTTP/WS 服务，gateway 是独立部署的中继；desktop 的 mobile-bridge.ts
+  // 同时依赖两者（pi-bridge/server、gateway/agentCore）。二者都只允许依赖 protocol。
+  // pi-bridge/main.ts 是独立启动入口，复用 gateway/agentCore 连到中继。
+  { name: 'pi-bridge', match: ['packages/pi-bridge/'], allow: ['gateway', 'protocol'], forbid: [/^react/, /^electron$/] },
+  { name: 'gateway', match: ['packages/gateway/'], allow: ['protocol'], forbid: [/^react/, /^electron$/] },
+  { name: 'desktop', match: ['apps/desktop/', 'electron/'], allow: ['host', 'engine', 'services', 'kernel', 'protocol', 'pi-bridge', 'gateway'], forbid: [/^react/] },
   { name: 'client', match: ['packages/client/'], allow: ['protocol'], forbid: [/^node:/, /^react/, /^electron$/] },
   { name: 'chat-core', match: ['packages/chat-core/'], allow: ['client', 'protocol'], forbid: [/^node:/, /^react/, /^electron$/] },
   { name: 'platform', match: ['packages/platform/'], allow: ['protocol'], forbid: [/^node:/, /^react/, /^electron$/] },
@@ -78,7 +82,10 @@ const LAYERS = [
 // - sessions → chat/models/projects、experts → chat/sessions、composer → sessions、assistant → sessions：
 //   既有深链，随本轮组件移动显式声明。
 const FEATURE_EDGES = {
-  chat: ['composer', 'approvals', 'workbench', 'models', 'decisions', 'ai2ui'],
+  // chat → sessions：ChatView 与 use-artifact-actions 读会话列表 store（HEAD 里已有的依赖，20261130-buddy B0-4 补登记）。
+  // chat → apps：聊天流推荐卡（AppRecommendCard，20261130-buddy B2-8 ob_recommend 沿用）经 apps/index 取已装应用 store；HEAD 已有，补登记。
+  // chat → experts：插件草稿卡（PluginDraftCard，B2-4）复用 experts 的安装决策卡（InstallGateCard），走 experts/index 出口。
+  chat: ['composer', 'approvals', 'workbench', 'models', 'decisions', 'ai2ui', 'sessions', 'apps', 'evolution', 'experts'],
   // §8 M2-7：ai2ui 的 `ob:` 适配层把现有硬编码卡片（chat/apps）包成 AI2UI 组件。
   // 过渡期与 chat→ai2ui 互指；chat-turn 删除硬编码分支后仍保留适配层。
   ai2ui: ['chat', 'apps'],
@@ -90,14 +97,19 @@ const FEATURE_EDGES = {
   // §8 M2-8：设置的「开发者 → AI2UI 画廊」复用 ai2ui 功能的展示组件（走 index 出口）。
   settings: ['models', 'agent-resources', 'ai2ui', 'composer'],
   workbench: ['chat', 'commands'],
-  projects: ['composer', 'models'], experts: ['composer', 'models', 'sessions', 'chat'], automation: ['composer', 'models'],
+  // experts → agent-resources：插件页（B1-12）底部原样并入「能力包」「受信扩展」旧面板，走 agent-resources/index 出口。
+  projects: ['composer', 'models'], experts: ['composer', 'models', 'sessions', 'chat', 'agent-resources'], automation: ['composer', 'models'],
   library: ['composer', 'models'], assistant: ['composer', 'models', 'sessions'],
   approvals: [], models: [], 'agent-resources': ['experts'], apps: [],
   decisions: ['chat', 'approvals', 'apps'],
+  // 20261130-buddy B3-5：「记忆与进化」设置页复用 settings 的行组件（走 settings/index 出口）。
+  evolution: ['settings'],
+  // 20261130-buddy B2-6：插件工作室是独立弹层，只依赖共享层（client/ui），不引用其它 feature。
+  'plugin-studio': [],
 };
 const BRIDGE_OK = ['client', 'platform'];
 
-const isTest = f => /(__tests__|\/test\/|\.test\.|\.spec\.|test-setup)/.test(f);
+const isTest = f => /(__tests__|\/tests?\/|\.test\.|\.spec\.|test-setup)/.test(f);
 // Build/test configs and */scripts/* tooling run in Node by design; they are not part of any runtime layer.
 const isConfig = f => /(^|\/)(vite|vitest)\.config\.[cm]?ts$/.test(f) || /(^|\/)scripts\//.test(f);
 const walk = (dir, out = []) => {
@@ -195,7 +207,10 @@ for (const [f, deps] of graph) {
 
 // Reachability from the app entry points.
 {
-  const entries = ['src/main.tsx', 'apps/web/src/app/main.tsx', 'apps/web/src/main.tsx', 'electron/main.ts', 'apps/desktop/src/main.ts', 'apps/desktop/src/main/index.ts'].filter(e => fileSet.has(e));
+  // gateway（Bun 服务）与 pi-bridge 的独立启动脚本各有自己的进程入口。
+  const entries = ['src/main.tsx', 'apps/web/src/app/main.tsx', 'apps/web/src/main.tsx', 'electron/main.ts', 'apps/desktop/src/main.ts', 'apps/desktop/src/main/index.ts',
+    'packages/gateway/src/index.ts', 'packages/gateway/src/agent.ts', 'packages/gateway/src/generated/index.embedded.ts',
+    'packages/pi-bridge/src/main.ts', 'packages/pi-bridge/src/index.ts'].filter(e => fileSet.has(e));
   // expo-router discovers routes by file, so `app/**` are entry points the
   // static import walk cannot reach on its own.
   for (const f of files) if (/^apps\/mobile\/app\/.*\.tsx$/.test(f)) entries.push(f);

@@ -13,7 +13,7 @@ describe("PlaceholderPage (FeatureRegistry routes, pii W0.2)", () => {
     expect(screen.queryByText(/即将上线/)).toBeNull();
   });
 
-  it("renders a route only when the host serves its commands", () => {
+  it("renders a route only when the host serves its commands", async () => {
     useCapabilitiesStore.getState().apply(null);
     // 通知渠道 (W4.6) needs the host's channel commands: without them the entry stays dark.
     const { unmount } = render(<PlaceholderPage label="通知渠道" />);
@@ -21,7 +21,7 @@ describe("PlaceholderPage (FeatureRegistry routes, pii W0.2)", () => {
     unmount();
     useCapabilitiesStore.getState().apply({ protocolVersion: 1, platform: "desktop", commands: ["notify_channels_list"], events: [], features: [] });
     const { unmount: unmount2 } = render(<PlaceholderPage label="通知渠道" />);
-    expect(screen.getByRole("region", { name: "通知渠道" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "通知渠道" })).toBeInTheDocument();
     unmount2();
     render(<PlaceholderPage label="自动化" />);
     expect(screen.getByText("当前版本不提供这个功能")).toBeInTheDocument();

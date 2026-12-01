@@ -1,0 +1,24 @@
+{
+  "name": "skill-cloud-service",
+  "version": "5.11.3-wb.43806934.gecace0f7.h4094f2d5641e",
+  "description": "WorkBuddy bundled skill resource: cloud-service.",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "category": "skill",
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "cloud-service"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "cloud-service",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "cloud-service"
+    ]
+  }
+}

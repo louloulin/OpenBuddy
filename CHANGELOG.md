@@ -2,6 +2,13 @@
 
 > 以下历史版本保留原始记录。Electron 迁移尚未发布，当前 CI 仅生成审核安装包。
 
+## 自动更新接入 GitHub Release（2026-12-01）
+
+- 发布流水线新增 `latest.json`：汇总各平台安装包的版本、sha256 与大小，随 Release 一同上传（预发布标记为 beta 通道）。
+- 客户端默认从本项目 GitHub Release 检查更新：正式通道读 `releases/latest/download/latest.json`，测试通道解析最新预发布；`OPENBUDDY_UPDATE_FEED` 仍可覆盖为本地镜像。
+- 启动后延迟后台检查，发现新版本时在侧栏设置入口显示红点，点击直达「关于」；设置页可选择通道、关闭自动检查、忽略某个版本。
+- 下载仍走 HTTPS + sha256/size 校验并保存到 `<userData>/updates`，由用户点击「打开安装包」安装；不引入静默替换。
+
 ## v1.0.0（未发布，Electron + Pi 迁移）
 
 - 桌面外壳迁移到 Electron，保留 React 界面；引擎改为进程内 Pi SDK。

@@ -20,7 +20,7 @@ describe("FeatureRegistry (pii W0.2)", () => {
     const primary = navItems(FEATURES, desktop, "primary");
     const more = navItems(FEATURES, desktop, "more");
     expect(labels(primary)).toEqual(["专家·技能·连接器", "自动化", "资料库", "项目"]); // 资料库 lights up: memory_list is a contract command since W5.1; 自动化 since W4
-    expect(labels(more)).toEqual(["应用", "我的文件", "知识库", "用量统计", "通知渠道", "灵感", "策略设置"]);
+    expect(labels(more)).toEqual(["应用", "我的文件", "知识库", "用量统计", "发现", "进化中心", "通知渠道", "灵感", "策略设置"]);
     const user = userEvent.setup();
     render(<Sidebar onNewSession={vi.fn()} onSelect={vi.fn()} onNavigate={vi.fn()} onOpenSettings={vi.fn()} onToggleCollapse={vi.fn()} onToggleWorkspace={vi.fn()} onOpenSearch={vi.fn()} onPlaceholder={vi.fn()} activeNav="" nav={primary} moreItems={more} />);
     for (const label of ["助理", "技能与 MCP"]) expect(screen.queryByText(label)).toBeNull();
@@ -61,7 +61,7 @@ describe("FeatureRegistry (pii W0.2)", () => {
   it("only mounts the settings sections the host can serve", () => {
     // W6.3 order: 通用 → 模型 → 助理 → 智能体 → 安全 → 个性化 → 记忆 → 快捷键 → 对话流 → 邮箱 → 数据 → 手机接入 → 帮助 → 关于
     // (账户管理下线，D8). memory lights up since W5.1; 手机接入 needs the desktop pairing host.
-    expect(settingsSections(FEATURES, desktop).map((s) => s.id)).toEqual(["general", "model", "assistant", "agent-settings", "security", "personalize", "memory", "shortcuts", "conversation", "agent-mail", "data", "mobile", "help", "about"]);
+    expect(settingsSections(FEATURES, desktop).map((s) => s.id)).toEqual(["general", "model", "assistant", "agent-settings", "security", "personalize", "memory", "evolution", "shortcuts", "conversation", "agent-mail", "data", "mobile", "help", "about"]);
     // Browser-only preview: no host answer, only sections that need no command.
     expect(settingsSections(FEATURES, snapshot([], [], "unavailable")).map((s) => s.id)).toEqual(["general", "personalize", "shortcuts", "conversation", "data", "help", "about"]);
   });

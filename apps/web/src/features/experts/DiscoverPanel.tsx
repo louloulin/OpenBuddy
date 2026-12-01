@@ -27,7 +27,9 @@ import {
   mcpList,
   skillsList,
 } from "@openbuddy/client/agent-client";
+import { discoverFeed, mcpExposeGet, mcpExposeSet, type DiscoverFeed, type McpExposeStatus } from "@openbuddy/client/api/discover";
 import type { AgentEntry, McpServerEntry, SkillInfo } from "@openbuddy/protocol/dto";
+import "./discover-feed.css";
 
 // 内置场景（对应 WorkBuddy browseByScene: 代码/文档/图片/表格/幻灯片/其他/官方）
 // 每个场景声明它推荐的能力，UI 检查这些是否已就绪。
@@ -118,6 +120,12 @@ export function DiscoverPanel({ onLaunch, onToast }: DiscoverPanelProps) {
   const [loading, setLoading] = useState(false);
   const [launching, setLaunching] = useState(false);
   const [chosenAgent, setChosenAgent] = useState<AgentEntry | undefined>(undefined);
+  // B4-4：进化周报 / 精选工作流 / 本机常用；读不到时不影响下面的场景启动器。
+  const [feed, setFeed] = useState<DiscoverFeed | null>(null);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  // B4-6：MCP 反向暴露，默认关闭；打开后展示外部客户端的启动命令。
+  const [expose, setExpose] = useState<McpExposeStatus | null>(null);
+  const [exposeBusy, setExposeBusy] = useState(false);
 
   // Load all three registries so we can check scene dependencies.
   const reload = useCallback(async () => {
@@ -139,6 +147,30 @@ export function DiscoverPanel({ onLaunch, onToast }: DiscoverPanelProps) {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  useEffect(() => {
+    let alive = true;
+    discoverFeed()
+      .then((next) => alive && setFeed(next))
+      .catch((error) => alive && setFeedError(String(error).replace(/^Error:\s*/, "")));
+    mcpExposeGet()
+      .then((next) => alive && setExpose(next))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const toggleExpose = useCallback(async () => {
+    setExposeBusy(true);
+    try {
+      setExpose(await mcpExposeSet(!(expose?.enabled ?? false)));
+    } catch (error) {
+      onToast?.(`切换失败：${String(error).replace(/^Error:\s*/, "")}`);
+    } finally {
+      setExposeBusy(false);
+    }
+  }, [expose?.enabled, onToast]);
 
   const handleSelectScene = (scene: Scene) => {
     setSelected(scene);
@@ -226,6 +258,87 @@ export function DiscoverPanel({ onLaunch, onToast }: DiscoverPanelProps) {
         选一个场景，OpenBuddy 会检查所需的技能/MCP/助理是否就绪，
         然后在新会话里运行你的 prompt。缺依赖时会标红提示。
       </p>
+
+      {/* B4-4：有数据时首卡是进化周报，其次是精选工作流与本机常用。 */}
+      {feedError && <p className="discover-feed__error">进化数据暂时读不到：{feedError}</p>}
+      {feed?.weekly && (
+        <article className="discover-weekly" aria-label="进化周报">
+          <header className="discover-weekly__head">
+            <SparklesIcon size="md" />
+            <strong>进化周报</strong>
+            <span className="discover-weekly__range">{feed.weekly.from} – {feed.weekly.to}</span>
+          </header>
+          <div className="discover-weekly__stats">
+            <span>对话 {feed.weekly.turns} 次</span>
+            <span>👍 {feed.weekly.feedbackUp}</span>
+            <span>👎 {feed.weekly.feedbackDown}</span>
+            {Object.entries(feed.weekly.implicit).slice(0, 3).map(([kind, count]) => <span key={kind}>{kind} {count}</span>)}
+          </div>
+          <TopList title="用得最多的技能" items={feed.weekly.topSkills} />
+          <TopList title="用得最多的插件" items={feed.weekly.topPlugins} />
+          <TopList title="用得最多的专家" items={feed.weekly.topExperts} />
+          {feed.weekly.highlights.length > 0 && (
+            <ul className="discover-weekly__highlights">
+              {feed.weekly.highlights.map((item, index) => (
+                <li key={`${item.kind}-${index}`}>{item.title}{item.detail ? `：${item.detail}` : ""}</li>
+              ))}
+            </ul>
+          )}
+        </article>
+      )}
+      {feed?.featured?.length ? (
+        <section className="discover-featured" aria-label="精选工作流">
+          <h3 className="discover-featured__title">精选工作流</h3>
+          <div className="discover-featured__grid">
+            {feed.featured.map((flow) => (
+              <button
+                key={flow.id}
+                type="button"
+                className="discover-featured__card"
+                onClick={() => {
+                  if (onLaunch) onLaunch(flow.prompt);
+                  else onToast?.(flow.prompt);
+                }}
+              >
+                <span className="discover-featured__name">{flow.title}</span>
+                <span className="discover-featured__desc">{flow.description}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {feed?.frequent?.length ? (
+        <section className="discover-frequent" aria-label="本机最常用的做法">
+          <h3 className="discover-featured__title">本机最常用的做法</h3>
+          <div className="discover-frequent__list">
+            {feed.frequent.map((item) => (
+              <span key={`${item.kind}:${item.id}`} className="discover-frequent__chip">
+                {item.kind === "skill" ? "技能" : item.kind === "plugin" ? "插件" : "专家"} · {item.id}
+                <em>{item.count} 次</em>
+              </span>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* B4-6：MCP 反向暴露，默认关闭。 */}
+      <section className="discover-expose" aria-label="外部智能体接入">
+        <div className="discover-expose__text">
+          <strong>让外部智能体调用本机技能</strong>
+          <span className="discover-expose__desc">
+            默认关闭。打开后，Claude Code / Codex 等 MCP 客户端可以列出并调用已启用插件里的技能与命令（只读）。
+          </span>
+          {expose?.enabled && expose.launch && (
+            <code className="discover-expose__launch">
+              {[expose.launch.command, ...expose.launch.args].join(" ")}
+              {expose.launch.env ? `  （需 ${Object.entries(expose.launch.env).map(([k, v]) => `${k}=${v}`).join(" ")}）` : ""}
+            </code>
+          )}
+        </div>
+        <button type="button" className={expose?.enabled ? "discover-expose__btn is-on" : "discover-expose__btn"} disabled={exposeBusy} onClick={() => void toggleExpose()}>
+          {expose?.enabled ? "已开启" : "开启"}
+        </button>
+      </section>
 
       {/* 场景选择 */}
       <div className="discover-panel__scenes">
@@ -340,6 +453,18 @@ export function DiscoverPanel({ onLaunch, onToast }: DiscoverPanelProps) {
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function TopList({ title, items }: { title: string; items: Array<{ id: string; count: number }> }) {
+  if (!items.length) return null;
+  return (
+    <div className="discover-weekly__top">
+      <span className="discover-weekly__top-label">{title}</span>
+      {items.map((item) => (
+        <span key={item.id} className="discover-weekly__chip">{item.id}<em>{item.count}</em></span>
+      ))}
     </div>
   );
 }

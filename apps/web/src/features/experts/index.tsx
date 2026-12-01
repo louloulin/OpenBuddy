@@ -4,6 +4,7 @@ import { ExpertsTab } from "./experts/ExpertsTab";
 import { SkillsTab } from "./skills/SkillsTab";
 import { ConnectorsTab } from "./connectors/ConnectorsTab";
 import { PromptsTab } from "./prompts/PromptsTab";
+import { PluginsTab } from "./plugins/PluginsTab";
 
 export type { MarketTab };
 /** A management view the app supplies for a tab whose catalog the host does not serve. */
@@ -21,6 +22,8 @@ export interface MarketAvailability {
   connectorsCatalog: boolean;
   /** 我的指令 (prompts_list, pii W2.7 / S8). */
   prompts: boolean;
+  /** 插件 (plugins_list, 20261130-buddy B1-12); omitted: shown together with the management views. */
+  plugins?: boolean;
 }
 export { BoundExpertBadge } from "./experts/BoundExpertBadge";
 export { usePendingExpertStore, type PendingExpert } from "./state/pending-expert-store";
@@ -38,6 +41,8 @@ interface Props {
   renderManagement?: (kind: MarketManagement, pills: React.ReactNode) => React.ReactNode;
   /** Tab to open first (e.g. 连接器 from the composer's 管理连接器). */
   initialTab?: MarketTab;
+  /** Passed to the 插件 tab (trusted-extension state is per session). */
+  sessionId?: string;
 }
 
 /** The tabs this panel can show: a tab needs its catalog or a management view. */
@@ -46,19 +51,19 @@ export function marketTabs(available: MarketAvailability, management: boolean): 
   if (available.experts || available.mine) tabs.push("experts");
   if (available.skillsCatalog || management) tabs.push("skills");
   if (available.connectorsCatalog || management) tabs.push("connectors");
-  if (management) tabs.push("extensions");
+  if (available.plugins ?? management) tabs.push("plugins");
   if (available.prompts) tabs.push("prompts");
   return tabs;
 }
 
 const ALL: MarketAvailability = { experts: true, mine: true, skillsCatalog: true, connectorsCatalog: true, prompts: true };
 
-/** 专家·技能·连接器 — WorkBuddy-style unified market page.
+/** 专家·技能·连接器·插件 — WorkBuddy-style unified market page.
  *  The pill group is rendered once here and passed into each tab's topbar
  *  left slot, mirroring WorkBuddy's `headerLeft` pattern. */
-export function ExpertsPanel({ onGoHome, onToast, available = ALL, renderManagement, initialTab }: Props) {
+export function ExpertsPanel({ onGoHome, onToast, available = ALL, renderManagement, initialTab, sessionId }: Props) {
   const tabs = marketTabs(available, !!renderManagement);
-  const [chosen, setTab] = useState<MarketTab | undefined>(initialTab);
+  const [chosen, setTab] = useState<MarketTab | undefined>(initialTab === "extensions" ? "plugins" : initialTab);
   const tab = chosen && tabs.includes(chosen) ? chosen : tabs[0];
 
   const pills = <MarketPills active={tab} onChange={setTab} tabs={tabs} />;
@@ -68,9 +73,9 @@ export function ExpertsPanel({ onGoHome, onToast, available = ALL, renderManagem
       {tab === "experts" && (
         <ExpertsTab pills={pills} onGoHome={onGoHome} onToast={onToast} views={{ center: available.experts, my: available.mine }} />
       )}
-      {tab === "skills" && (available.skillsCatalog ? <SkillsTab pills={pills} onToast={onToast} /> : renderManagement?.("skills", pills))}
+      {tab === "skills" && (available.skillsCatalog ? <SkillsTab pills={pills} onToast={onToast} onGoHome={onGoHome} /> : renderManagement?.("skills", pills))}
       {tab === "connectors" && (available.connectorsCatalog ? <ConnectorsTab pills={pills} onToast={onToast} /> : renderManagement?.("mcp", pills))}
-      {tab === "extensions" && renderManagement?.("extensions", pills)}
+      {tab === "plugins" && <PluginsTab pills={pills} onToast={onToast} sessionId={sessionId} onGoHome={onGoHome} />}
       {tab === "prompts" && <PromptsTab pills={pills} onToast={onToast} />}
     </div>
   );

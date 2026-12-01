@@ -44,7 +44,7 @@ export function Dialog({ title, note, onClose, children, footer, wide }: { title
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+export function Field({ label, hint, children }: { label: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label className="ms-field">
       <span className="ms-field__label">{label}</span>

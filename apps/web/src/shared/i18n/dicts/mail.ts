@@ -2,7 +2,7 @@
 export const mailZh: Record<string, string> = {
   "mail.title": "智能体邮箱（通知中心）",
   "mail.desc":
-    "OpenBuddy 收到的所有 agent 事件通知：权限请求、文件夹信任、任务更新、计划模式、MCP 状态、会话完成等。数据存在 应用数据目录/pi/openbuddy-notifications.json。",
+    "OpenBuddy 收到的所有助手事件通知：权限请求、文件夹信任、任务更新、计划模式、连接器状态、会话完成等。通知只保存在本机。",
   "mail.loading": "加载中…",
   "mail.refresh": "刷新",
   "mail.markAllRead": "全部已读",
@@ -18,7 +18,7 @@ export const mailZh: Record<string, string> = {
   "mail.session": "会话 #{id}",
   "mail.markRead": "标记已读",
   "mail.empty":
-    "暂无通知。当 agent 产生事件时（权限请求、任务完成等）会记录到这里。",
+    "暂无通知。当助手产生事件时（权限请求、任务完成等）会记录到这里。",
 
   "mail.filter.all": "全部",
   "mail.filter.permission": "权限请求",
@@ -46,7 +46,7 @@ export const mailZh: Record<string, string> = {
 export const mailEn: Record<string, string> = {
   "mail.title": "Agent Mail (Notification Center)",
   "mail.desc":
-    "All agent events received by OpenBuddy: permission requests, folder trust, task updates, plan mode, MCP status, session completion and more. Stored in the app data directory at pi/openbuddy-notifications.json.",
+    "All assistant events received by OpenBuddy: permission requests, folder trust, task updates, plan mode, connector status, session completion and more. Notifications are stored only on this device.",
   "mail.loading": "Loading…",
   "mail.refresh": "Refresh",
   "mail.markAllRead": "Mark all read",

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { InputAddMenu } from "../InputAddMenu";
-import { artifactsList, listDir, sessionMcpGet, sessionMcpSet } from "@openbuddy/client/agent-client";
+import { artifactsList, listDir, sessionMcpGet, sessionMcpSet, sessionTogglesGet, sessionTogglesSet, skillsList } from "@openbuddy/client/agent-client";
 
 vi.mock("@openbuddy/client/agent-client", () => ({
   artifactsList: vi.fn().mockResolvedValue([]),
@@ -10,6 +10,8 @@ vi.mock("@openbuddy/client/agent-client", () => ({
   skillsList: vi.fn().mockResolvedValue([]),
   sessionMcpGet: vi.fn(),
   sessionMcpSet: vi.fn(),
+  sessionTogglesGet: vi.fn(),
+  sessionTogglesSet: vi.fn(),
 }));
 
 const appsListMock = vi.fn();
@@ -25,6 +27,7 @@ beforeEach(() => {
   appsIconMock.mockResolvedValue({ dataUri: null });
   vi.mocked(sessionMcpGet).mockResolvedValue({ servers: [{ name: "filesystem", enabled: true }] });
   vi.mocked(sessionMcpSet).mockResolvedValue({ servers: [{ name: "filesystem", enabled: false }] });
+  vi.mocked(sessionTogglesGet).mockResolvedValue({ sessionId: "s1", mcp: [], skills: [], plugins: [] });
 });
 
 describe("输入卡应用快捷图标 (WorkBuddy 对齐，gap E)", () => {
@@ -119,5 +122,32 @@ describe("“+” 菜单 · 本任务连接器开关 (pii W2.4 P2)", () => {
     fireEvent.mouseEnter(screen.getByText("工作方式").closest(".iam-item")!);
     fireEvent.click(await screen.findByRole("button", { name: /想一想/ }));
     expect(onAgentModeChange).toHaveBeenCalledWith("plan");
+  });
+});
+
+describe("“+” 菜单 · 本任务技能/插件开关 (20261130-buddy B1-11)", () => {
+  it("关掉本任务的技能后它不再出现在可选技能里；插件开关写到本会话", async () => {
+    vi.mocked(skillsList).mockResolvedValue([{ name: "pdf", enabled: true }, { name: "docx", enabled: true }] as never);
+    vi.mocked(sessionTogglesGet).mockResolvedValue({
+      sessionId: "s1",
+      mcp: [],
+      skills: [{ name: "pdf", enabled: true }, { name: "docx", enabled: true }],
+      plugins: [{ id: "acme", name: "Acme", enabled: true }],
+    });
+    vi.mocked(sessionTogglesSet).mockResolvedValue({
+      sessionId: "s1",
+      mcp: [],
+      skills: [{ name: "pdf", enabled: false }, { name: "docx", enabled: true }],
+      plugins: [{ id: "acme", name: "Acme", enabled: true }],
+    });
+    render(<InputAddMenu onPickFiles={vi.fn()} sessionId="s1" />);
+    fireEvent.click(screen.getByRole("button", { name: "添加" }));
+    fireEvent.mouseEnter(screen.getByText("技能").closest(".iam-item")!);
+    const pdf = await screen.findByRole("button", { name: "本任务技能 pdf" });
+    expect(pdf).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "本任务插件 Acme" })).toBeTruthy();
+    fireEvent.click(pdf);
+    await waitFor(() => expect(sessionTogglesSet).toHaveBeenCalledWith("s1", "skill", "pdf", false));
+    await waitFor(() => expect(screen.getByRole("button", { name: "本任务技能 pdf" })).toHaveAttribute("aria-pressed", "false"));
   });
 });

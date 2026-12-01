@@ -11,6 +11,7 @@ import { VersionHistoryPanel } from "./VersionHistoryPanel";
 import { openArtifactWindow } from "@openbuddy/client/api/native";
 import { ArtifactFallbackBody, useArtifactFallback } from "./ArtifactFallback";
 import { ArtifactShare } from "./ArtifactShare";
+import { useFocusTrap } from "@/shared/ui/use-focus-trap";
 import { benchKind, formatSize, isTextKind, KIND_LABEL } from "./bench-kind";
 
 export function ArtifactReader({ path, sessionId, info, version, onClose, onToast }: {
@@ -27,6 +28,8 @@ export function ArtifactReader({ path, sessionId, info, version, onClose, onToas
   const [shareOpen, setShareOpen] = useState(false);
   /** §10.5: closing the reader puts focus back on whatever opened it. */
   const openerRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     openerRef.current = opener && opener !== document.body ? opener : null;
@@ -69,7 +72,7 @@ export function ArtifactReader({ path, sessionId, info, version, onClose, onToas
   ].filter(Boolean).join(" · ");
 
   return (
-    <div className="bench-reader-overlay" role="dialog" aria-modal="true" aria-label={`独立阅读 ${name}`}
+    <div ref={dialogRef} className="bench-reader-overlay" role="dialog" aria-modal="true" aria-label={`独立阅读 ${name}`}
       onClick={(event) => { if (event.target === event.currentTarget && !shareOpen) onClose(); }}>
       <section className="bench-reader">
         <header className="bench-reader__bar">

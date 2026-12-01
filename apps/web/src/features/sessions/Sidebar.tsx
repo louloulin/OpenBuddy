@@ -1,7 +1,7 @@
-import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { keyLabel } from "@/shared/lib/shortcuts";
 import { useUnseenStore } from "@/app/state/unseen-store";
-import { appConfirm } from "../../shared/ui/AppDialog";
+import { isUpdateNoticeVisible, useUpdateStore } from "@/app/state/update-store";
 import { useSessionsStore, selectHasFilter } from "@/features/sessions/state/sessions-store";
 import { usePermissionStore } from "@/features/approvals/state/permission-store";
 import { useQuestionStore } from "@/features/approvals/state/question-store";
@@ -10,12 +10,6 @@ import { IS_MACOS } from "@openbuddy/platform/platform";
 import logoMarkUrl from "@/assets/openbuddy-logo.png";
 
 type SessionsSnapshot = ReturnType<typeof useSessionsStore.getState>;
-import {
-  agentRenameSession,
-  agentDeleteSession,
-  agentSetSessionPinned,
-  agentSetSessionArchived,
-} from "@openbuddy/client/agent-client";
 import type { SessionSummary } from "@openbuddy/protocol/dto";
 import {
   WbNewTaskIcon,
@@ -43,6 +37,7 @@ import { MoreDropdown } from "./sidebar-parts/MoreDropdown";
 import { useLocale } from "../../shared/i18n";
 import { ListChecks } from "lucide-react";
 import { TasksPanel } from "./TasksPanel";
+import { useSidebarActions } from "./sidebar-parts/use-sidebar-actions";
 
 /** 「最近」列表一屏显示的条数；超出折叠为「查看更多」（WorkBuddy 对齐）。 */
 const RECENT_COLLAPSED = 8;
@@ -113,9 +108,8 @@ export function Sidebar({
   const currentSessionId = useSessionsStore((s) => s.currentSessionId);
   const permissionQueues = usePermissionStore((s) => s.queues);
   const unseenIds = useUnseenStore((s) => s.ids);
+  const updateNotice = useUpdateStore(isUpdateNoticeVisible);
   const questionQueues = useQuestionStore((s) => s.queues);
-  const upsertSession = useSessionsStore((s) => s.upsert);
-  const removeSession = useSessionsStore((s) => s.remove);
   const setTasksOpen = useSessionsStore((s) => s.setTasksOpen);
   const setSpacesOpen = useSessionsStore((s) => s.setSpacesOpen);
 
@@ -131,50 +125,8 @@ export function Sidebar({
   const projects = useProjectsStore((s) => s.projects);
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
 
-  const [filterOpen, setFilterOpen] = useState(false);
-  const filterRef = useRef<HTMLDivElement>(null);
-
-  // Close filter dropdown on outside click / Escape
-  useEffect(() => {
-    if (!filterOpen) return;
-    const handleClick = (e: MouseEvent) => {
-      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
-        setFilterOpen(false);
-      }
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFilterOpen(false);
-    };
-    document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [filterOpen]);
-
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    sessionId: string;
-    sessionTitle: string;
-    isPinned: boolean;
-  } | null>(null);
-
-  // G1-30 批量选择：归档/删除多个任务；删除需要一次确认。
-  const [selectionMode, setSelectionMode] = useState(false);
   // WorkBuddy 的「最近」默认只显示一屏，超出折叠为「查看更多 (总数)」。
   const [recentShowAll, setRecentShowAll] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [bulkBusy, setBulkBusy] = useState(false);
-  const exitSelection = useCallback(() => { setSelectionMode(false); setSelected(new Set()); }, []);
-  const toggleSelected = useCallback((sessionId: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(sessionId)) next.delete(sessionId); else next.add(sessionId);
-      return next;
-    });
-  }, []);
 
   // Flat view across both groups — used to look up a session's cwd for the
   // rename/delete/pin round-trips (the entries may live in either group).
@@ -182,6 +134,15 @@ export function Sidebar({
     () => [...independent, ...Object.values(workspaceSessions).flat()],
     [independent, workspaceSessions],
   );
+
+  const {
+    filterOpen, setFilterOpen, filterRef,
+    contextMenu, setContextMenu,
+    selectionMode, setSelectionMode, selected, bulkBusy,
+    exitSelection, toggleSelected,
+    handleContextMenu, openMenuFromButton,
+    handleRename, handleDelete, handlePin, handleArchive, handleBulkArchive, handleBulkDelete,
+  } = useSidebarActions({ allSessions, onToast });
 
   // WorkBuddy-style pinned section: pinned tasks live in their own group and
   // are removed from 最近 / 空间 so a task appears exactly once.
@@ -196,116 +157,6 @@ export function Sidebar({
     () => [...projects].sort((a: ProjectMeta, b: ProjectMeta) => Number(b.pinned === true) - Number(a.pinned === true)),
     [projects],
   );
-
-  const handleContextMenu = useCallback((e: React.MouseEvent, sessionId: string, sessionTitle: string, isPinned: boolean) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setContextMenu({ x: e.clientX, y: e.clientY, sessionId, sessionTitle, isPinned });
-  }, []);
-
-  // SessionSummaryGenerated on success (agent://summary → store upsert); we also
-  // update optimistically to avoid flicker.
-  const handleRename = useCallback(async (sessionId: string, newTitle: string) => {
-    const session = allSessions.find(s => s.sessionId === sessionId);
-    if (!session) return;
-    try {
-      await agentRenameSession(sessionId, newTitle, session.cwd);
-      upsertSession({ ...session, title: newTitle });
-    } catch (e) {
-      onToast?.(`重命名失败：${String(e).replace(/^Error:\s*/, "")}`);
-    }
-  }, [allSessions, upsertSession, onToast]);
-
-  // directory. Only drop the sidebar entry once the backend confirms.
-  const handleDelete = useCallback(async (sessionId: string) => {
-    const session = allSessions.find(s => s.sessionId === sessionId);
-    const cwd = session?.cwd;
-    const name = session?.title?.trim() || "未命名任务";
-    const ok = await appConfirm({
-      title: `删除任务「${name.length > 24 ? name.slice(0, 24) + "…" : name}」？`,
-      message: "对话记录会从本机删除且无法恢复。如只是不想在列表中看到，可以选择归档。",
-      confirmLabel: "删除",
-      danger: true,
-    });
-    if (!ok) return;
-    try {
-      await agentDeleteSession(sessionId, cwd);
-      removeSession(sessionId);
-    } catch (e) {
-      onToast?.(`删除失败：${String(e).replace(/^Error:\s*/, "")}`);
-    }
-  }, [allSessions, removeSession, onToast]);
-
-  const handlePin = useCallback(async (sessionId: string, pinned: boolean) => {
-    const session = allSessions.find(s => s.sessionId === sessionId);
-    if (!session) return;
-    try {
-      await agentSetSessionPinned(sessionId, pinned);
-      upsertSession({ ...session, pinned });
-    } catch (e) {
-      onToast?.(`置顶失败：${String(e).replace(/^Error:\s*/, "")}`);
-    }
-  }, [allSessions, upsertSession, onToast]);
-
-  // Archive — OpenBuddy-only state; archived sessions are filtered out of
-  // list_sessions, so drop the sidebar entry immediately on success.
-  const handleArchive = useCallback(async (sessionId: string) => {
-    try {
-      await agentSetSessionArchived(sessionId, true);
-      removeSession(sessionId);
-    } catch (e) {
-      onToast?.(`归档失败：${String(e).replace(/^Error:\s*/, "")}`);
-    }
-  }, [removeSession, onToast]);
-
-  /** G1-30: archive every selected task; one toast summarises partial failures. */
-  const handleBulkArchive = useCallback(async () => {
-    if (!selected.size || bulkBusy) return;
-    setBulkBusy(true);
-    const ids = [...selected];
-    let failed = 0;
-    for (const id of ids) {
-      try {
-        await agentSetSessionArchived(id, true);
-        removeSession(id);
-      } catch { failed++; }
-    }
-    setBulkBusy(false);
-    exitSelection();
-    onToast?.(failed ? `已归档 ${ids.length - failed} 个任务，${failed} 个失败` : `已归档 ${ids.length} 个任务`);
-  }, [selected, bulkBusy, removeSession, exitSelection, onToast]);
-
-  /** G1-30: delete every selected task after a single confirmation. */
-  const handleBulkDelete = useCallback(async () => {
-    if (!selected.size || bulkBusy) return;
-    const ids = [...selected];
-    const ok = await appConfirm({
-      title: `删除选中的 ${ids.length} 个任务？`,
-      message: "对话记录会从本机删除且无法恢复。如只是不想在列表中看到，可以选择归档。",
-      confirmLabel: "删除",
-      danger: true,
-    });
-    if (!ok) return;
-    setBulkBusy(true);
-    let failed = 0;
-    for (const id of ids) {
-      try {
-        await agentDeleteSession(id, allSessions.find((s) => s.sessionId === id)?.cwd);
-        removeSession(id);
-      } catch { failed++; }
-    }
-    setBulkBusy(false);
-    exitSelection();
-    onToast?.(failed ? `已删除 ${ids.length - failed} 个任务，${failed} 个失败` : `已删除 ${ids.length} 个任务`);
-  }, [selected, bulkBusy, allSessions, removeSession, exitSelection, onToast]);
-
-  // Open the row's context menu anchored to its 更多 hover button.
-  const openMenuFromButton = useCallback((e: React.MouseEvent, sessionId: string, sessionTitle: string, isPinned: boolean) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setContextMenu({ x: rect.left, y: rect.bottom + 4, sessionId, sessionTitle, isPinned });
-  }, []);
 
   // One session row, shared by the 任务 group and 空间 node children.
   // No leading icon (WorkBuddy parity); hover reveals 更多/归档/置顶 actions
@@ -667,8 +518,21 @@ export function Sidebar({
         <button className="sidebar__icon-btn" aria-label={t("sidebar.notifications")} onClick={() => onOpenSettings()}>
           <BellIcon size="md" />
         </button>
-        <button className="sidebar__icon-btn" aria-label={t("sidebar.settings")} onClick={onOpenSettings}>
+        <button
+          className="sidebar__icon-btn sidebar__icon-btn--badge"
+          aria-label={updateNotice ? `${t("sidebar.settings")} · ${t("sidebar.updateAvailable")}` : t("sidebar.settings")}
+          title={updateNotice ? t("sidebar.updateAvailable") : undefined}
+          onClick={() => {
+            // 有更新时直达「关于」，否则保持原来的设置入口行为。
+            if (updateNotice) {
+              window.dispatchEvent(new CustomEvent("openbuddy:open-settings", { detail: { section: "about" } }));
+            } else {
+              onOpenSettings();
+            }
+          }}
+        >
           <SettingsIcon size="md" />
+          {updateNotice && <span className="sidebar__update-dot" aria-hidden="true" />}
         </button>
       </div>
 

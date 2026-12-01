@@ -27,6 +27,7 @@ import {
 import { describeAppInstallError } from "@openbuddy/protocol/apps";
 import type { ExtensionPackage, ExtensionPackagePreview } from "@openbuddy/protocol/extensions";
 import { AppInstallConfirm } from "./AppInstallConfirm";
+import { useAppsStore } from "./state/apps-store";
 
 /** UpUp 官方安装源（与 `pi install <url>` 等价；Pi 包管理器直接接受 https 仓库地址）。 */
 export const UPUP_GIT_SOURCE = "https://gitcode.com/lumosaigroup/upup.git";
@@ -234,10 +235,12 @@ export function AppsPanel({
     try {
       const result = await appsInstallPackage(path);
       await load();
+      // 装完即切换为当前应用：首页标题与场景行随应用变化，不用用户再手动选一次。
+      if (!result.unchanged) useAppsStore.getState().setCurrentApp(result.app);
       onToast?.(
         result.unchanged
           ? `${result.app} ${result.version ?? ""} 已是当前版本`.trim()
-          : `${result.app} ${result.version ?? ""} 已安装并启用；新建会话即可使用`.replace(/\s+/g, " "),
+          : `${result.app} ${result.version ?? ""} 已安装并启用，已切换为当前应用`.replace(/\s+/g, " "),
       );
     } catch (error) {
       onToast?.(describeAppInstallError(error));

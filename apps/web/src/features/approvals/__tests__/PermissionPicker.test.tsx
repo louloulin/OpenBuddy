@@ -32,3 +32,15 @@ it("switching to a safer mode needs no confirmation", async () => {
   await waitFor(() => expect(permissionModeSet).toHaveBeenCalledWith("auto"));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });
+
+it("home trigger shows only the icon in the default mode and the mode name once relaxed (B0-1 / §8.1)", async () => {
+  render(<><PermissionPicker compactWhenDefault /><AppDialogHost /></>);
+  const trigger = await screen.findByRole("button", { name: /审批模式/ });
+  expect(trigger).toHaveClass("permission-picker__trigger--compact");
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: /自动模式/ }));
+  await waitFor(() => expect(permissionModeSet).toHaveBeenCalledWith("auto"));
+  const relaxed = await screen.findByRole("button", { name: /自动模式/ });
+  expect(relaxed).not.toHaveClass("permission-picker__trigger--compact");
+  expect(relaxed.textContent).toContain("自动模式");
+});

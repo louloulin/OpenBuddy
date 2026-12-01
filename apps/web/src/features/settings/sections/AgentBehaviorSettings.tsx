@@ -5,6 +5,7 @@ import type { AgentSettings, AgentSettingsPatch, CacheWarmingMode, QueueDelivery
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { useLocale } from "@/shared/i18n";
 import "./agent-behavior.css";
+import { SettingRow } from "./shared";
 
 /**
  * 设置 · 智能体 → 运行行为 (20261116-pii W0.4). Every control saves at once into pi-settings.json
@@ -43,13 +44,13 @@ const withCurrent = (options: number[], current: number) => (options.includes(cu
 
 function Row({ icon, title, hint, children, disabled }: { icon?: ReactNode; title: string; hint: string; children: ReactNode; disabled?: boolean }) {
   return (
-    <div className={"settings-row agent-behavior__row" + (disabled ? " agent-behavior__row--disabled" : "")}>
-      <div className="agent-behavior__text">
-        <span className="agent-behavior__title">{icon}{title}</span>
-        <span className="agent-behavior__hint">{hint}</span>
-      </div>
-      <div className="settings-row__control">{children}</div>
-    </div>
+    <SettingRow
+      className={"agent-behavior__row" + (disabled ? " agent-behavior__row--disabled" : "")}
+      icon={icon}
+      title={title}
+      desc={hint}
+      control={children}
+    />
   );
 }
 function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }) {
@@ -75,13 +76,13 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="agent-behavior__group" aria-label={title}>
       <h3 className="agent-behavior__group-title">{title}</h3>
-      {children}
+      <div className="setting-group pref-card">{children}</div>
     </section>
   );
 }
 
 export function AgentBehaviorSettings() {
-  const { t } = useLocale();
+  const { t, tOptional } = useLocale();
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -172,11 +173,12 @@ export function AgentBehaviorSettings() {
       </Group>
 
       <Group title={t("agent.behavior.group.favorites")}>
-        <div className="settings-row agent-behavior__row agent-behavior__row--column">
-          <div className="agent-behavior__text">
-            <span className="agent-behavior__title"><Star size={15} />{t("agent.behavior.favorites.quickTitle")}</span>
-            <span className="agent-behavior__hint">{t("agent.behavior.favorites.quickHint")}</span>
-          </div>
+        <SettingRow
+          className="agent-behavior__row agent-behavior__row--column"
+          icon={<Star size={15} />}
+          title={t("agent.behavior.favorites.quickTitle")}
+          desc={t("agent.behavior.favorites.quickHint")}
+        >
           {settings.favoriteModels.length ? (
             <ul className="agent-behavior__favorites" aria-label={t("agent.behavior.favorites.aria")}>
               {settings.favoriteModels.map((key) => {
@@ -194,18 +196,25 @@ export function AgentBehaviorSettings() {
           ) : (
             <p className="agent-behavior__empty">{t("agent.behavior.favorites.empty")}</p>
           )}
-        </div>
+        </SettingRow>
       </Group>
 
       {settings.builtins.length > 0 && (
-        <Group title={t("agent.behavior.group.builtins")}>
-          {settings.builtins.map((b) => (
-            <Row key={b.id} icon={<Puzzle size={15} />} title={b.label} hint={b.description ?? b.id}>
-              <Switch label={b.label} checked={b.enabled} onChange={(on) => void setBuiltin(b.id, on)} />
-            </Row>
-          ))}
+        <>
+          <Group title={t("agent.behavior.group.builtins")}>
+            {settings.builtins.map((b) => {
+              // 20261130-buddy §8.1：内置扩展名与说明走字典，缺省回落到引擎给的中文。
+              const label = tOptional(`agent.builtin.${b.id}.label`) ?? b.label;
+              const desc = tOptional(`agent.builtin.${b.id}.desc`) ?? b.description ?? label;
+              return (
+                <Row key={b.id} icon={<Puzzle size={15} />} title={label} hint={desc}>
+                  <Switch label={label} checked={b.enabled} onChange={(on) => void setBuiltin(b.id, on)} />
+                </Row>
+              );
+            })}
+          </Group>
           <p className="agent-behavior__note">{t("agent.behavior.builtins.note")}</p>
-        </Group>
+        </>
       )}
 
       <p className={"agent-behavior__status" + (status?.kind === "error" ? " agent-behavior__status--error" : "")} role="status" aria-live="polite">

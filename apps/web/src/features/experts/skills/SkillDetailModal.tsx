@@ -118,6 +118,12 @@ export function SkillDetailModal({ skill, installed = [], onClose, onInstalled, 
                   </button>
                 )}
                 {meta.version && <span className="sk-detail-ver">v{meta.version}</span>}
+                <span className={`sk-detail-badge sk-detail-badge--${skill.origin}`}>
+                  {skill.origin === "builtin" ? "内置" : skill.plugin || "连接器"}
+                </span>
+                {!loading && rawMd && (
+                  <span className="sk-detail-ver" title="按字符数粗估">约 {Math.max(1, Math.round(rawMd.length / 4))} tokens</span>
+                )}
               </div>
             </div>
           </div>
@@ -144,7 +150,7 @@ export function SkillDetailModal({ skill, installed = [], onClose, onInstalled, 
           ) : (
             <div className="sk-detail-content">
               {/* Meta grid (frontmatter key-values, excluding slug/name/description) */}
-              {Object.keys(meta).length > 0 && (
+              {Object.entries(meta).filter(([k]) => !["slug", "name", "description", "description_zh", "description_en"].includes(k)).length > 0 && (
                 <div className="sk-detail-meta-grid">
                   {Object.entries(meta)
                     .filter(([k]) => !["slug", "name", "description", "description_zh", "description_en"].includes(k))

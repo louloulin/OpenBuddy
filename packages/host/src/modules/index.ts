@@ -21,6 +21,9 @@ import { projectsModule } from "./projects.js";
 import { dataModule } from "./data.js";
 import { updateModule } from "./update.js";
 import { logsModule } from "./logs.js";
+import { pluginsModule } from "./plugins.js";
+import { evolutionModule } from "./evolution.js";
+import { discoverModule } from "./discover.js";
 /**
  * The §5.3 host modules, in assembly order. `files` stays last: its service handlers were
  * spread after the command literal before the split, so it keeps the last word on a key.
@@ -48,4 +51,7 @@ export const HOST_MODULES: readonly HostModuleFactory[] = [
   filesModule,
   worktreeCommands,
   appsModule,
+  pluginsModule,
+  evolutionModule,
+  discoverModule,
 ];

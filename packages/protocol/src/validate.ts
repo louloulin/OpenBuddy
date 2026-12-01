@@ -8,6 +8,11 @@ import { validateAgentSettingsPatch } from './agent-settings.js';
 import { EXPERT_LIMITS, isExpertId } from './experts.js';
 import { validExtensionSource, validPackageFilters, validPackageName, validRegistryQuery } from './extensions.js';
 import { MAX_LOG_LINES, validLogLevel, validLogSource } from './logs.js';
+import { evolutionPayload, isEvolutionCommand } from './evolution.js';
+import { isMemoryImportCommand, memoryImportPayload } from './memory-import.js';
+import { isPluginStudioCommand, pluginStudioPayload } from './plugin-studio.js';
+import { discoverPayload, isDiscoverCommand } from './discover.js';
+import { pluginPayload, promptsPayload, skillsCatalogPayload } from './validate-plugins.js';
 
 /** Bound structured-clone input before dispatch; services validate their domain fields. */
 export function validatePayload(input: unknown): Payload {
@@ -42,7 +47,7 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     if (!['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(String(value))) throw new Error(`invalid_payload: ${key}`);
   };
   if (command === 'agent_compact') string('instructions', 4000, true);
-  if (['artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'agent_export_html', 'agent_set_mode', 'agent_abort_retry'].includes(command)) string('sessionId', 256);
+  if (['artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'deck_export', 'agent_export_html', 'agent_set_mode', 'agent_abort_retry'].includes(command)) string('sessionId', 256);
   if (command === 'checkpoint_list') string('path', 4096, true);
   if (command === 'checkpoint_read') { string('hash', 64); if (!/^[a-f0-9]{64}$/.test(String(payload.hash))) throw new Error('invalid_payload: hash'); }
   if (command === 'checkpoint_restore') {
@@ -59,6 +64,10 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     string('path', 4096);
     if (typeof payload.content !== 'string' || payload.content.length > 8 * 1024 * 1024) throw new Error('invalid_payload: content');
     if (payload.origin !== undefined && payload.origin !== 'apply' && payload.origin !== 'user') throw new Error('invalid_payload: origin');
+  }
+  if (command === 'deck_export') {
+    string('path', 4096);
+    if (!['pptx', 'docx', 'xlsx'].includes(String(payload.format))) throw new Error('invalid_payload: format');
   }
   if (command === 'agent_export_html') string('outputPath', 4096);
   // 会话 JSONL 导出 / 导入 (W6.5).
@@ -91,6 +100,7 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   // 窗口与唤起 (W7).
   if (command === 'window_open_session') string('sessionId', 256);
   if (command === 'window_open_artifact') { string('sessionId', 256); string('path', 4096); }
+  if (command === 'window_open_settings' && payload.section !== undefined) string('section', 64);
   if (command === 'rename_path') { string('workspaceRoot', 4096); string('from', 4096); string('to', 4096); }
   if (command === 'artifacts_workspace_list' && payload.cwd !== undefined && payload.cwd !== null) string('cwd', 4096);
   if (command === 'worktree_list') string('cwd', 4096);
@@ -125,9 +135,30 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     string('source', 128);
   }
   if (command === 'session_mcp_get') string('sessionId', 256);
+  // MCP 导入向导 / 项目级 MCP (B1-9).
+  if ((command === 'mcp_import_scan' || command === 'mcp_import_apply') && payload.cwd !== undefined && payload.cwd !== null) string('cwd', 4096);
+  if (command === 'mcp_import_apply') {
+    if (!Array.isArray(payload.items) || payload.items.length > 500) throw new Error('invalid_payload: items');
+    for (const item of payload.items as unknown[]) {
+      const row = item as Record<string, unknown> | null;
+      if (!row || typeof row !== 'object') throw new Error('invalid_payload: items');
+      if (typeof row.source !== 'string' || !row.source || row.source.length > 64) throw new Error('invalid_payload: items.source');
+      if (typeof row.name !== 'string' || !row.name || row.name.length > 128) throw new Error('invalid_payload: items.name');
+      if (row.path !== undefined && (typeof row.path !== 'string' || row.path.length > 4096)) throw new Error('invalid_payload: items.path');
+    }
+  }
+  if (command === 'mcp_project_list') string('cwd', 4096);
   if (command === 'session_mcp_set') {
     string('sessionId', 256);
     string('name', 128);
+    if (typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
+  }
+  // 通用会话开关表 (B1-11).
+  if (command === 'session_toggles_get') string('sessionId', 256);
+  if (command === 'session_toggles_set') {
+    string('sessionId', 256);
+    if (payload.kind !== 'mcp' && payload.kind !== 'skill' && payload.kind !== 'plugin') throw new Error('invalid_payload: kind');
+    string('name', 256);
     if (typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   }
   // MCP 延迟暴露 (W2.4 P2).
@@ -348,7 +379,12 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     if (payload.direction !== undefined && payload.direction !== 'forward' && payload.direction !== 'backward') throw new Error('invalid_payload: direction');
   }
   if (/^(agents_(list|get|save|delete|template)|experts_[a-z_]+|capability_packs_[a-z_]+|agent_(set|clear)_session_expert)$/.test(command)) expertPayload(command, payload);
-  if (command.startsWith('memory_')) memoryPayload(command, payload);
+  if (isEvolutionCommand(command)) evolutionPayload(command, payload);
+  else if (isMemoryImportCommand(command)) memoryImportPayload(command, payload);
+  else if (command.startsWith('memory_')) memoryPayload(command, payload);
+  if (/^(plugins|marketplace)_(list|action|inspect|usage_get|export)$/.test(command)) pluginPayload(command, payload);
+  if (isPluginStudioCommand(command)) pluginStudioPayload(command, payload);
+  if (isDiscoverCommand(command)) discoverPayload(command, payload);
   if (command.startsWith('skills_catalog_')) skillsCatalogPayload(command, payload);
   if (command === 'skills_install_from_catalog') {
     const dirs = payload.dirs;
@@ -360,39 +396,13 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     string('target', 4096);
     string('cwd', 4096, true);
   }
+  if (command === 'skills_set_preferred') {
+    string('name', 128);
+    string('path', 4096, true);
+  }
+  if (command === 'skills_import_claude') string('cwd', 4096, true);
   if (command.startsWith('prompts_')) promptsPayload(command, payload);
   return payload;
-}
-
-/** 技能目录 (W2.7): roots and dirs are absolute paths picked through the native dialog. */
-function skillsCatalogPayload(command: CommandName, payload: Payload) {
-  if (command === 'skills_catalog_default_root') return;
-  const key = command === 'skills_catalog_list_roots' ? 'root' : command === 'skills_catalog_read_skill' ? 'dir' : 'root';
-  const value = payload[key];
-  if (command === 'skills_catalog_load' && (value === undefined || value === null)) return;
-  if (typeof value !== 'string' || !value || value.length > 4096 || value.includes('\0')) throw new Error(`invalid_payload: ${key}`);
-  if (command === 'skills_catalog_load' && payload.builtinRoot !== undefined && payload.builtinRoot !== null) {
-    if (typeof payload.builtinRoot !== 'string' || payload.builtinRoot.length > 4096 || payload.builtinRoot.includes('\0')) throw new Error('invalid_payload: builtinRoot');
-  }
-}
-
-/** 我的指令 (W2.7 / S8): template names are file stems, content is bounded. */
-function promptsPayload(command: CommandName, payload: Payload) {
-  if (command === 'prompts_list') {
-    if (payload.cwd !== undefined && payload.cwd !== null && (typeof payload.cwd !== 'string' || !payload.cwd || payload.cwd.length > 4096 || payload.cwd.includes('\0'))) throw new Error('invalid_payload: cwd');
-    return;
-  }
-  if (payload.scope !== undefined && payload.scope !== null && payload.scope !== 'global' && payload.scope !== 'workspace') throw new Error('invalid_payload: scope');
-  if (payload.cwd !== undefined && payload.cwd !== null && (typeof payload.cwd !== 'string' || !payload.cwd || payload.cwd.length > 4096 || payload.cwd.includes('\0'))) throw new Error('invalid_payload: cwd');
-  const name = payload.name;
-  if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name)) throw new Error('invalid_payload: name');
-  if (command === 'prompts_save') {
-    if (typeof payload.content !== 'string' || !payload.content.trim() || payload.content.length > 512 * 1024) throw new Error('invalid_payload: content');
-    for (const key of ['description', 'argumentHint'] as const) {
-      const value = payload[key];
-      if (value !== undefined && value !== null && (typeof value !== 'string' || value.length > 200)) throw new Error(`invalid_payload: ${key}`);
-    }
-  }
 }
 
 /** Memory commands (20261116-pii W5.1–W5.3): a relative `.md` path inside one scope, bounded text. */

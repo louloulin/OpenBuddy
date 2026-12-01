@@ -146,6 +146,7 @@ export function SettingsPanel({
   onModelsChanged,
   initialSection,
   sections,
+  variant = "overlay",
 }: {
   /** Registry sections; without them the built-in list below is used (standalone / legacy). */
   sections?: SettingsSection[];
@@ -156,11 +157,17 @@ export function SettingsPanel({
   /** Called after a provider is saved/deleted so the app can refresh its
    *  model picker without a restart. */
   onModelsChanged?: () => void;
+  /**
+   * `overlay`：主窗口里的遮罩（浏览器预览 / 无独立窗口能力的宿主）。
+   * `window`：B0-3 独立设置窗口（#/settings），铺满窗口，关闭即关闭该窗口。
+   */
+  variant?: "overlay" | "window";
 }) {
   const [active, setActive] = useState<string>("model");
   const [query, setQuery] = useState("");
   const modalRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(modalRef, open);
+  const windowMode = variant === "window";
+  useFocusTrap(modalRef, open && !windowMode);
   const { tOptional } = useLocale();
   const labelOf = (id: string, fallback: string) => tOptional(`settings.nav.${id}`) ?? fallback;
   const nav = [...(sections ?? NAV), GALLERY_SECTION];
@@ -189,31 +196,34 @@ export function SettingsPanel({
     setActive(has(initialSection) ? initialSection! : has("model") ? "model" : ids.split(" ")[0] ?? "model");
   }, [open, initialSection, ids]);
 
+  // 独立窗口里关闭就是关掉这个窗口；遮罩模式照旧回调 onClose。
+  const closePanel = () => { if (windowMode) window.close(); else onClose(); };
+
   // Esc closes the dialog.
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") closePanel();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, windowMode, onClose]);
 
   if (!open) return null;
 
-  return (
+  const body = (
     <div
-      ref={modalRef}
-      className="settings-modal-overlay"
-      role="dialog"
-      aria-modal="true"
+      className={windowMode ? "settings-window-root" : "settings-modal-overlay"}
+      ref={windowMode ? undefined : modalRef}
+      role={windowMode ? "main" : "dialog"}
+      aria-modal={windowMode ? undefined : true}
       aria-label="设置"
-      onClick={(e) => {
+      onClick={windowMode ? undefined : (e) => {
         // 仅当点击遮罩本身(而非弹窗内容)时关闭,与 WorkBuddy 一致。
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) closePanel();
       }}
     >
-      <div className="settings-modal">
+      <div className={"settings-modal" + (windowMode ? " settings-modal--window" : "")}>
         <nav className="settings-modal__nav">
           <label className="settings-nav-search">
             <Search size={14} strokeWidth={1.75} aria-hidden="true" />
@@ -264,8 +274,8 @@ export function SettingsPanel({
         <div className="settings-modal__content">
           <button
             className="settings-modal__close"
-            onClick={onClose}
-            aria-label="关闭设置"
+            onClick={closePanel}
+            aria-label={windowMode ? "关闭设置窗口" : "关闭设置"}
             title="关闭 (Esc)"
           >
             <X size={16} strokeWidth={1.75} />
@@ -311,6 +321,7 @@ export function SettingsPanel({
       </div>
     </div>
   );
+  return body;
 }
 
 // ---------------------------------------------------------------------------

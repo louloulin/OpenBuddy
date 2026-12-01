@@ -54,6 +54,8 @@ export const traySet = (enabled: boolean) => invoke<{ enabled: boolean }>("tray_
 export const openSessionWindow = (sessionId: string) => invoke<void>("window_open_session", { sessionId });
 /** G3-3: open one artifact in its own window. */
 export const openArtifactWindow = (sessionId: string, path: string) => invoke<void>("window_open_artifact", { sessionId, path });
+/** B0-3: 设置独立窗口 900×680（主窗口保持可交互），可深链到某一分区。 */
+export const openSettingsWindow = (section?: string) => invoke<void>("window_open_settings", section ? { section } : {});
 
 /** 打开全局快速输入小窗。 */
 export const openQuickWindow = () => invoke<void>("window_open_quick", {});

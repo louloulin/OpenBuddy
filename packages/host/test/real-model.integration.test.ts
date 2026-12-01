@@ -309,6 +309,127 @@ describe.skipIf(!enabled)("真实模型运行 (B3d smoke)", () => {
     }
   }, 300_000);
 
+  it("会话检索：问「上周我们讨论的定价方案」命中并返回 sessionId (20261130-buddy B3-3)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "openbuddy-real-recall-"));
+    dirs.push(root);
+    const app = await createEngineHandlers({
+      userDataDir: root,
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (value: string) => Buffer.from(value.split("").reverse().join("")),
+        decryptString: (buffer: Buffer) => buffer.toString().split("").reverse().join(""),
+      },
+      emit: () => {},
+      shell: { openPath: async () => "", showItemInFolder: () => {}, openExternal: async () => {} },
+    });
+    try {
+      await app.handlers.providers_save_provider({
+        provider: { id: "real-anthropic", providerKind: "custom_anthropic", label: "Anthropic (real)", baseUrl, apiBackend: "messages", authScheme: "x_api_key", apiKey },
+      });
+      await app.handlers.providers_save_model({ model: { modelId, providerId: "real-anthropic", displayName: modelId } });
+      await app.handlers.permission_mode_set({ mode: "always-approve" });
+      const earlier = await app.handlers.agent_new_session({ cwd: root, modelId });
+      await app.handlers.agent_send({ sessionId: earlier, text: "我们来定一下定价方案：代号 ORCA_TIER，基础版 99 元，专业版 299 元。只回复「好的」。" });
+      const asking = await app.handlers.agent_new_session({ cwd: root, modelId });
+      await app.handlers.agent_send({
+        sessionId: asking,
+        text: "上周我们讨论的定价方案是什么？请先查找历史对话，再告诉我那次对话的 sessionId 和方案代号。",
+      });
+      const snapshot = await app.handlers.agent_load_session({ sessionId: asking, cwd: root });
+      const dump = JSON.stringify(snapshot.messages);
+      const reply = JSON.stringify(snapshot.messages.filter((m: { role: string }) => m.role === "assistant").at(-1) ?? {});
+      console.log("REAL_CONVERSATION_SEARCH", JSON.stringify({ called: dump.includes("ob_conversation_search"), hit: dump.includes(earlier), replyHasId: reply.includes(earlier), replyHasCode: reply.includes("ORCA_TIER") }));
+      expect(dump).toContain("ob_conversation_search");
+      expect(dump).toContain(earlier);
+    } finally {
+      app.dispose();
+    }
+  }, 300_000);
+
+  it("个性化设置进入系统提示词：助手按设定的名字与称呼回复 (20261130-buddy B1-8)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "openbuddy-real-personalization-"));
+    dirs.push(root);
+    const app = await createEngineHandlers({
+      userDataDir: root,
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (value: string) => Buffer.from(value.split("").reverse().join("")),
+        decryptString: (buffer: Buffer) => buffer.toString().split("").reverse().join(""),
+      },
+      emit: () => {},
+      shell: { openPath: async () => "", showItemInFolder: () => {}, openExternal: async () => {} },
+    });
+    try {
+      await app.handlers.providers_save_provider({
+        provider: { id: "real-anthropic", providerKind: "custom_anthropic", label: "Anthropic (real)", baseUrl, apiBackend: "messages", authScheme: "x_api_key", apiKey },
+      });
+      await app.handlers.providers_save_model({ model: { modelId, providerId: "real-anthropic", displayName: modelId } });
+      const settings = await app.handlers.settings_agent_set({
+        patch: { personalization: { assistantName: "Zephyr7", userCallName: "Captain", replyStyle: "straightforward" } },
+      });
+      expect(settings.personalization).toMatchObject({ assistantName: "Zephyr7", userCallName: "Captain", replyStyle: "straightforward" });
+      const sessionId = await app.handlers.agent_new_session({ cwd: root, modelId });
+      await app.handlers.agent_send({ sessionId, text: "你叫什么名字？你应该怎么称呼我？用一句话回答，不要调用工具。" });
+      const snapshot = await app.handlers.agent_load_session({ sessionId, cwd: root });
+      const reply = JSON.stringify(snapshot.messages.filter((m: { role: string }) => m.role === "assistant").at(-1) ?? {});
+      console.log("REAL_PERSONALIZATION", JSON.stringify({ name: reply.includes("Zephyr7"), callName: reply.includes("Captain") }));
+      expect(reply).toContain("Zephyr7");
+      expect(reply).toContain("Captain");
+    } finally {
+      app.dispose();
+    }
+  }, 300_000);
+
+  it("一句话需求 → 插件草稿 → 试跑 (20261130-buddy B2-4)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "openbuddy-real-plugin-"));
+    dirs.push(root);
+    const app = await createEngineHandlers({
+      userDataDir: root,
+      safeStorage: {
+        isEncryptionAvailable: () => true,
+        encryptString: (value: string) => Buffer.from(value.split("").reverse().join("")),
+        decryptString: (buffer: Buffer) => buffer.toString().split("").reverse().join(""),
+      },
+      emit: () => {},
+      shell: { openPath: async () => "", showItemInFolder: () => {}, openExternal: async () => {} },
+    });
+    try {
+      await app.handlers.providers_save_provider({
+        provider: { id: "real-anthropic", providerKind: "custom_anthropic", label: "Anthropic (real)", baseUrl, apiBackend: "messages", authScheme: "x_api_key", apiKey },
+      });
+      await app.handlers.providers_save_model({ model: { modelId, providerId: "real-anthropic", displayName: modelId } });
+      await app.handlers.permission_mode_set({ mode: "always-approve" });
+      const sessionId = await app.handlers.agent_new_session({ cwd: root, modelId });
+      await app.handlers.agent_send({
+        sessionId,
+        text: [
+          "/skill:plugin-creator 帮我做一个插件，用来把会议纪要整理成待办清单（谁、做什么、截止时间）。",
+          "插件名用 meeting-todos，模板用 skill。按顺序调用 ob_plugin_scaffold 生成草稿并写好技能内容，",
+          "再调用 ob_plugin_validate 校验（有错误就修好再校验），通过后调用 ob_plugin_try 试跑一次，",
+          "试跑输入用：「周一例会：小王周三前交设计稿，小李周五前上线登录页。」不要安装。完成后回复 DONE。",
+        ].join(""),
+      });
+      const snapshot = await app.handlers.agent_load_session({ sessionId, cwd: root });
+      // 提示词里写了工具名，只看助手与工具结果消息，确认是真的调用了。
+      const dump = JSON.stringify(snapshot.messages.filter((m: { role: string }) => m.role !== "user"));
+      const report = {
+        roles: [...new Set(snapshot.messages.map((m: { role: string }) => m.role))],
+        scaffold: dump.includes("ob_plugin_scaffold"),
+        validate: dump.includes("ob_plugin_validate"),
+        trial: dump.includes("ob_plugin_try"),
+        draftCard: dump.includes("\\\"draft\\\"") || dump.includes('"draft"'),
+        validated: /校验通过|"ok":true|\\"ok\\":true/.test(dump),
+      };
+      console.log("REAL_PLUGIN_CREATOR", JSON.stringify(report));
+      expect(report.scaffold).toBe(true);
+      expect(report.validate).toBe(true);
+      expect(report.trial).toBe(true);
+      expect(report.draftCard).toBe(true);
+    } finally {
+      app.dispose();
+    }
+  }, 480_000);
+
   it("启动自检的模型连通项真实请求默认模型，报告不带 Key 与路径 (20261127-upup §1.18)", async () => {
     const root = mkdtempSync(join(tmpdir(), "openbuddy-real-model-"));
     dirs.push(root);

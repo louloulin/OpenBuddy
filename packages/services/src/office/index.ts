@@ -1,9 +1,21 @@
+/// <reference path="./officegen.d.ts" />
 import fs from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { PassThrough } from "node:stream";
 import officegen from "officegen";
+import {
+  type DiagramPlan, mermaidTable, stringOf,
+} from "./diagram.js";
+import { addAxisUnit, addReferenceLines, chartValueFormat, decorateChartXml, prebuiltChart, radarChartXml, scatterChartXml, type ReferenceLine } from "./chart-xml.js";
+import { NOTE_LABEL, type PageItem, type PlannedPage, planDeckPages } from "./pages.js";
+import type { CardItem } from "./refine.js";
+import {
+  BADGE_H, BADGE_W, badgeFill, BODY_BOTTOM, BODY_PT, BODY_TOP, BODY_W, type Box, CARD_PAD, CARD_TITLE_PT, chartDecorations, chartSeriesColors, COLOR, DIVIDER_H, FONT, FOOTER_H, FOOTER_Y,
+  GAP, KICKER_H, KICKER_Y, lineHeight, MARGIN, navLayout, PAGE_NO_W, type Palette, POINT_BAR_W, type PptxTheme, SLIDE_H, SLIDE_W,
+  titleLayout,
+} from "./layout.js";
 
 /**
  * 办公产物 (B2b): generate real Word / Excel / PowerPoint files through `officegen`
@@ -36,12 +48,32 @@ export interface XlsxSpec {
  * Slide blocks mirror the UpUp `DeckSpec` (schemaVersion 1) so an industry-analysis deck can be passed
  * straight through; `bullets` stays supported for the original title+bullets slides.
  */
+export const PPTX_CHART_TYPES = ["column", "line", "pie", "doughnut", "area", "radar", "scatter"] as const;
+export type PptxChartType = (typeof PPTX_CHART_TYPES)[number];
+
 export type PptxBlock =
   | { kind: "bullets"; items: string[] }
   | { kind: "paragraph"; text: string }
   | { kind: "table"; headers: string[]; rows: Array<Array<string | number>>; caption?: string; sourceId?: string }
-  | { kind: "chart"; chartType: "column" | "line" | "pie" | "doughnut" | "area"; title: string; categories: string[]; series: Array<{ name: string; values: number[] }>; unit?: string; sourceId?: string }
-  | { kind: "kpi"; items: Array<{ label: string; value: string; delta?: string }> }
+  | {
+      kind: "chart";
+      chartType: PptxChartType;
+      title: string;
+      /** Category labels; radar: one per spoke; scatter: point labels, or the x values when numeric. */
+      categories: string[];
+      /** `x` is scatter only (x value per point); without it scatter uses numeric categories, else 1..n. */
+      series: Array<{ name: string; values: number[]; x?: number[] }>;
+      unit?: string;
+      sourceId?: string;
+      /** Figure caption printed under the chart (e.g. 「图 2-1 装机结构」); also used when figure numbering is on. */
+      caption?: string;
+      /** Target / industry-average reference lines drawn over a bar, line or area chart. */
+      referenceLines?: ReferenceLine[];
+      /** Scatter axis titles. */
+      xTitle?: string;
+      yTitle?: string;
+    }
+  | { kind: "kpi"; items: Array<{ label: string; value: string; delta?: string }>; sourceId?: string }
   | { kind: "image"; path: string; alt?: string }
   | { kind: "note"; text: string; tone: "assumption" | "inference" | "disclaimer" }
   | { kind: "mermaid"; source: string; caption?: string };
@@ -52,6 +84,8 @@ export interface PptxSlideSpec {
   title: string;
   bullets?: string[];
   kicker?: string;
+  /** Conclusion sentence printed under the title (the slide's one-line takeaway). */
+  takeaway?: string;
   layout?: PptxLayout;
   blocks?: PptxBlock[];
   speakerNotes?: string;
@@ -64,9 +98,8 @@ export interface PptxSource {
   asOf: string;
 }
 
-/** Visual presets (palette, cover / section styling); every preset keeps the same layout geometry. */
-export type PptxTheme = "business" | "tech" | "academic" | "minimal";
-export const PPTX_THEMES: readonly PptxTheme[] = ["business", "tech", "academic", "minimal"];
+export { PPTX_THEMES, type PptxTheme } from "./layout.js";
+export { mermaidTable } from "./diagram.js";
 
 export interface PptxSpec {
   title?: string;
@@ -81,6 +114,23 @@ export interface PptxSpec {
   theme?: PptxTheme;
   /** Adds a 目录 slide after the cover listing the section slides (needs at least two sections). */
   agenda?: boolean;
+  /**
+   * Content-aware layout (refine.ts, default on): small tables become cards / KPI / comparisons, "A → B → C"
+   * text a step chain, conclusion bullets conclusion cards, rating enums Chinese. false keeps every block as given.
+   */
+  autoLayout?: boolean;
+  /**
+   * D-9: insert a chapter navigation page before each section slide, with the chapter it introduces
+   * highlighted. Off by default (existing decks keep their page count).
+   */
+  navigation?: boolean;
+  /** D-9: number chart captions 「图 n-m」 (n = chapter ordinal, m = chart index within the chapter). */
+  figureNumbering?: boolean;
+  /**
+   * D-9: append a closing 免责声明 page. A string is the statement; `true` uses the default wording.
+   * Off (undefined / false) adds nothing.
+   */
+  disclaimer?: string | boolean;
 }
 
 export interface PptxBuildOptions {
@@ -109,10 +159,6 @@ const bad = (message: string): never => {
   throw new Error(message);
 };
 
-const stringOf = (value: unknown, max: number): string => {
-  if (typeof value !== "string") return "";
-  return value.length > max ? value.slice(0, max) : value;
-};
 
 type Generator = {
   on(event: "error", listener: (error: Error) => void): unknown;
@@ -233,317 +279,11 @@ export async function buildXlsx(spec: XlsxSpec): Promise<Uint8Array> {
 
 const CONTINUED = /（续 \d+\/\d+）$/;
 
-const MERMAID_ROWS = 40;
-const csvCells = (line: string): string[] => {
-  const cells: string[] = [];
-  let current = "";
-  let quoted = false;
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index]!;
-    if (quoted) {
-      if (char === '"' && line[index + 1] === '"') { current += '"'; index += 1; }
-      else if (char === '"') quoted = false;
-      else current += char;
-    } else if (char === '"') quoted = true;
-    else if (char === ",") { cells.push(current); current = ""; }
-    else current += char;
-  }
-  cells.push(current);
-  return cells.map((cell) => cell.trim());
-};
-const nodeText = (label: string) => label.replace(/<br\s*\/?>/gi, " · ").replace(/\s+/g, " ").trim();
-
-/**
- * Data behind a mermaid diagram as a table, for exports that cannot render mermaid (PPTX / Word / Excel).
- * Supports `sankey-beta` (来源 / 去向 / 数值), `timeline` (时间 / 事件) and `flowchart` / `graph`
- * edges (上游 / 下游, node labels resolved). Anything else returns null and the caller keeps a text note.
- */
-export function mermaidTable(source: string): { headers: string[]; rows: (string | number)[][] } | null {
-  const lines = String(source ?? "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("%%"));
-  const head = lines[0]?.toLowerCase() ?? "";
-  if (head.startsWith("sankey")) {
-    // Unparseable rows keep their text (value cell as written) instead of disappearing.
-    const rows = sankeyRows(lines).map(({ cells, link }) => (link ? [link.from, link.to, link.value] : [cells[0] ?? "", cells[1] ?? "", cells.slice(2).join(",")]));
-    return rows.length ? { headers: ["来源", "去向", "数值"], rows: rows.slice(0, MERMAID_ROWS) } : null;
-  }
-  if (head.startsWith("timeline")) {
-    const rows: string[][] = [];
-    for (const line of lines.slice(1)) {
-      if (/^(title|section)\b/i.test(line)) continue;
-      const [time, ...events] = line.split(/\s+:\s+|\s*:\s*/);
-      if (!time || !events.length) continue;
-      rows.push([time === "·" ? "" : time, events.filter(Boolean).join("；")]);
-    }
-    return rows.length ? { headers: ["时间", "事件"], rows: rows.slice(0, MERMAID_ROWS) } : null;
-  }
-  if (/^(flowchart|graph)\b/.test(head)) {
-    const { labels, edges } = flowchartGraph(lines);
-    const name = (id: string) => (labels.has(id) ? nodeText(labels.get(id)!) : id);
-    const rows = edges.map(([from, to]) => [name(from), name(to)]);
-    return rows.length ? { headers: ["上游", "下游"], rows: rows.slice(0, MERMAID_ROWS) } : null;
-  }
-  return null;
-}
-
-/** Raw node labels (by id, `<br/>` kept) and edges (id pairs, in source order) of a mermaid flowchart. */
-const flowchartGraph = (lines: readonly string[]): { labels: Map<string, string>; edges: [string, string][] } => {
-  const labels = new Map<string, string>();
-  const node = /([A-Za-z_][\w-]*)\s*(?:\[\"?(.*?)\"?\]|\(\"?(.*?)\"?\)|\{\"?(.*?)\"?\})/g;
-  for (const line of lines.slice(1)) for (const match of line.matchAll(node)) {
-    const label = match[2] ?? match[3] ?? match[4];
-    if (label) labels.set(match[1]!, label);
-  }
-  const edges: [string, string][] = [];
-  for (const line of lines.slice(1)) {
-    const ids = line.replace(/\[.*?\]|\(.*?\)|\{.*?\}/g, "").split(/\s*(?:-->|---|-\.->|==>)(?:\|[^|]*\|)?\s*/).map((id) => id.trim()).filter(Boolean);
-    for (let index = 1; index < ids.length; index += 1) edges.push([ids[index - 1]!, ids[index]!]);
-  }
-  return { labels, edges };
-};
-
-const FLOW_NODES = 6;
-const TIMELINE_MILESTONES = 8;
-
-/**
- * A left-to-right flowchart that is a single unbranched chain (A --> B --> C), as display labels
- * (`<br/>` → newline). Returns null for other directions, branches / merges / cycles, isolated nodes,
- * fewer than 2 or more than FLOW_NODES nodes: those stay a data table.
- */
-const flowChain = (source: string): string[] | null => {
-  const lines = String(source ?? "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("%%"));
-  if (!/^(flowchart|graph)\s+lr\b/i.test(lines[0] ?? "")) return null;
-  const { labels, edges } = flowchartGraph(lines);
-  const next = new Map<string, string>();
-  const incoming = new Map<string, number>();
-  for (const [from, to] of edges) {
-    if (from === to || (next.has(from) && next.get(from) !== to)) return null;
-    if (next.get(from) === to) continue;
-    next.set(from, to);
-    incoming.set(to, (incoming.get(to) ?? 0) + 1);
-  }
-  if ([...incoming.values()].some((count) => count > 1)) return null;
-  const ids = new Set([...labels.keys(), ...edges.flat()]);
-  if (ids.size < 2 || ids.size > FLOW_NODES) return null;
-  const starts = [...ids].filter((id) => !incoming.has(id));
-  if (starts.length !== 1) return null;
-  const chain: string[] = [];
-  for (let id: string | undefined = starts[0]; id !== undefined && chain.length <= ids.size; id = next.get(id)) chain.push(id);
-  if (chain.length !== ids.size) return null;
-  return chain.map((id) => flowLabel(labels, id));
-};
-
-/** Display label of a flowchart node: `<br/>` → newline, each line capped. */
-const flowLabel = (labels: ReadonlyMap<string, string>, id: string): string =>
-  (labels.get(id) ?? id).split(/<br\s*\/?>/i).map((part) => stringOf(part.replace(/\s+/g, " ").trim(), 40)).filter(Boolean).join("\n") || id;
-
-const mermaidLines = (source: string): string[] =>
-  String(source ?? "").split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !line.startsWith("%%"));
-
-/**
- * Longest-path layering of an acyclic graph (Kahn). Returns null on a cycle or self-loop.
- * `edges` must reference ids in `ids`.
- */
-const longestPathLayers = (ids: readonly string[], edges: readonly (readonly [string, string])[]): Map<string, number> | null => {
-  const succ = new Map(ids.map((id) => [id, [] as string[]]));
-  const indegree = new Map(ids.map((id) => [id, 0]));
-  for (const [from, to] of edges) {
-    if (from === to) return null;
-    succ.get(from)!.push(to);
-    indegree.set(to, indegree.get(to)! + 1);
-  }
-  const layer = new Map(ids.map((id) => [id, 0]));
-  const queue = ids.filter((id) => indegree.get(id) === 0);
-  let visited = 0;
-  while (queue.length) {
-    const id = queue.shift()!;
-    visited += 1;
-    for (const to of succ.get(id)!) {
-      layer.set(to, Math.max(layer.get(to)!, layer.get(id)! + 1));
-      indegree.set(to, indegree.get(to)! - 1);
-      if (indegree.get(to) === 0) queue.push(to);
-    }
-  }
-  return visited === ids.length ? layer : null;
-};
-
-/** Reorders each layer by the mean position of its neighbours (down, up, down) to cut edge crossings. */
-const orderLayers = (layers: string[][], pairs: readonly (readonly [string, string])[]): void => {
-  const preds = new Map<string, string[]>();
-  const succs = new Map<string, string[]>();
-  for (const [from, to] of pairs) {
-    preds.set(to, [...(preds.get(to) ?? []), from]);
-    succs.set(from, [...(succs.get(from) ?? []), to]);
-  }
-  const sweep = (index: number, neighbours: Map<string, string[]>, ref: readonly string[]) => {
-    const position = new Map(ref.map((id, at) => [id, at]));
-    const key = (id: string, at: number) => {
-      const near = (neighbours.get(id) ?? []).map((other) => position.get(other)).filter((at): at is number => at !== undefined);
-      return near.length ? near.reduce((sum, at) => sum + at, 0) / near.length : at;
-    };
-    layers[index] = layers[index]!.map((id, at) => ({ id, at, key: key(id, at) })).sort((a, b) => a.key - b.key || a.at - b.at).map((entry) => entry.id);
-  };
-  for (let index = 1; index < layers.length; index += 1) sweep(index, preds, layers[index - 1]!);
-  for (let index = layers.length - 2; index >= 0; index -= 1) sweep(index, succs, layers[index + 1]!);
-  for (let index = 1; index < layers.length; index += 1) sweep(index, preds, layers[index - 1]!);
-};
-
-const FLOW_GRAPH_NODES = 10;
-/** Virtual pass-through points that carry an edge across skipped layers start with this prefix. */
-const DUMMY = "\u0000";
-
-interface FlowGraph {
-  readonly direction: "LR" | "TD";
-  /** Node ids per layer, in drawing order; ids starting with DUMMY are edge bends. */
-  readonly layers: string[][];
-  /** Each edge as the id sequence it passes (source, bends…, target). */
-  readonly paths: string[][];
-  readonly labels: ReadonlyMap<string, string>;
-}
-
-/**
- * A left-to-right or top-down flowchart with branches / merges: acyclic, 2..FLOW_GRAPH_NODES nodes and at
- * least one edge. Edges that skip layers get bend points so they never cross a box. Null otherwise.
- */
-const flowGraph = (source: string): FlowGraph | null => {
-  const lines = mermaidLines(source);
-  const direction = lines[0]?.match(/^(?:flowchart|graph)\s+(LR|TD|TB)\b/i)?.[1]?.toUpperCase();
-  if (!direction) return null;
-  const { labels, edges: raw } = flowchartGraph(lines);
-  const seen = new Set<string>();
-  const edges = raw.filter(([from, to]) => {
-    const key = `${from}\u0001${to}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const ids = [...new Set([...labels.keys(), ...edges.flat()])];
-  if (!edges.length || ids.length < 2 || ids.length > FLOW_GRAPH_NODES) return null;
-  const layer = longestPathLayers(ids, edges);
-  if (!layer) return null;
-  const layers: string[][] = Array.from({ length: Math.max(...layer.values()) + 1 }, () => []);
-  for (const id of ids) layers[layer.get(id)!]!.push(id);
-  let bends = 0;
-  const paths = edges.map(([from, to]) => {
-    const path = [from];
-    for (let index = layer.get(from)! + 1; index < layer.get(to)!; index += 1) {
-      const bend = `${DUMMY}${bends++}`;
-      layers[index]!.push(bend);
-      path.push(bend);
-    }
-    path.push(to);
-    return path;
-  });
-  orderLayers(layers, paths.flatMap((path) => path.slice(1).map((to, at) => [path[at]!, to] as const)));
-  return { direction: direction === "LR" ? "LR" : "TD", layers, paths, labels: new Map(ids.map((id) => [id, flowLabel(labels, id)])) };
-};
-
-const SANKEY_NODES = 12;
-
 /** Merged into officegen's column / line chart XML: category axis at the bottom, value axis on the left. */
 const VERTICAL_AXES = {
   "c:chart": { "c:plotArea": { "c:catAx": { "c:axPos": { "@val": "b" } }, "c:valAx": { "c:axPos": { "@val": "l" } } } },
 };
 
-interface SankeyFlow {
-  readonly links: readonly SankeyLink[];
-  readonly layers: string[][];
-  /** Height weight of each node: max(inflow, outflow). */
-  readonly weight: ReadonlyMap<string, number>;
-  /** Value printed on each node (see sankeyNodeValue); null prints the name only. */
-  readonly shown: ReadonlyMap<string, string | null>;
-}
-
-/** A sankey value as a plain number string: trimmed, thousands separators (`1,000`) removed. Null if not a number. */
-const sankeyNumber = (raw: string): string | null => {
-  let text = raw.trim();
-  if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
-  return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) && Number.isFinite(Number(text)) ? text : null;
-};
-
-interface SankeyRow {
-  readonly cells: readonly string[];
-  /** The link, when the row is `来源,去向,数值` with a numeric value. */
-  readonly link: { from: string; to: string; raw: string; number: string; value: number } | null;
-}
-
-/** Every data row of a `sankey-beta` source, parsed or not: nothing is dropped silently. */
-const sankeyRows = (lines: readonly string[]): SankeyRow[] =>
-  lines.slice(1).map(csvCells).map((cells) => {
-    const number = cells.length === 3 && cells[0] && cells[1] ? sankeyNumber(cells[2]!) : null;
-    return { cells, link: number === null ? null : { from: cells[0]!, to: cells[1]!, raw: cells[2]!, number, value: Number(number) } };
-  });
-
-/** Exact fixed-point form of a plain number string (exponent applied), for sums without float rounding. */
-const exactDecimal = (text: string): { digits: bigint; scale: number } => {
-  const match = text.replace(/^\+/, "").match(/^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/)!;
-  const fraction = match[2] ?? "";
-  let digits = BigInt(`${match[1] ?? ""}${fraction}` || "0");
-  let scale = fraction.length - Number(match[3] ?? 0);
-  if (scale < 0) {
-    digits *= 10n ** BigInt(-scale);
-    scale = 0;
-  }
-  return { digits, scale };
-};
-const exactSum = (texts: readonly string[]): { digits: bigint; scale: number } => {
-  const parts = texts.map(exactDecimal);
-  const scale = Math.max(0, ...parts.map((part) => part.scale));
-  return { digits: parts.reduce((sum, part) => sum + part.digits * 10n ** BigInt(scale - part.scale), 0n), scale };
-};
-const exactCompare = (a: { digits: bigint; scale: number }, b: { digits: bigint; scale: number }): number => {
-  const scale = Math.max(a.scale, b.scale);
-  const left = a.digits * 10n ** BigInt(scale - a.scale);
-  const right = b.digits * 10n ** BigInt(scale - b.scale);
-  return left === right ? 0 : left > right ? 1 : -1;
-};
-
-/**
- * Value printed on a sankey node: only a figure written in the source. A side with one link gives that
- * link's value as written. When the node has both sides and their exact sums differ, the larger side's
- * single value is used. A node whose only figure would be a sum of several links shows its name only; the
- * data table after the diagram keeps every value.
- */
-const sankeyNodeValue = (incoming: readonly SankeyLink[], outgoing: readonly SankeyLink[]): string | null => {
-  const sides = [incoming, outgoing].filter((side) => side.length).map((side) => ({ side, total: exactSum(side.map((link) => link.number)) }));
-  const single = (entry: (typeof sides)[number]) => (entry.side.length === 1 ? entry.side[0]!.raw : null);
-  if (sides.length === 1) return single(sides[0]!);
-  const [into, out] = sides as [(typeof sides)[number], (typeof sides)[number]];
-  const order = exactCompare(into.total, out.total);
-  if (order === 0) return single(into) ?? single(out);
-  return single(order > 0 ? into : out);
-};
-
-type SankeyLink = NonNullable<SankeyRow["link"]>;
-
-/**
- * A `sankey-beta` diagram as layered nodes: null when a row is not `来源,去向,数值`, a value is not a positive
- * number, a link loops, or there are more than SANKEY_NODES nodes (those stay a data table).
- */
-const sankeyFlow = (source: string): SankeyFlow | null => {
-  const lines = mermaidLines(source);
-  if (!lines[0]?.toLowerCase().startsWith("sankey")) return null;
-  const rows = sankeyRows(lines);
-  if (!rows.length || rows.some((row) => !row.link)) return null;
-  const links = rows.map((row) => row.link!);
-  if (links.some((link) => !(link.value > 0))) return null;
-  const ids = [...new Set(links.flatMap((link) => [link.from, link.to]))];
-  if (ids.length > SANKEY_NODES) return null;
-  const layer = longestPathLayers(ids, links.map((link) => [link.from, link.to] as const));
-  if (!layer) return null;
-  const layers: string[][] = Array.from({ length: Math.max(...layer.values()) + 1 }, () => []);
-  for (const id of ids) layers[layer.get(id)!]!.push(id);
-  orderLayers(layers, links.map((link) => [link.from, link.to] as const));
-  const weight = new Map<string, number>();
-  const shown = new Map<string, string | null>();
-  for (const id of ids) {
-    const incoming = links.filter((link) => link.to === id);
-    const outgoing = links.filter((link) => link.from === id);
-    const sum = (list: typeof links) => list.reduce((total, link) => total + link.value, 0);
-    weight.set(id, Math.max(sum(incoming), sum(outgoing)));
-    shown.set(id, sankeyNodeValue(incoming, outgoing));
-  }
-  return { links, layers, weight, shown };
-};
 
 /**
  * Same-source xlsx for a deck: every table becomes a sheet (continuation pages `（续 n/m）` are merged back),
@@ -673,91 +413,17 @@ export function deckSpecToDocx(spec: PptxSpec): DocxSpec {
 // PowerPoint
 // ---------------------------------------------------------------------------
 
-const SLIDE_W = 12_192_000; // 16:9 widescreen, EMU
-const SLIDE_H = 6_858_000;
-const MARGIN = 457_200;
-const BODY_W = SLIDE_W - MARGIN * 2;
-const BODY_TOP = 1_325_880;
-const BODY_BOTTOM = SLIDE_H - 502_920;
-const GAP = 137_160;
-const KICKER_Y = 228_600;
-const KICKER_H = 320_040;
-const FONT = "Microsoft YaHei";
-const COLOR = {
-  ink: "1F2937",
-  muted: "6B7280",
-  accent: "1F4E79",
-  headerText: "FFFFFF",
-  rowAlt: "F3F6FA",
-  kpiFill: "EEF3F9",
-  assumption: "FFF4E5",
-  inference: "EAF2FB",
-  disclaimer: "F3F4F6",
-  link: "A9BCD6",
-} as const;
-const NOTE_LABEL = { assumption: "假设", inference: "推断", disclaimer: "声明" } as const;
-
-/**
- * Theme palette. Content slides stay light in every theme (ink / muted / note fills are shared) so tables,
- * charts and diagrams read the same; the theme changes accents, chart series and the cover / section look.
- */
-interface Palette {
-  readonly accent: string;
-  readonly accent2: string;
-  readonly soft: string;
-  readonly rowAlt: string;
-  readonly link: string;
-  readonly series: readonly string[];
-  readonly coverBg: string;
-  readonly coverText: string;
-  readonly coverMuted: string;
-  readonly coverAccent: string;
-  readonly sectionBg: string;
-  readonly sectionText: string;
-  readonly sectionMuted: string;
-}
-
-const THEMES: Record<PptxTheme, Palette> = {
-  // The original navy palette; accent / soft / rowAlt / link are unchanged.
-  business: {
-    accent: COLOR.accent, accent2: "2E75B6", soft: COLOR.kpiFill, rowAlt: COLOR.rowAlt, link: COLOR.link,
-    series: ["1F4E79", "2E75B6", "9DC3E6", "F4B183", "A9D18E", "FFD966"],
-    coverBg: "1F4E79", coverText: "FFFFFF", coverMuted: "D6E4F0", coverAccent: "F4B183",
-    sectionBg: "EEF3F9", sectionText: "1F4E79", sectionMuted: COLOR.muted,
-  },
-  tech: {
-    accent: "0369A1", accent2: "0891B2", soft: "E0F2FE", rowAlt: "F0F9FF", link: "7DD3FC",
-    series: ["0369A1", "06B6D4", "8B5CF6", "22C55E", "F59E0B", "EC4899"],
-    coverBg: "0F172A", coverText: "F8FAFC", coverMuted: "94A3B8", coverAccent: "22D3EE",
-    sectionBg: "0F172A", sectionText: "F8FAFC", sectionMuted: "94A3B8",
-  },
-  academic: {
-    accent: "7F1D1D", accent2: "B45309", soft: "F7F1EA", rowAlt: "FAF7F2", link: "D6B9A6",
-    series: ["7F1D1D", "B45309", "4B5563", "15803D", "1D4ED8", "A16207"],
-    coverBg: "FAF7F2", coverText: "7F1D1D", coverMuted: "57534E", coverAccent: "B45309",
-    sectionBg: "FAF7F2", sectionText: "7F1D1D", sectionMuted: "57534E",
-  },
-  minimal: {
-    accent: "111827", accent2: "4B5563", soft: "F3F4F6", rowAlt: "F9FAFB", link: "D1D5DB",
-    series: ["111827", "6B7280", "2563EB", "9CA3AF", "374151", "D1D5DB"],
-    coverBg: "FFFFFF", coverText: "111827", coverMuted: COLOR.muted, coverAccent: "2563EB",
-    sectionBg: "FFFFFF", sectionText: "111827", sectionMuted: COLOR.muted,
-  },
-};
-
-const paletteOf = (theme: unknown): Palette => (typeof theme === "string" && Object.hasOwn(THEMES, theme) ? THEMES[theme as PptxTheme] : THEMES.business);
-
 /** Shape name of decorative objects (accent bars, page numbers): they carry no content. */
 const DECO = "ob-deco";
-const PAGE_NO_W = 640_080;
-
-const emu =(value: number): string => `${Math.max(0, Math.round(value))}emu`;
+const emu = (value: number): string => `${Math.max(0, Math.round(value))}emu`;
 
 type PptxDoc = ReturnType<typeof officegen>;
 type SlideHandle = {
   addText(text: string, options: Record<string, unknown>): void;
   addTable(rows: Array<Array<string | { val: string; opts?: Record<string, unknown> }>>, options: Record<string, unknown>): void;
   addChart(data: Record<string, unknown>, done: () => void, fail?: (error: unknown) => void): void;
+  /** officegen's OfficeChart for a chart description (used to post-process its XML before addChart). */
+  createChart?: (data: Record<string, unknown>) => { toXML(): string };
   addImage(path: string, options: Record<string, unknown>): void;
   addShape(shape: string, options: Record<string, unknown>): void;
   setSpeakerNote?: (text: string) => void;
@@ -766,21 +432,13 @@ type SlideHandle = {
 };
 
 interface RenderState {
-  readonly doc: { makeNewSlide(): SlideHandle };
   readonly charts: Promise<void>[];
   readonly sources: ReadonlyMap<string, PptxSource>;
   readonly options: PptxBuildOptions;
   readonly palette: Palette;
   /** Theme explicitly requested: draw accent bars, page numbers, KPI cards and coloured cover / section slides. */
   readonly styled: boolean;
-  /** Physical slide count so far (cover and section slides included). */
-  readonly pages: { count: number };
 }
-
-const newSlide = (state: RenderState): SlideHandle => {
-  state.pages.count += 1;
-  return state.doc.makeNewSlide();
-};
 
 const textBox = (slide: SlideHandle, value: string, x: number, y: number, cx: number, cy: number, style: Record<string, unknown> = {}): void => {
   slide.addText(value, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), font_face: FONT, font_size: 16, color: COLOR.ink, ...style });
@@ -798,255 +456,17 @@ const richBox = (
   x: number, y: number, cx: number, cy: number,
   style: Record<string, unknown> = {},
 ): void => {
+  // officegen writes the box alignment only on the first paragraph; paragraphs opened by breakLine lose it.
+  // A leading newline inside a run opens the new paragraph with the box alignment, so aligned boxes use that.
+  const aligned = style.align === "center" || style.align === "right";
   const text = runs.map((run, index) => ({
-    text: run.text,
-    options: { font_face: FONT, font_size: run.size, color: run.color, bold: Boolean(run.bold), ...(index < runs.length - 1 ? { breakLine: true } : {}) },
+    text: aligned && index > 0 ? `\n${run.text}` : run.text,
+    options: {
+      font_face: FONT, font_size: run.size, color: run.color, bold: Boolean(run.bold),
+      ...(!aligned && index < runs.length - 1 ? { breakLine: true } : {}),
+    },
   }));
   (slide.addText as (value: unknown, options: Record<string, unknown>) => void)(text, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), font_face: FONT, ...style });
-};
-
-const cellText = (value: unknown): string => {
-  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "—";
-  return stringOf(String(value ?? ""), 400) || "—";
-};
-
-const lineCount = (value: string, perLine: number): number =>
-  value.split("\n").reduce((sum, line) => sum + Math.max(1, Math.ceil(line.length / perLine)), 0);
-
-/** Text-box / table-cell inset on both sides (0.1" each, the OOXML default). */
-const TEXT_INSET = 182_880;
-
-/** CJK punctuation that renderers never place at the start of a line. */
-const NO_LINE_START = /^[，。、；：！？）》」』】〕…—％]$/u;
-
-/**
- * Wrapped line count for text set in a box `width` EMU wide: CJK and full-width glyphs take a full em,
- * other glyphs about half. Character-count limits underestimate Chinese text, which then overflows.
- */
-const wrappedLines = (value: string, width: number, fontPt: number): number => {
-  const perLine = Math.max(1, (width - TEXT_INSET) / (fontPt * PT));
-  return value.split("\n").reduce((sum, line) => {
-    // Fill lines greedily the way renderers do: a CJK glyph may break anywhere, a Latin/digit run moves
-    // to the next line whole, so the slack at each line end is counted instead of averaged away.
-    let lines = 1;
-    let used = 0;
-    let previous = 0;
-    for (const token of line.match(/[\u2e80-\u{10ffff}]|[^\u2e80-\u{10ffff}\s]+|\s+/gu) ?? []) {
-      const ems = (token.codePointAt(0) ?? 0) >= 0x2e80 ? 1 : token.length * 0.55;
-      if (/^\s+$/.test(token)) {
-        used = Math.min(perLine, used + ems);
-        previous = 0;
-        continue;
-      }
-      if (used > 0 && used + ems > perLine) {
-        lines += 1;
-        // Line-start rule (kinsoku): closing punctuation may not begin a line, so the glyph before it
-        // moves down with it.
-        used = NO_LINE_START.test(token) && previous <= perLine - ems ? previous : 0;
-      }
-      previous = ems;
-      const extra = Math.max(0, Math.ceil(ems / perLine) - 1);
-      lines += extra;
-      used += ems - extra * perLine;
-    }
-    return sum + lines;
-  }, 0);
-};
-
-/**
- * Minimum table row height; rows with wrapped cells grow by one line each. Keynote renders CJK table text
- * at about 1.5x the font size per line (measured on a 14pt calibration table), so estimate with that.
- */
-const TABLE_ROW_H = 338_328;
-const tableRowHeight = (cells: string[], columnWidth: number, fontPt: number): number =>
-  Math.max(TABLE_ROW_H, Math.max(...cells.map((cell) => wrappedLines(cell, columnWidth, fontPt))) * Math.round(fontPt * PT * 1.5) + 91_440);
-
-/** Estimated height (EMU) a block needs; charts and images take what is left. */
-const blockHeight = (block: PptxBlock): number => {
-  switch (block.kind) {
-    case "bullets":
-      return block.items.reduce((sum, item) => sum + wrappedLines(`• ${String(item)}`, BODY_W, 16) * 320_040, 0) + 91_440;
-    case "paragraph":
-      return wrappedLines(block.text, BODY_W, 16) * 320_040 + 91_440;
-    case "kpi":
-      return 1_097_280;
-    case "note":
-      return wrappedLines(block.text, BODY_W, 12) * 274_320 + 137_160;
-    case "mermaid":
-      return 548_640;
-    case "chart":
-      return 2_743_200;
-    case "image":
-      return 2_286_000;
-    default:
-      return 0;
-  }
-};
-
-/** A native diagram: x is absolute (EMU), y is relative to the top of the reserved block. */
-interface DiagramPlan {
-  readonly height: number;
-  readonly boxes: { x: number; y: number; w: number; h: number; text: string; style: Record<string, unknown> }[];
-  readonly lines: { x1: number; y1: number; x2: number; y2: number; arrow?: boolean; size: number; color: string }[];
-}
-
-const PT = 12_700;
-const CAPTION_H = 274_320;
-/** Tallest diagram that still leaves room for its caption on an empty slide. */
-const DIAGRAM_MAX_H = BODY_BOTTOM - BODY_TOP - CAPTION_H;
-
-/** Whether the segment passes through the interior of the box (Liang–Barsky clipping). */
-const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, box: { x: number; y: number; w: number; h: number }): boolean => {
-  const [left, top, right, bottom] = [box.x + 1, box.y + 1, box.x + box.w - 1, box.y + box.h - 1];
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  let low = 0;
-  let high = 1;
-  for (const [p, q] of [[-dx, x1 - left], [dx, right - x1], [-dy, y1 - top], [dy, bottom - y1]] as const) {
-    if (p === 0) {
-      if (q < 0) return false;
-    } else {
-      const t = q / p;
-      if (p < 0) low = Math.max(low, t);
-      else high = Math.min(high, t);
-      if (low > high) return false;
-    }
-  }
-  return true;
-};
-
-/**
- * Layered layout of a branching flowchart: LR puts layers in columns, TD in rows; boxes are centred in
- * their layer. Edges leave a box mid-side and end with an arrow on the next box; bends cross a skipped
- * layer in their own slot. Null when the boxes would be too narrow or the diagram taller than a slide.
- */
-const layoutFlowGraph = (graph: FlowGraph, palette: Palette): DiagramPlan | null => {
-  const { layers, direction } = graph;
-  const along = layers.length;
-  const across = Math.max(...layers.map((layer) => layer.length));
-  const fontSize = along > 4 || across > 3 ? 12 : 14;
-  const lineH = Math.round(fontSize * PT * 1.35);
-  const crossGap = 182_880;
-  let boxW: number;
-  let flowGap: number;
-  if (direction === "LR") {
-    boxW = Math.min(2_286_000, Math.floor((BODY_W - (along - 1) * 365_760) / along));
-    flowGap = along > 1 ? Math.min(1_097_280, Math.floor((BODY_W - along * boxW) / (along - 1))) : 0;
-  } else {
-    boxW = Math.min(2_286_000, Math.floor((BODY_W - (across - 1) * crossGap) / across));
-    flowGap = 320_040;
-  }
-  if (boxW < 731_520) return null;
-  const perLine = Math.max(2, Math.floor((boxW - 182_880) / (fontSize * PT)));
-  const boxH = Math.max(548_640, Math.max(...[...graph.labels.values()].map((label) => lineCount(label, perLine))) * lineH + 137_160);
-  const height = direction === "LR" ? across * boxH + (across - 1) * crossGap : along * boxH + (along - 1) * flowGap;
-  if (height > DIAGRAM_MAX_H) return null;
-  const slots = new Map<string, { x: number; y: number; w: number; h: number }>();
-  const lengthAlong = along * (direction === "LR" ? boxW : boxH) + (along - 1) * flowGap;
-  const x0 = direction === "LR" ? MARGIN + Math.floor((BODY_W - lengthAlong) / 2) : 0;
-  layers.forEach((layer, index) => {
-    const span = layer.length * (direction === "LR" ? boxH : boxW) + (layer.length - 1) * crossGap;
-    layer.forEach((id, at) => {
-      slots.set(id, direction === "LR"
-        ? { x: x0 + index * (boxW + flowGap), y: Math.floor((height - span) / 2) + at * (boxH + crossGap), w: boxW, h: boxH }
-        : { x: MARGIN + Math.floor((BODY_W - span) / 2) + at * (boxW + crossGap), y: index * (boxH + flowGap), w: boxW, h: boxH });
-    });
-  });
-  const boxes = [...graph.labels].map(([id, text]) => ({
-    ...slots.get(id)!,
-    text,
-    style: { shape: "roundRect", font_size: fontSize, fill: palette.soft, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr", autoFit: false } },
-  }));
-  const lines: DiagramPlan["lines"] = [];
-  type Slot = { x: number; y: number; w: number; h: number };
-  const exit = (slot: Slot): readonly [number, number] => (direction === "LR" ? [slot.x + slot.w, slot.y + slot.h / 2] : [slot.x + slot.w / 2, slot.y + slot.h]);
-  const entry = (slot: Slot): readonly [number, number] => (direction === "LR" ? [slot.x, slot.y + slot.h / 2] : [slot.x + slot.w / 2, slot.y]);
-  for (const path of graph.paths) {
-    path.slice(1).forEach((to, at) => {
-      const from = slots.get(path[at]!)!;
-      const target = slots.get(to)!;
-      const bend = to.startsWith(DUMMY);
-      const [x1, y1] = exit(from);
-      const [x2, y2] = entry(target);
-      lines.push({ x1, y1, x2, y2, arrow: !bend, size: 1, color: palette.accent });
-      if (bend) {
-        const [x3, y3] = exit(target);
-        lines.push({ x1: x2, y1: y2, x2: x3, y2: y3, size: 1, color: palette.accent });
-      }
-    });
-  }
-  return { height, boxes, lines };
-};
-
-/**
- * Sankey layout: one column per layer, node heights proportional to max(inflow, outflow) on one shared
- * scale (with a minimum that keeps name and value readable), links as lines from the source's band to the
- * target's band, thickness following the flow. Null when nodes would be too narrow, the diagram taller
- * than a slide, or a link would cross another node.
- */
-const layoutSankey = (flow: SankeyFlow, palette: Palette): DiagramPlan | null => {
-  const { layers, weight, shown, links } = flow;
-  const along = layers.length;
-  const nodeW = Math.min(1_645_920, Math.floor((BODY_W - (along - 1) * 640_080) / along));
-  if (nodeW < 822_960) return null;
-  const gap = along > 1 ? Math.min(2_743_200, Math.floor((BODY_W - along * nodeW) / (along - 1))) : 0;
-  const x0 = MARGIN + Math.floor((BODY_W - (along * nodeW + (along - 1) * gap)) / 2);
-  const fontSize = 11;
-  const lineH = Math.round(fontSize * PT * 1.3);
-  const perLine = Math.max(2, Math.floor((nodeW - 91_440) / (fontSize * PT)));
-  const label = (id: string) => [stringOf(id, 40), shown.get(id)].filter(Boolean).join("\n");
-  const minH = new Map([...weight.keys()].map((id) => [id, lineCount(label(id), perLine) * lineH + 54_864]));
-  const gapY = 137_160;
-  const column = (layer: readonly string[], scale: number) => layer.reduce((sum, id) => sum + Math.max(minH.get(id)!, weight.get(id)! * scale), 0) + (layer.length - 1) * gapY;
-  const height = Math.max(2_286_000, ...layers.map((layer) => column(layer, 0)));
-  if (height > DIAGRAM_MAX_H) return null;
-  let low = 0;
-  let high = (height / Math.min(...weight.values())) * 2;
-  for (let step = 0; step < 60; step += 1) {
-    const mid = (low + high) / 2;
-    if (layers.every((layer) => column(layer, mid) <= height)) low = mid;
-    else high = mid;
-  }
-  const rect = new Map<string, { x: number; y: number; w: number; h: number }>();
-  layers.forEach((layer, index) => {
-    let y = Math.floor((height - column(layer, low)) / 2);
-    for (const id of layer) {
-      const h = Math.floor(Math.max(minH.get(id)!, weight.get(id)! * low));
-      rect.set(id, { x: x0 + index * (nodeW + gap), y, w: nodeW, h });
-      y += h + gapY;
-    }
-  });
-  const centre = (id: string) => rect.get(id)!.y + rect.get(id)!.h / 2;
-  const bands = new Map<(typeof links)[number], { y1: number; y2: number; thick: number }>();
-  const spread = (id: string, list: typeof links, side: "y1" | "y2", other: (link: (typeof links)[number]) => string) => {
-    const box = rect.get(id)!;
-    const total = list.reduce((sum, link) => sum + link.value, 0);
-    let top = box.y;
-    for (const link of [...list].sort((a, b) => centre(other(a)) - centre(other(b)))) {
-      const band = (box.h * link.value) / total;
-      const entry = bands.get(link) ?? { y1: 0, y2: 0, thick: Infinity };
-      bands.set(link, { ...entry, [side]: top + band / 2, thick: Math.min(entry.thick, band) });
-      top += band;
-    }
-  };
-  for (const id of rect.keys()) {
-    spread(id, links.filter((link) => link.from === id), "y1", (link) => link.to);
-    spread(id, links.filter((link) => link.to === id), "y2", (link) => link.from);
-  }
-  const lines = links.map((link) => {
-    const band = bands.get(link)!;
-    return { x1: rect.get(link.from)!.x + nodeW, y1: band.y1, x2: rect.get(link.to)!.x, y2: band.y2, size: Math.max(1, Math.min(36, Math.round((band.thick * 0.7) / PT))), color: palette.link };
-  });
-  for (const [index, line] of lines.entries()) {
-    const ends = [links[index]!.from, links[index]!.to];
-    for (const [id, box] of rect) if (!ends.includes(id) && segmentHitsBox(line.x1, line.y1, line.x2, line.y2, box)) return null;
-  }
-  const boxes = [...rect].map(([id, box]) => ({
-    ...box,
-    text: label(id),
-    style: { shape: "rect", font_size: fontSize, color: COLOR.headerText, fill: palette.accent, align: "center", bodyProp: { anchor: "ctr", lIns: "45720emu", rIns: "45720emu", tIns: "18288emu", bIns: "18288emu", autoFit: false } },
-  }));
-  return { height, boxes, lines };
 };
 
 /** Draws a straight line from (x1, y1) to (x2, y2); flips encode the direction, the arrow sits at the end. */
@@ -1064,332 +484,356 @@ const drawLine = (slide: SlideHandle, line: DiagramPlan["lines"][number], top: n
   });
 };
 
-class SlideCursor {
-  private slide: SlideHandle | null = null;
-  private y = BODY_TOP;
-  private charted = false;
-  private page = 0;
-  private readonly usedSources = new Set<string>();
+/** Caption under a native diagram, in the same spot and style as a table caption. */
+const diagramCaption = (slide: SlideHandle, caption: string, y: number): void => {
+  const value = `${caption ? `${stringOf(caption, 120)}；` : ""}图形在工作台预览中可交互`;
+  textBox(slide, value, MARGIN, y + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
+};
 
-  constructor(
-    private readonly state: RenderState,
-    private readonly spec: PptxSlideSpec,
-  ) {}
+/** Title band of a content page: kicker, title, optional takeaway, and (themed) the accent bar and rule. */
+const drawHeader = (state: RenderState, slide: SlideHandle, page: PlannedPage): void => {
+  const { palette, styled } = state;
+  const layout = titleLayout(page.title, page.takeaway);
+  if (styled) {
+    // A thin accent band across the top and a short rule under the title.
+    decoRect(slide, 0, 0, SLIDE_W, 73_152, palette.accent);
+    decoRect(slide, layout.rule.x, layout.rule.y, layout.rule.w, layout.rule.h, palette.accent2);
+  }
+  if (page.kicker) textBox(slide, page.kicker, MARGIN, KICKER_Y, BODY_W, KICKER_H, { font_size: 12, color: palette.accent, bold: true });
+  const { title: box } = layout;
+  textBox(slide, page.title, box.x, box.y, box.w, box.h, { font_size: box.fontPt, bold: true, bodyProp: { anchor: layout.takeaway ? "b" : "ctr" } });
+  if (layout.takeaway) {
+    const line = layout.takeaway;
+    textBox(slide, page.takeaway, line.x, line.y, line.w, line.h, { font_size: line.fontPt, color: palette.accent, bodyProp: { anchor: "t" } });
+  }
+};
 
-  private open(): SlideHandle {
-    if (this.slide) return this.slide;
-    const slide = newSlide(this.state);
-    this.page += 1;
-    const { palette, styled } = this.state;
-    if (styled) {
-      // A thin accent band across the top and a short rule under the title.
-      decoRect(slide, 0, 0, SLIDE_W, 73_152, palette.accent);
-      decoRect(slide, MARGIN, KICKER_Y + KICKER_H + 731_520, 822_960, 27_432, palette.accent2);
+/** Source footer for the numbers the page shows, and (themed) the page number. */
+const drawFooter = (state: RenderState, slide: SlideHandle, page: PlannedPage): void => {
+  const names = page.sourceIds.map((id) => state.sources.get(id)).filter((source): source is PptxSource => Boolean(source));
+  if (names.length) {
+    const footer = `来源：${names.map((source) => `${source.name}（${source.asOf}）`).join("；")}`;
+    textBox(slide, stringOf(footer, 400), MARGIN, FOOTER_Y, state.styled ? BODY_W - PAGE_NO_W - GAP : BODY_W, FOOTER_H, { font_size: 10, color: COLOR.muted });
+  }
+  if (state.styled) {
+    textBox(slide, String(page.number), SLIDE_W - MARGIN - PAGE_NO_W, FOOTER_Y, PAGE_NO_W, FOOTER_H, { font_size: 10, color: COLOR.muted, align: "right", name: DECO });
+  }
+};
+
+const drawTable = (state: RenderState, slide: SlideHandle, item: Extract<PageItem, { kind: "table" }>): void => {
+  const width = item.headers.length;
+  const columnWidth = Math.floor(BODY_W / width);
+  const base = { font_size: item.fontPt, font_face: FONT, align: "l" };
+  // A column whose body cells all read as numbers is right-aligned (header included) so digits line up.
+  const cellOpts = (column: number, extra: Record<string, unknown> = {}) => ({ ...base, ...(item.numeric[column] ? { align: "r" } : {}), ...extra });
+  const data = [
+    item.headers.map((cell, column) => ({ val: cell, opts: cellOpts(column, { bold: "1", fill_color: state.palette.accent, font_color: COLOR.headerText }) })),
+    ...item.rows.map((row, index) => row.map((cell, column) => ({ val: cell, opts: cellOpts(column, index % 2 === 1 ? { fill_color: state.palette.rowAlt } : {}) }))),
+  ];
+  // officegen reads options.rowHeight once per <a:tr>, in row order; a getter hands each row its planned
+  // height so stretched rows keep their size (a single shared height let Keynote shrink them back).
+  const heights = [item.headerH, ...item.rowHeights];
+  let row = 0;
+  const options: Record<string, unknown> = { ...base, x: MARGIN, y: item.y, cx: BODY_W, cy: item.h, columnWidth, bodyProp: { anchor: "ctr" } };
+  Object.defineProperty(options, "rowHeight", { enumerable: true, get: () => heights[row++ % heights.length] });
+  slide.addTable(data, options);
+  if (item.caption) textBox(slide, item.caption, MARGIN, item.y + item.h + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
+};
+
+const drawKpi = (state: RenderState, slide: SlideHandle, item: Extract<PageItem, { kind: "kpi" }>): void => {
+  const { y, h: height, items } = item;
+  const cardW = Math.floor((BODY_W - GAP * (items.length - 1)) / items.length);
+  const { palette, styled } = state;
+  items.forEach(({ value, label, delta }, index) => {
+    const x = MARGIN + index * (cardW + GAP);
+    if (!styled) {
+      textBox(slide, [value, label, delta].filter(Boolean).join("\n"), x, y, cardW, height, { font_size: 18, bold: true, color: COLOR.accent, fill: COLOR.kpiFill, align: "center" });
+      return;
     }
-    if (this.spec.kicker) textBox(slide, stringOf(this.spec.kicker, 60), MARGIN, KICKER_Y, BODY_W, KICKER_H, { font_size: 12, color: palette.accent, bold: true });
-    const title = stringOf(this.spec.title, 200) + (this.page > 1 ? "（续）" : "");
-    // Kicker 228_600..548_640, title 548_640..1_280_160, body from BODY_TOP (1_325_880): no overlap.
-    textBox(slide, title, MARGIN, KICKER_Y + KICKER_H, BODY_W, 731_520, { font_size: 26, bold: true });
-    if (this.page === 1 && this.spec.speakerNotes && typeof slide.setSpeakerNote === "function") slide.setSpeakerNote(stringOf(this.spec.speakerNotes, 8000));
-    this.slide = slide;
-    this.y = BODY_TOP;
-    this.charted = false;
-    return slide;
-  }
+    // Card: soft fill with an accent edge on the left; big value, then label and change in smaller type.
+    // The soft fill is its own shape: Keynote shrinks a filled text box to its text, leaving the bar bare.
+    decoRect(slide, x, y, cardW, height, palette.soft);
+    decoRect(slide, x, y, 54_864, height, palette.accent);
+    // Tall cards (a KPI page of its own) get sample-sized big numbers.
+    const tall = height >= 2_286_000;
+    const valueSize = value.length > 10 ? (tall ? 28 : 20) : tall ? 48 : 28;
+    const small = tall ? 16 : 12;
+    const runs = [{ text: value, size: valueSize, color: palette.accent, bold: true }];
+    if (label) runs.push({ text: label, size: small, color: COLOR.muted, bold: false });
+    if (delta) runs.push({ text: delta, size: small, color: palette.accent2, bold: true });
+    richBox(slide, runs, x + 54_864, y, cardW - 54_864, height, { align: tall ? "center" : "left", bodyProp: { anchor: "ctr", lIns: "137160emu" } });
+  });
+};
 
-  /** Closes the physical slide: prints the source footer for the numbers it showed. */
-  close(): void {
-    if (!this.slide) return;
-    const names = [...this.usedSources].map((id) => this.state.sources.get(id)).filter((source): source is PptxSource => Boolean(source));
-    const { styled } = this.state;
-    if (names.length) {
-      const footer = `来源：${names.map((source) => `${source.name}（${source.asOf}）`).join("；")}`;
-      textBox(this.slide, stringOf(footer, 400), MARGIN, SLIDE_H - 457_200, styled ? BODY_W - PAGE_NO_W - GAP : BODY_W, 320_040, { font_size: 10, color: COLOR.muted });
-    }
-    if (styled) {
-      textBox(this.slide, String(this.state.pages.count), SLIDE_W - MARGIN - PAGE_NO_W, SLIDE_H - 457_200, PAGE_NO_W, 320_040, { font_size: 10, color: COLOR.muted, align: "right", name: DECO });
-    }
-    this.usedSources.clear();
-    this.slide = null;
-  }
+const drawChart = (state: RenderState, slide: SlideHandle, item: Extract<PageItem, { kind: "chart" }>): void => {
+  const { block, categories, series, y, h: height, caption, figure } = item;
+  const round = block.chartType === "pie" || block.chartType === "doughnut";
+  // officegen 0.6.5 ships native column / line / pie / doughnut / area chart frames (lib/pptx/charts.js);
+  // radar / scatter parts come from chart-xml.ts through officegen's prebuilt-chart hook.
+  const renderType = (["pie", "doughnut", "line", "area"] as const).find((type) => type === block.chartType) ?? "column";
+  const { palette } = state;
+  // Pie / doughnut colour slices (one series), the rest colour series; both capped at six hues.
+  const colors = chartSeriesColors(palette, round ? categories.length : series.length);
+  const titleText = stringOf(block.title, 120);
+  const unitText = block.unit ? `（${stringOf(block.unit, 16)}）` : "";
+  // D-9: with a figure caption below, the chart keeps no in-chart title (the caption carries the number).
+  const title = figure ? "" : unitText && !titleText.replace(/\(/g, "（").replace(/\)/g, "）").endsWith(unitText) ? `${titleText}${unitText}` : titleText;
+  const custom = block.chartType === "radar" || block.chartType === "scatter" ? block.chartType : null;
+  const styled = state.styled || custom !== null;
+  const decorations = chartDecorations(block.chartType, categories.length, series.length);
+  const values = series.flatMap((entry) => entry.values).filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  const numberFormat = chartValueFormat(values);
+  // Reference lines only apply to the cartesian families we draw natively; a legend names them.
+  const references: ReferenceLine[] = !custom && !round && Array.isArray(block.referenceLines)
+    ? block.referenceLines.filter((line) => line && Number.isFinite(line.value))
+    : [];
+  const legend = decorations.legend || references.length > 0;
+  const chartInfo: Record<string, unknown> = {
+    title,
+    renderType,
+    x: MARGIN,
+    y,
+    cx: BODY_W,
+    cy: height,
+    data: series.map((entry, index) => ({
+      name: entry.name,
+      // Scatter writes the first series' x values into the workbook's label column.
+      labels: custom === "scatter" && series[0]?.x ? series[0].x : categories,
+      values: entry.values,
+      // Themed decks colour series (or, for pie / doughnut, slices) from the palette (≤ 6 series colours).
+      ...(styled ? (round ? { colors: categories.map((_, at) => colors[at % colors.length]!) } : { color: colors[index % colors.length]! }) : {}),
+    })),
+    // officegen's column / line / area templates put the category axis on the left and the value axis at
+    // the bottom (copied from its horizontal bar template); Keynote refuses to open such files.
+    ...(round || custom ? {} : { xml: VERTICAL_AXES }),
+  };
+  // Chart part XML: ours for radar / scatter, officegen's otherwise; both get labels / legend / text size.
+  const partXml = custom
+    ? (custom === "radar" ? radarChartXml : scatterChartXml)({
+        title,
+        categories,
+        series: series.map((entry, index) => ({ ...entry, color: colors[index % colors.length]! })),
+        ...(block.xTitle ? { xTitle: stringOf(block.xTitle, 60) } : {}),
+        ...(block.yTitle ? { yTitle: stringOf(block.yTitle, 60) } : {}),
+      })
+    : typeof slide.createChart === "function" ? slide.createChart(chartInfo).toXML() : null;
+  // Small whole-number counts: step the value axis by 1 so Keynote does not label 0.5 steps as "1, 1, 2, 2".
+  const wholeSteps = !round && !custom && values.length > 0 && values.every((value) => Number.isInteger(value)) && Math.max(...values.map(Math.abs)) <= 8;
+  // Keynote ignores majorUnit and always draws four intervals, so the axis maximum is also fixed to a multiple of 4.
+  const axisMax = wholeSteps ? Math.max(4, Math.ceil(Math.max(...values) / 4) * 4) : 0;
+  const axisXml = partXml && wholeSteps && values.every((value) => value >= 0)
+    ? partXml.replace(/(<c:valAx>[\s\S]*?<c:orientation val="minMax"\/>)/, `$1<c:max val="${axisMax}"/><c:min val="0"/>`)
+      .replace(/<\/c:valAx>/, `<c:majorUnit val="${axisMax / 4}"/></c:valAx>`)
+    : partXml;
+  // D-11: put the unit on the value axis (cartesian charts with a unit).
+  const axisWithUnit = axisXml && block.unit && !custom && !round ? addAxisUnit(axisXml, stringOf(block.unit, 16)) : axisXml;
+  // Reference lines go in after decorateChartXml so their own series never gets a bar-style label position.
+  const decorated = axisWithUnit ? decorateChartXml(axisWithUnit, { dataLabels: decorations.dataLabels, legend, numberFormat, textSize: 1100 }) : null;
+  const withRefs = decorated && references.length ? addReferenceLines(decorated, references, categories.length) : decorated;
+  const prebuilt = withRefs ? prebuiltChart(withRefs) : null;
+  // officegen swallows workbook.save errors (e.g. ENOSPC) without calling back: fail instead of hanging.
+  state.charts.push(new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("pptx: 图表数据写入临时目录失败（超时）")), 15_000);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const fail = (error: unknown) => {
+      clearTimeout(timer);
+      reject(error instanceof Error ? error : new Error(String(error)));
+    };
+    slide.addChart({ ...chartInfo, ...(prebuilt ?? {}) }, done, fail);
+  }));
+  // D-9: figure caption under the chart; when figure numbering is on it carries 「图 n-m」 + title.
+  if (caption) textBox(slide, caption, MARGIN, y + height + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
+};
 
-  /** Returns the slide and top y for a block of the given height, breaking to a continuation slide when needed. */
-  private reserve(height: number, flexible = false): { slide: SlideHandle; y: number; height: number } {
-    let slide = this.open();
-    const room = BODY_BOTTOM - this.y;
-    if (height > room && this.y > BODY_TOP) {
-      if (!flexible || room < 1_828_800) {
-        this.close();
-        slide = this.open();
-      }
-    }
-    const available = BODY_BOTTOM - this.y;
-    // Whole EMU: chart / table frames write these values verbatim, and OOXML coordinates are integers.
-    const used = Math.floor(flexible ? Math.max(Math.min(available, height * 1.4), Math.min(height, available)) : Math.min(height, available));
-    const y = this.y;
-    this.y += used + GAP;
-    return { slide, y, height: used };
-  }
+/** Rating pill (有利 / 中性 / 缺证据 …), coloured by tone. */
+const drawBadge = (state: RenderState, slide: SlideHandle, card: CardItem, x: number, y: number, w = BADGE_W, h = BADGE_H, pt = 11): void => {
+  if (!card.badge) return;
+  textBox(slide, card.badge, x, y, w, h, { shape: "roundRect", font_size: pt, bold: true, color: COLOR.headerText, fill: badgeFill(card.tone, state.palette), line: badgeFill(card.tone, state.palette), align: "center", bodyProp: { anchor: "ctr", lIns: "0emu", rIns: "0emu", tIns: "0emu", bIns: "0emu" } });
+};
 
-  private noteSource(sourceId: string | undefined): void {
-    if (sourceId && this.state.sources.has(sourceId)) this.usedSources.add(sourceId);
-  }
+/** One card of a grid: soft panel, accent edge, title with its rating pill, then the body lines. */
+const drawCard = (state: RenderState, slide: SlideHandle, card: CardItem, box: Box, top: number, titleH: number, linePt: number, offset = 0): void => {
+  const { palette } = state;
+  const y = top + box.y;
+  slide.addShape("rect", { x: emu(box.x), y: emu(y), cx: emu(box.w), cy: emu(box.h), fill: palette.soft, line: palette.soft, name: DECO });
+  // Title and body move down together inside a stretched card (cardsLayout bodyOffsets), like the conclusion cards.
+  const titleY = y + CARD_PAD + offset;
+  decoRect(slide, box.x, titleY, 45_720, titleH, palette.accent);
+  const inner = box.w - CARD_PAD * 2;
+  const titleW = card.badge ? inner - BADGE_W - GAP : inner;
+  textBox(slide, card.title, box.x + CARD_PAD, titleY, titleW, titleH, { font_size: CARD_TITLE_PT, bold: true, color: palette.accent, bodyProp: { anchor: "ctr" } });
+  drawBadge(state, slide, card, box.x + box.w - CARD_PAD - BADGE_W, titleY + Math.floor((titleH - BADGE_H) / 2));
+  const bodyY = titleY + titleH + GAP / 2;
+  if (card.lines.length) textBox(slide, card.lines.join("\n"), box.x + CARD_PAD, bodyY, inner, box.h - (bodyY - y) - CARD_PAD, { font_size: linePt, color: COLOR.ink, bodyProp: { anchor: "t" } });
+};
 
-  bullets(items: readonly string[]): void {
-    const clean = items.map((item) => stringOf(String(item), 1000)).filter(Boolean).slice(0, LIMITS.bullets);
-    if (!clean.length) return;
-    const { slide, y, height } = this.reserve(blockHeight({ kind: "bullets", items: clean }));
-    textBox(slide, clean.map((item) => `• ${item}`).join("\n"), MARGIN, y, BODY_W, height, { font_size: 16 });
-  }
+/** Thin rule between the field bands of a comparison column. */
 
-  paragraph(text: string): void {
-    const value = stringOf(text, 4000);
-    if (!value) return;
-    const { slide, y, height } = this.reserve(blockHeight({ kind: "paragraph", text: value }));
-    textBox(slide, value, MARGIN, y, BODY_W, height, { font_size: 16 });
-  }
+const drawCaption = (slide: SlideHandle, caption: string, y: number): void => {
+  if (caption) textBox(slide, caption, MARGIN, y + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
+};
 
-  note(text: string, tone: keyof typeof NOTE_LABEL): void {
-    const value = `${NOTE_LABEL[tone] ?? "说明"}｜${stringOf(text, 1000)}`;
-    const { slide, y, height } = this.reserve(blockHeight({ kind: "note", text: value, tone }));
-    textBox(slide, value, MARGIN, y, BODY_W, height, { font_size: 12, color: COLOR.muted, fill: COLOR[tone] ?? COLOR.disclaimer });
-  }
+/** Step chain: rounded boxes joined by right arrows (diagram.ts chainLayout), no caption. */
+const drawSteps = (state: RenderState, slide: SlideHandle, plan: Extract<PageItem, { kind: "steps" }>["plan"], y: number): void => {
+  const { palette } = state;
+  plan.boxes.forEach((box, index) => {
+    textBox(slide, box.text, box.x, y + box.y, box.w, box.h, { shape: "roundRect", font_size: 14, bold: true, color: palette.accent, fill: palette.soft, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr" } });
+    const arrow = plan.arrows[index];
+    if (arrow) slide.addShape("rightArrow", { x: emu(arrow.x), y: emu(y + arrow.y), cx: emu(arrow.w), cy: emu(arrow.h), fill: palette.accent2, line: palette.accent2 });
+  });
+};
 
-  table(block: Extract<PptxBlock, { kind: "table" }>): void {
-    const headers = (Array.isArray(block.headers) ? block.headers : []).slice(0, LIMITS.slideTableCols).map(cellText);
-    const width = Math.max(headers.length, ...(Array.isArray(block.rows) ? block.rows : []).map((row) => (Array.isArray(row) ? Math.min(row.length, LIMITS.slideTableCols) : 0)));
-    if (!width) return;
-    const rows = (Array.isArray(block.rows) ? block.rows : []).slice(0, LIMITS.tableRows).map((row) => Array.from({ length: width }, (_, index) => cellText(Array.isArray(row) ? row[index] : "")));
-    const fontSize = width > 8 ? 10 : width > 5 ? 12 : 14;
-    const columnWidth = Math.floor(BODY_W / width);
-    const base = { font_size: fontSize, font_face: FONT, align: "l" };
-    const header = (headers.length ? headers : Array.from({ length: width }, () => "")).concat(Array.from({ length: Math.max(0, width - headers.length) }, () => ""));
-    const headerH = tableRowHeight(header, columnWidth, fontSize);
-    const rowH = rows.map((row) => tableRowHeight(row, columnWidth, fontSize));
-    const captionH = block.caption ? CAPTION_H : 0;
-    // Viewers grow rows to fit wrapped cells, so pages are cut by estimated height, not by a fixed row count.
-    let start = 0;
-    do {
-      const caption = start === 0 ? captionH : 0;
-      const fits = (room: number): number => {
-        let used = headerH + caption;
-        let count = 0;
-        while (start + count < rows.length && count < LIMITS.slideTableRows && used + rowH[start + count] <= room) used += rowH[start + count++];
-        return count;
-      };
-      let count = fits(BODY_BOTTOM - this.y);
-      if (!count && rows.length && this.y > BODY_TOP) {
-        this.close();
-        count = fits(BODY_BOTTOM - BODY_TOP);
-      }
-      // A single row taller than a slide still gets its own page rather than being dropped.
-      if (!count && rows.length) count = 1;
-      const page = rows.slice(start, start + count);
-      const tableH = headerH + rowH.slice(start, start + count).reduce((sum, h) => sum + h, 0);
-      const { slide, y } = this.reserve(tableH + caption);
-      const data = [
-        header.map((cell) => ({ val: cell, opts: { ...base, bold: "1", fill_color: this.state.palette.accent, font_color: COLOR.headerText } })),
-        ...page.map((row, index) => row.map((cell) => (index % 2 === 1 ? { val: cell, opts: { ...base, fill_color: this.state.palette.rowAlt } } : { val: cell, opts: base }))),
-      ];
-      slide.addTable(data, { ...base, x: MARGIN, y, cx: BODY_W, cy: tableH, columnWidth, rowHeight: TABLE_ROW_H });
-      if (caption) textBox(slide, stringOf(block.caption, 200), MARGIN, y + tableH + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
-      this.noteSource(block.sourceId);
-      start += count;
-    } while (start < rows.length);
-  }
-
-  kpi(items: Extract<PptxBlock, { kind: "kpi" }>["items"]): void {
-    const usable = (Array.isArray(items) ? items : []).slice(0, LIMITS.kpis);
-    if (!usable.length) return;
-    const { slide, y, height } = this.reserve(blockHeight({ kind: "kpi", items: usable }));
-    const cardW = Math.floor((BODY_W - GAP * (usable.length - 1)) / usable.length);
-    const { palette, styled } = this.state;
-    usable.forEach((item, index) => {
-      const x = MARGIN + index * (cardW + GAP);
-      const value = stringOf(String(item.value ?? "—"), 40);
-      const label = stringOf(String(item.label ?? ""), 60);
-      const delta = item.delta ? stringOf(String(item.delta), 80) : "";
-      if (!styled) {
-        textBox(slide, [value, label, delta].filter(Boolean).join("\n"), x, y, cardW, height, { font_size: 18, bold: true, color: COLOR.accent, fill: COLOR.kpiFill, align: "center" });
+const drawItem = (state: RenderState, slide: SlideHandle, item: PageItem): void => {
+  const { palette } = state;
+  switch (item.kind) {
+    case "bullets":
+      if (item.points) {
+        item.points.rows.forEach((row, index) => {
+          const y = item.y + row.y;
+          decoRect(slide, MARGIN, y, BODY_W, row.h, state.palette.soft);
+          decoRect(slide, MARGIN, y, POINT_BAR_W, row.h, state.palette.accent);
+          textBox(slide, item.items[index] ?? "", MARGIN + POINT_BAR_W + CARD_PAD, y, BODY_W - POINT_BAR_W - CARD_PAD * 2, row.h, { font_size: item.points!.fontPt, color: COLOR.ink, bodyProp: { anchor: "ctr" } });
+        });
         return;
       }
-      // Card: soft fill with an accent edge on the left; big value, then label and change in smaller type.
-      decoRect(slide, x, y, 54_864, height, palette.accent);
-      const valueSize = value.length > 10 ? 20 : 28;
-      const runs = [{ text: value, size: valueSize, color: palette.accent, bold: true }];
-      if (label) runs.push({ text: label, size: 12, color: COLOR.muted, bold: false });
-      if (delta) runs.push({ text: delta, size: 12, color: palette.accent2, bold: true });
-      richBox(slide, runs, x + 54_864, y, cardW - 54_864, height, { fill: palette.soft, align: "left", bodyProp: { anchor: "ctr", lIns: "137160emu" } });
-    });
-  }
-
-  chart(block: Extract<PptxBlock, { kind: "chart" }>): void {
-    const categories = (Array.isArray(block.categories) ? block.categories : []).slice(0, LIMITS.chartCategories).map((item) => stringOf(String(item), 60));
-    const round = block.chartType === "pie" || block.chartType === "doughnut";
-    const series = (Array.isArray(block.series) ? block.series : []).slice(0, round ? 1 : LIMITS.chartSeries)
-      .map((entry) => ({ name: stringOf(String(entry?.name ?? ""), 60) || "系列", values: categories.map((_, index) => Number(entry?.values?.[index])) }))
-      .filter((entry) => entry.values.every((value) => Number.isFinite(value)));
-    if (!categories.length || !series.length) {
-      this.note(`图表「${stringOf(block.title, 80)}」缺少可绘制的数据，未生成。`, "disclaimer");
+      textBox(slide, item.items.map((entry) => `• ${entry}`).join("\n"), MARGIN, item.y, BODY_W, item.h, { font_size: BODY_PT });
+      return;
+    case "paragraph":
+      textBox(slide, item.text, MARGIN, item.y, BODY_W, item.h, { font_size: BODY_PT });
+      return;
+    case "note":
+      textBox(slide, `${NOTE_LABEL[item.tone]}｜${item.text}`, MARGIN, item.y, BODY_W, item.h, { font_size: 12, color: COLOR.muted, fill: COLOR[item.tone] });
+      return;
+    case "table":
+      drawTable(state, slide, item);
+      return;
+    case "kpi":
+      drawKpi(state, slide, item);
+      return;
+    case "chart":
+      drawChart(state, slide, item);
+      return;
+    case "image": {
+      // The plan only keeps images resolveImage accepted; resolve again for the absolute path.
+      const resolved = state.options.resolveImage?.(item.path) ?? null;
+      if (resolved) slide.addImage(resolved, { x: emu(MARGIN), y: emu(item.y), cx: emu(Math.min(BODY_W, item.h * 1.6)), cy: emu(item.h) });
       return;
     }
-    // officegen's chart frame binds to the slide's first relationship, so each physical slide carries one chart.
-    if (this.charted) this.close();
-    const { slide, y, height } = this.reserve(blockHeight(block), true);
-    this.charted = true;
-    // officegen 0.6.5 ships native column / line / pie / doughnut / area chart frames (lib/pptx/charts.js).
-    const renderType = (["pie", "doughnut", "line", "area"] as const).find((type) => type === block.chartType) ?? "column";
-    const { palette, styled } = this.state;
-    const colors = palette.series;
-    const title = `${stringOf(block.title, 120)}${block.unit ? `（${stringOf(block.unit, 16)}）` : ""}`;
-    // officegen swallows workbook.save errors (e.g. ENOSPC) without calling back: fail instead of hanging.
-    this.state.charts.push(new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("pptx: 图表数据写入临时目录失败（超时）")), 15_000);
-      const done = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      const fail = (error: unknown) => {
-        clearTimeout(timer);
-        reject(error instanceof Error ? error : new Error(String(error)));
-      };
-      slide.addChart({
-        title,
-        renderType,
-        x: MARGIN,
-        y,
-        cx: BODY_W,
-        cy: height,
-        data: series.map((entry, index) => ({
-          name: entry.name,
-          labels: categories,
-          values: entry.values,
-          // Themed decks colour series (or, for pie / doughnut, slices) from the palette.
-          ...(styled ? (round ? { colors: categories.map((_, at) => colors[at % colors.length]!) } : { color: colors[index % colors.length]! }) : {}),
-        })),
-        // officegen's column / line / area templates put the category axis on the left and the value axis at
-        // the bottom (copied from its horizontal bar template); Keynote refuses to open such files.
-        ...(round ? {} : { xml: VERTICAL_AXES }),
-      }, done, fail);
-    }));
-    this.noteSource(block.sourceId);
-  }
-
-  image(block: Extract<PptxBlock, { kind: "image" }>): void {
-    const resolved = this.state.options.resolveImage?.(String(block.path ?? "")) ?? null;
-    if (!resolved) {
-      this.note(`图片「${stringOf(block.alt ?? block.path, 120)}」未导出（路径不在工作区或不可读）。`, "disclaimer");
+    case "chain": {
+      // Left-to-right chain (diagram.ts chainLayout): rounded boxes joined by right arrows.
+      const { plan, y } = item;
+      plan.boxes.forEach((box, index) => {
+        textBox(slide, box.text, box.x, y + box.y, box.w, box.h, { shape: "roundRect", font_size: plan.fontPt, fill: palette.soft, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr" } });
+        const arrow = plan.arrows[index];
+        if (arrow) slide.addShape("rightArrow", { x: emu(arrow.x), y: emu(y + arrow.y), cx: emu(arrow.w), cy: emu(arrow.h), fill: palette.accent });
+      });
+      diagramCaption(slide, item.caption, y + plan.captionY);
       return;
     }
-    const { slide, y, height } = this.reserve(blockHeight(block), true);
-    slide.addImage(resolved, { x: emu(MARGIN), y: emu(y), cx: emu(Math.min(BODY_W, height * 1.6)), cy: emu(height) });
-  }
-
-  /** Caption under a native diagram, in the same spot and style as a table caption. */
-  private diagramCaption(slide: SlideHandle, caption: string | undefined, y: number): void {
-    const value = `${caption ? `${stringOf(caption, 120)}；` : ""}图形在工作台预览中可交互`;
-    textBox(slide, value, MARGIN, y + 27_432, BODY_W, 246_888, { font_size: 11, color: COLOR.muted });
-  }
-
-  /** Horizontal timeline: one axis line, a rounded marker per milestone, date above and event below. */
-  private timeline(rows: readonly (string | number)[][], caption: string | undefined): void {
-    const shown = rows.slice(0, TIMELINE_MILESTONES).map(([time, event]) => [stringOf(String(time ?? ""), 20), stringOf(String(event ?? ""), 48) || "—"] as const);
-    const slot = Math.floor(BODY_W / shown.length);
-    const dateH = 320_040;
-    const markerH = 228_600;
-    const perLine = Math.max(4, Math.floor((slot - 91_440 - 182_880) / 152_400));
-    const eventH = Math.max(...shown.map(([, event]) => lineCount(event, perLine))) * 228_600 + 91_440;
-    const total = dateH + markerH + 45_720 + eventH + 274_320;
-    const { slide, y } = this.reserve(total);
-    const axisY = y + dateH + markerH / 2;
-    slide.addShape("line", { x: emu(MARGIN), y: emu(axisY), cx: emu(BODY_W), cy: 0, line: COLOR.muted, line_size: 2 });
-    const markerW = Math.min(Math.floor(slot * 0.6), 1_097_280);
-    shown.forEach(([time, event], index) => {
-      const x = MARGIN + index * slot;
-      if (time) textBox(slide, time, x, y, slot, dateH, { font_size: 12, bold: true, color: this.state.palette.accent, align: "center" });
-      slide.addShape("roundRect", { x: emu(x + (slot - markerW) / 2), y: emu(y + dateH), cx: emu(markerW), cy: emu(markerH), fill: this.state.palette.accent, line: this.state.palette.accent });
-      textBox(slide, event, x + 45_720, y + dateH + markerH + 45_720, slot - 91_440, eventH, { font_size: 12, align: "center" });
-    });
-    this.diagramCaption(slide, caption, y + dateH + markerH + 45_720 + eventH);
-    const rest = rows.slice(TIMELINE_MILESTONES);
-    if (rest.length) this.table({ kind: "table", headers: ["时间", "事件"], rows: rest, caption: `时间轴其余 ${rest.length} 项；PPTX 以数据表呈现` });
-  }
-
-  /** Left-to-right chain: rounded boxes joined by right arrows. */
-  private flow(labels: readonly string[], caption: string | undefined): void {
-    const arrowW = 320_040;
-    const pad = 64_008;
-    const boxW = Math.floor((BODY_W - (labels.length - 1) * (arrowW + pad * 2)) / labels.length);
-    const perLine = Math.max(3, Math.floor((boxW - 182_880) / 177_800));
-    const boxH = Math.max(731_520, Math.max(...labels.map((label) => lineCount(label, perLine))) * 256_032 + 182_880);
-    const { slide, y } = this.reserve(boxH + 274_320);
-    const { palette } = this.state;
-    labels.forEach((label, index) => {
-      const x = MARGIN + index * (boxW + arrowW + pad * 2);
-      textBox(slide, label, x, y, boxW, boxH, { shape: "roundRect", font_size: 14, fill: palette.soft, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr" } });
-      if (index < labels.length - 1) slide.addShape("rightArrow", { x: emu(x + boxW + pad), y: emu(y + boxH / 2 - 137_160), cx: emu(arrowW), cy: emu(274_320), fill: palette.accent });
-    });
-    this.diagramCaption(slide, caption, y + boxH);
-  }
-
-  /** Draws a laid-out diagram (lines under boxes) with the caption below it. */
-  private diagram(plan: DiagramPlan, caption: string | undefined): void {
-    const { slide, y } = this.reserve(plan.height + CAPTION_H);
-    for (const line of plan.lines) drawLine(slide, line, y);
-    for (const box of plan.boxes) textBox(slide, box.text, box.x, y + box.y, box.w, box.h, box.style);
-    this.diagramCaption(slide, caption, y + plan.height);
-  }
-
-  /** Numbered agenda rows: an accent number tile and the section title beside it. */
-  agenda(titles: readonly string[]): void {
-    if (!titles.length) return;
-    const { palette } = this.state;
-    const columns = titles.length > 4 ? 2 : 1;
-    const perColumn = Math.ceil(titles.length / columns);
-    const rowH = 640_080;
-    const tile = 548_640;
-    const columnW = Math.floor((BODY_W - GAP * (columns - 1)) / columns);
-    const { slide, y } = this.reserve(perColumn * rowH);
-    titles.forEach((title, index) => {
-      const x = MARGIN + Math.floor(index / perColumn) * (columnW + GAP);
-      const top = y + (index % perColumn) * rowH;
-      textBox(slide, String(index + 1).padStart(2, "0"), x, top, tile, tile, { font_size: 18, bold: true, color: COLOR.headerText, fill: palette.accent, align: "center", bodyProp: { anchor: "ctr" } });
-      textBox(slide, stringOf(title, 80), x + tile + GAP, top, columnW - tile - GAP, tile, { font_size: 18, bodyProp: { anchor: "ctr" } });
-    });
-  }
-
-  mermaid(block: Extract<PptxBlock, { kind: "mermaid" }>): void {
-    const chain = flowChain(block.source);
-    if (chain) {
-      this.flow(chain, block.caption);
+    case "diagram":
+      // Lines under boxes, caption below.
+      for (const line of item.plan.lines) drawLine(slide, line, item.y);
+      for (const box of item.plan.boxes) textBox(slide, box.text, box.x, item.y + box.y, box.w, box.h, box.style);
+      diagramCaption(slide, item.caption, item.y + item.plan.height);
+      return;
+    case "timeline": {
+      // Horizontal timeline (diagram.ts timelineLayout): axis line, a rounded marker per milestone, date above, event below.
+      const { plan, y } = item;
+      slide.addShape("line", { x: emu(plan.axis.x1), y: emu(y + plan.axis.y), cx: emu(plan.axis.x2 - plan.axis.x1), cy: 0, line: COLOR.muted, line_size: 2 });
+      for (const { time, event, date, marker, label } of plan.milestones) {
+        if (time) textBox(slide, time, date.x, y + date.y, date.w, date.h, { font_size: 12, bold: true, color: palette.accent, align: "center" });
+        slide.addShape("roundRect", { x: emu(marker.x), y: emu(y + marker.y), cx: emu(marker.w), cy: emu(marker.h), fill: palette.accent, line: palette.accent });
+        textBox(slide, event, label.x, y + label.y, label.w, label.h, { font_size: 12, align: "center" });
+      }
+      diagramCaption(slide, item.caption, y + plan.captionY);
       return;
     }
-    const graph = flowGraph(block.source);
-    const graphPlan = graph && layoutFlowGraph(graph, this.state.palette);
-    if (graphPlan) {
-      this.diagram(graphPlan, block.caption);
+    case "agenda": {
+      // Numbered agenda rows: an accent number tile, the section title and (when known) its key topics.
+      const { plan } = item;
+      const columnW = Math.floor((BODY_W - GAP * (item.columns - 1)) / item.columns);
+      const titlePt = plan.rowH >= 914_400 ? 20 : 18;
+      item.titles.forEach((title, index) => {
+        const x = MARGIN + Math.floor(index / item.perColumn) * (columnW + GAP);
+        const top = item.y + (index % item.perColumn) * plan.rowH;
+        const description = item.descriptions[index] ?? "";
+        textBox(slide, String(index + 1).padStart(2, "0"), x, top, plan.tile, plan.tile, { font_size: titlePt, bold: true, color: COLOR.headerText, fill: palette.accent, align: "center", bodyProp: { anchor: "ctr" } });
+        const textX = x + plan.tile + GAP;
+        const textW = columnW - plan.tile - GAP;
+        if (description) {
+          richBox(slide, [
+            { text: stringOf(title, 80), size: titlePt, color: COLOR.ink, bold: true },
+            { text: stringOf(description, 120), size: 12, color: COLOR.muted },
+          ], textX, top, textW, plan.tile, { bodyProp: { anchor: "ctr" } });
+        } else textBox(slide, stringOf(title, 80), textX, top, textW, plan.tile, { font_size: titlePt, bodyProp: { anchor: "ctr" } });
+        if (index % item.perColumn < item.perColumn - 1 && index < item.titles.length - 1) {
+          decoRect(slide, textX, top + plan.rowH - Math.floor(GAP / 2), textW, 9_144, palette.rowAlt === COLOR.rowAlt ? "D9DEE5" : palette.link);
+        }
+      });
       return;
     }
-    const sankey = sankeyFlow(block.source);
-    const sankeyPlan = sankey && layoutSankey(sankey, this.state.palette);
-    if (sankey && sankeyPlan) {
-      this.diagram(sankeyPlan, block.caption);
-      // The exact figures follow as a table, as written in the source.
-      this.table({ kind: "table", headers: ["来源", "去向", "数值"], rows: sankey.links.map((link) => [link.from, link.to, link.raw]), caption: "桑基图数据" });
+    case "cards":
+      item.cards.forEach((card, index) => drawCard(state, slide, card, item.plan.boxes[index]!, item.y, item.plan.titleH, item.plan.linePt, item.plan.bodyOffsets[index] ?? 0));
+      drawCaption(slide, item.caption, item.y + item.h);
+      return;
+    case "compare": {
+      // Two columns facing each other with a 「VS」 disc between them.
+      const { plan, y } = item;
+      item.sides.forEach((side, index) => {
+        const box = plan.sides[index]!;
+        slide.addShape("rect", { x: emu(box.x), y: emu(y), cx: emu(box.w), cy: emu(box.h), fill: palette.soft, line: palette.soft, name: DECO });
+        textBox(slide, side.title, box.x, y, box.w, plan.headerH, { shape: "rect", font_size: 18, bold: true, color: COLOR.headerText, fill: index === 0 ? palette.accent : palette.accent2, line: index === 0 ? palette.accent : palette.accent2, align: "center", bodyProp: { anchor: "ctr" } });
+        const bodyX = box.x + CARD_PAD;
+        const bodyW = box.w - CARD_PAD * 2;
+        const bodyTop = y + plan.headerH + CARD_PAD;
+        const bodyH = box.h - plan.headerH - CARD_PAD * 2;
+        const rowH = side.lines.length ? Math.floor(bodyH / side.lines.length) : 0;
+        // With room to spare, each 「字段：值」 line gets its own band (small label above a larger value, thin
+        // dividers between bands) so a short comparison fills the columns instead of floating in the middle.
+        const fields = side.lines.map((line) => /^([^：:]{1,12})[：:]\s*(.+)$/u.exec(line));
+        if (rowH >= lineHeight(plan.linePt) * 2.4 && fields.every(Boolean)) {
+          fields.forEach((match, row) => {
+            const rowY = bodyTop + row * rowH;
+            if (row > 0) decoRect(slide, bodyX, rowY - DIVIDER_H / 2, bodyW, DIVIDER_H, palette.accent2);
+            richBox(slide, [
+              { text: match![1]!, size: Math.max(12, plan.linePt - 6), color: COLOR.muted, bold: true },
+              { text: match![2]!, size: plan.linePt + 2, color: COLOR.ink, bold: true },
+            ], bodyX, rowY + DIVIDER_H, bodyW, rowH - DIVIDER_H * 2, { bodyProp: { anchor: "ctr" } });
+          });
+        } else {
+          textBox(slide, side.lines.join("\n"), bodyX, bodyTop, bodyW, bodyH, { font_size: plan.linePt, color: COLOR.ink, bodyProp: { anchor: "t" } });
+        }
+      });
+      textBox(slide, "VS", plan.vs.x, y + plan.vs.y, plan.vs.w, plan.vs.h, { shape: "ellipse", font_size: 18, bold: true, color: COLOR.headerText, fill: palette.accent2, line: COLOR.headerText, align: "center", bodyProp: { anchor: "ctr", lIns: "0emu", rIns: "0emu" } });
+      drawCaption(slide, item.caption, y + item.h);
       return;
     }
-    const table = mermaidTable(block.source);
-    if (table && table.headers[0] === "时间") {
-      this.timeline(table.rows, block.caption);
+    case "summary": {
+      // Side-by-side conclusion cards: coloured header with the pillar, a large rating pill, then the finding.
+      const { plan, y } = item;
+      item.cards.forEach((card, index) => {
+        const box = plan.boxes[index]!;
+        slide.addShape("rect", { x: emu(box.x), y: emu(y), cx: emu(box.w), cy: emu(box.h), fill: palette.soft, line: palette.soft, name: DECO });
+        textBox(slide, card.title, box.x, y, box.w, plan.headerH, { shape: "rect", font_size: 20, bold: true, color: COLOR.headerText, fill: palette.accent, line: palette.accent, align: "center", bodyProp: { anchor: "ctr" } });
+        const pillW = Math.min(box.w - CARD_PAD * 2, 1_463_040);
+        const offset = plan.bodyOffsets?.[index] ?? 0;
+        if (card.badge) drawBadge(state, slide, card, box.x + Math.floor((box.w - pillW) / 2), y + plan.headerH + CARD_PAD + offset, pillW, plan.badgeH - CARD_PAD * 2, 18);
+        // The finding sits right under the badge (top-anchored) so the two read as one group.
+        const bodyY = y + plan.headerH + plan.badgeH + CARD_PAD + offset;
+        textBox(slide, card.lines.join("\n"), box.x + CARD_PAD, bodyY, box.w - CARD_PAD * 2, box.h - (bodyY - y) - CARD_PAD, { font_size: plan.linePt, color: COLOR.ink, bodyProp: { anchor: "t" } });
+      });
       return;
     }
-    if (table) {
-      this.table({ kind: "table", headers: table.headers, rows: table.rows, caption: `${block.caption ? `${stringOf(block.caption, 120)}；` : ""}图形在工作台预览（DeckPreview）中渲染，PPTX 以数据表呈现` });
+    case "steps":
+      drawSteps(state, slide, item.plan, item.y);
       return;
-    }
-    this.note(`${block.caption ? `${stringOf(block.caption, 120)}：` : ""}流程图在工作台预览（DeckPreview）中渲染，PPTX 导出保留文字说明。`, "inference");
+    default:
+      return;
   }
-}
+};
 
 /**
  * officegen 0.6.5 opens each chart workbook with a lazy ReadStream and then calls `fs.unlinkSync` on it in
@@ -1419,16 +863,8 @@ const deferUnlinkUnder = (root: string): (() => void) => {
   };
 };
 
-const renderCover = (state: RenderState, spec: PptxSpec, slideSpec: PptxSlideSpec | null): void => {
-  const slide = newSlide(state);
-  const title = stringOf(slideSpec?.title ?? spec.title ?? "", 200);
-  const details = [
-    spec.subtitle ? stringOf(spec.subtitle, 200) : "",
-    ...(slideSpec?.blocks ?? []).flatMap((block) => (block.kind === "paragraph" ? [stringOf(block.text, 400)] : block.kind === "bullets" ? block.items.map((item) => stringOf(String(item), 200)) : [])),
-    ...(slideSpec?.bullets ?? []).map((item) => stringOf(String(item), 200)),
-  ].filter(Boolean);
-  const asOf = spec.asOf ? `数据截止 ${stringOf(spec.asOf, 20)}` : "";
-  if (slideSpec?.speakerNotes && typeof slide.setSpeakerNote === "function") slide.setSpeakerNote(stringOf(slideSpec.speakerNotes, 8000));
+const drawCover = (state: RenderState, slide: SlideHandle, page: PlannedPage, asOf: string): void => {
+  const { title, details } = page;
   if (!state.styled) {
     textBox(slide, title, MARGIN, 2_011_680, BODY_W, 1_097_280, { font_size: 36, bold: true, color: COLOR.accent, align: "center" });
     const lines = [...details, asOf].filter(Boolean);
@@ -1445,108 +881,103 @@ const renderCover = (state: RenderState, spec: PptxSpec, slideSpec: PptxSlideSpe
   if (asOf) textBox(slide, asOf, left, SLIDE_H - 1_005_840, BODY_W - 365_760, 365_760, { font_size: 14, color: palette.coverMuted });
 };
 
-const renderSection = (state: RenderState, slideSpec: PptxSlideSpec): void => {
-  const slide = newSlide(state);
+const drawSection = (state: RenderState, slide: SlideHandle, page: PlannedPage): void => {
   const { palette, styled } = state;
-  if (styled) {
-    slide.back = palette.sectionBg;
-    decoRect(slide, MARGIN, 1_920_240, 1_097_280, 54_864, palette.accent2);
+  const ink = styled ? palette.sectionText : COLOR.ink;
+  const muted = styled ? palette.sectionMuted : COLOR.muted;
+  const accent = styled ? palette.accent2 : COLOR.accent;
+  if (styled) slide.back = palette.sectionBg;
+  const detail = page.section;
+  if (!detail) {
+    if (styled) decoRect(slide, MARGIN, 1_920_240, 1_097_280, 54_864, palette.accent2);
+    if (page.kicker) textBox(slide, page.kicker, MARGIN, 2_103_120, BODY_W, 365_760, { font_size: 14, bold: true, color: accent });
+    textBox(slide, page.title, MARGIN, 2_514_600, BODY_W, 914_400, { font_size: 34, bold: true, color: ink });
+    const text = page.details.join("\n");
+    if (text) textBox(slide, text, MARGIN, 3_520_440, BODY_W, 1_005_840, { font_size: 16, color: muted });
+    return;
   }
-  if (slideSpec.kicker) textBox(slide, stringOf(slideSpec.kicker, 60), MARGIN, 2_103_120, BODY_W, 365_760, { font_size: 14, bold: true, color: styled ? palette.accent2 : COLOR.accent });
-  textBox(slide, stringOf(slideSpec.title, 200), MARGIN, 2_514_600, BODY_W, 914_400, { font_size: 34, bold: true, ...(styled ? { color: palette.sectionText } : {}) });
-  const text = (slideSpec.blocks ?? []).flatMap((block) => (block.kind === "paragraph" || block.kind === "note" ? [stringOf(block.text, 600)] : [])).join("\n");
-  if (text) textBox(slide, text, MARGIN, 3_520_440, BODY_W, 1_005_840, { font_size: 16, color: styled ? palette.sectionMuted : COLOR.muted });
+  // Chapter number, rule, kicker, title and text on the left; the chapter's key points on the right.
+  const { layout } = detail;
+  textBox(slide, detail.number, layout.number.x, layout.number.y, layout.number.w, layout.number.h, { font_size: layout.number.fontPt, bold: true, color: accent, bodyProp: { anchor: "b" } });
+  decoRect(slide, layout.bar.x, layout.bar.y, layout.bar.w, layout.bar.h, accent);
+  if (page.kicker) textBox(slide, page.kicker, layout.kicker.x, layout.kicker.y, layout.kicker.w, layout.kicker.h, { font_size: 14, bold: true, color: accent });
+  textBox(slide, page.title, layout.title.x, layout.title.y, layout.title.w, layout.title.h, { font_size: layout.title.fontPt, bold: true, color: ink, bodyProp: { anchor: "t" } });
+  const text = page.details.join("\n");
+  if (text && layout.text.h > 0) textBox(slide, text, layout.text.x, layout.text.y, layout.text.w, layout.text.h, { font_size: 14, color: muted, bodyProp: { anchor: "t" } });
+  if (detail.points.length) {
+    textBox(slide, "本章要点", layout.pointsLabel.x, layout.pointsLabel.y, layout.pointsLabel.w, layout.pointsLabel.h, { font_size: 14, bold: true, color: accent });
+    detail.points.forEach((point, index) => {
+      const row = layout.points[index]!;
+      const tileY = row.y + Math.floor((row.h - layout.tile) / 2);
+      textBox(slide, String(index + 1), row.x, tileY, layout.tile, layout.tile, { shape: "ellipse", font_size: 14, bold: true, color: COLOR.headerText, fill: accent, line: accent, align: "center", bodyProp: { anchor: "ctr", lIns: "0emu", rIns: "0emu" } });
+      textBox(slide, point, row.x + layout.tile + GAP, row.y, row.w - layout.tile - GAP, row.h, { font_size: 16, color: ink, bodyProp: { anchor: "ctr" } });
+    });
+  }
+  if (detail.chain && layout.stepsY !== null) drawSteps(state, slide, detail.chain, layout.stepsY);
 };
 
-const AGENDA_MAX = 8;
-
-/** 目录 slide: numbered section titles in one column (two when more than four), drawn like a content slide. */
-const renderAgenda = (state: RenderState, titles: readonly string[]): void => {
-  const shown = titles.slice(0, AGENDA_MAX);
-  const cursor = new SlideCursor(state, { title: "目录", kicker: "CONTENTS" });
-  cursor.agenda(shown);
-  cursor.close();
+/** D-9: chapter navigation — one tile per chapter, the chapter this page introduces filled with the accent. */
+const drawNav = (state: RenderState, slide: SlideHandle, page: PlannedPage): void => {
+  const { palette } = state;
+  const nav = page.nav;
+  if (!nav || !nav.titles.length) return;
+  const plan = navLayout(nav.titles.length);
+  nav.titles.forEach((title, index) => {
+    const box = plan.boxes[index]!;
+    const active = index + 1 === nav.current;
+    decoRect(slide, box.x, box.y, box.w, box.h, active ? palette.accent : palette.soft);
+    textBox(slide, `${String(index + 1).padStart(2, "0")}　${title}`, box.x + CARD_PAD, box.y, box.w - CARD_PAD * 2, box.h, {
+      font_size: plan.fontPt, bold: active, color: active ? COLOR.headerText : palette.accent, align: "center", bodyProp: { anchor: "ctr" },
+    });
+  });
 };
 
-const renderSlide = (state: RenderState, slideSpec: PptxSlideSpec): void => {
-  const cursor = new SlideCursor(state, slideSpec);
-  const blocks = Array.isArray(slideSpec.blocks) ? slideSpec.blocks.slice(0, LIMITS.blocks) : [];
-  const legacy = Array.isArray(slideSpec.bullets) ? slideSpec.bullets : [];
-  if (legacy.length) cursor.bullets(legacy);
-  for (const block of blocks) {
-    if (!block || typeof block !== "object") continue;
-    switch (block.kind) {
-      case "bullets":
-        cursor.bullets(Array.isArray(block.items) ? block.items : []);
-        break;
-      case "paragraph":
-        cursor.paragraph(String(block.text ?? ""));
-        break;
-      case "note":
-        cursor.note(String(block.text ?? ""), block.tone in NOTE_LABEL ? block.tone : "disclaimer");
-        break;
-      case "table":
-        cursor.table(block);
-        break;
-      case "kpi":
-        cursor.kpi(block.items);
-        break;
-      case "chart":
-        cursor.chart(block);
-        break;
-      case "image":
-        cursor.image(block);
-        break;
-      case "mermaid":
-        cursor.mermaid(block);
-        break;
-      default:
-        break;
-    }
-  }
-  // A title-only slide still exists as a page.
-  if (!legacy.length && !blocks.length) cursor.paragraph(" ");
-  cursor.close();
+/** D-9: closing disclaimer on a soft panel. */
+const drawDisclaimer = (state: RenderState, slide: SlideHandle, page: PlannedPage): void => {
+  const { palette } = state;
+  const top = BODY_TOP + 457_200;
+  const height = BODY_BOTTOM - top - 457_200;
+  decoRect(slide, MARGIN, top, BODY_W, height, palette.soft);
+  const text = page.details.join("\n");
+  if (text) textBox(slide, text, MARGIN + CARD_PAD * 2, top + CARD_PAD * 2, BODY_W - CARD_PAD * 4, height - CARD_PAD * 4, { font_size: 14, color: COLOR.muted, bodyProp: { anchor: "ctr" } });
 };
 
 /**
  * PowerPoint: 16:9 deck. Each slide may carry plain `bullets` or typed `blocks` (table / native chart /
- * KPI cards / notes / images). Content that does not fit flows onto a continuation slide.
+ * KPI cards / notes / images). Pagination comes from pages.ts (planDeckPages), the same plan the workbench
+ * preview draws, so both always agree on page count and element placement; this function only draws it.
  */
 export async function buildPptx(spec: PptxSpec, options: PptxBuildOptions = {}): Promise<Uint8Array> {
   const slides = Array.isArray(spec.slides) ? spec.slides : bad("pptx: slides 必须是数组");
   if (!slides.length) bad("pptx: 至少需要一页幻灯片");
   if (slides.length > LIMITS.slides) bad(`pptx: 最多 ${LIMITS.slides} 页`);
-  const usesCharts = slides.some((slide) => Array.isArray(slide?.blocks) && slide.blocks.some((block) => block?.kind === "chart"));
+  const plan = planDeckPages(spec, { imageAvailable: (path) => Boolean(options.resolveImage?.(path)) });
+  const usesCharts = plan.pages.some((page) => page.items.some((item) => item.kind === "chart"));
   // officegen writes each chart's embedded workbook to tempDir before packaging; keep it out of the cwd.
   const tempDir = usesCharts ? await mkdtemp(join(tmpdir(), "ob-pptx-")) : null;
   try {
     const doc = (tempDir ? officegen({ type: "pptx", tempDir: `${tempDir}${sep}` }) : officegen("pptx")) as PptxDoc & { setWidescreen?: (wide: boolean) => void; makeNewSlide(): SlideHandle };
     doc.setWidescreen?.(true);
     const sources = new Map((Array.isArray(spec.sources) ? spec.sources : []).filter((source) => source && typeof source.id === "string").map((source) => [source.id, source]));
-    const state: RenderState = { doc, charts: [], sources, options, palette: paletteOf(spec.theme), styled: spec.theme !== undefined && spec.theme !== null, pages: { count: 0 } };
-    const first = slides[0];
-    const hasCover = Boolean(first && first.layout === "cover");
-    const sectionTitles = spec.agenda === true ? slides.filter((item) => item && typeof item === "object" && item.layout === "section").map((item) => stringOf(item.title, 80)).filter(Boolean) : [];
-    let agendaDone = sectionTitles.length < 2;
-    const agenda = () => {
-      if (agendaDone) return;
-      agendaDone = true;
-      renderAgenda(state, sectionTitles);
-    };
-    if (spec.title && !hasCover) {
-      renderCover(state, spec, null);
-      agenda();
-    }
-    for (const item of slides) {
-      if (!item || typeof item !== "object") continue;
-      // Without a cover the agenda opens the deck; otherwise it follows the cover.
-      if (item.layout !== "cover") agenda();
-      if (item.layout === "cover") {
-        renderCover(state, spec, item);
-        agenda();
-      } else if (item.layout === "section") renderSection(state, item);
-      else renderSlide(state, item);
+    const state: RenderState = { charts: [], sources, options, palette: plan.palette, styled: plan.styled };
+    for (const page of plan.pages) {
+      const slide = doc.makeNewSlide() as unknown as SlideHandle;
+      if (page.kind === "cover") drawCover(state, slide, page, plan.asOf);
+      else if (page.kind === "section") drawSection(state, slide, page);
+      else if (page.kind === "nav") {
+        drawHeader(state, slide, page);
+        drawNav(state, slide, page);
+        drawFooter(state, slide, page);
+      } else if (page.kind === "disclaimer") {
+        drawHeader(state, slide, page);
+        drawDisclaimer(state, slide, page);
+        drawFooter(state, slide, page);
+      } else {
+        drawHeader(state, slide, page);
+        for (const item of page.items) drawItem(state, slide, item);
+        drawFooter(state, slide, page);
+      }
+      if (page.speakerNotes && typeof slide.setSpeakerNote === "function") slide.setSpeakerNote(page.speakerNotes);
     }
     await Promise.all(state.charts);
     if (!tempDir) return await collect(doc);

@@ -4,9 +4,13 @@ import { todoBuiltin } from "./todo.js";
 import { modeExtension } from "./mode.js";
 import { persona } from "./persona.js";
 import { memoryBuiltin } from "./memory.js";
+import { evolutionBuiltin } from "./evolution.js";
 import { subagentBuiltin } from "./subagent.js";
 import { officeBuiltin } from "./office.js";
 import { appRecommendBuiltin } from "./app-recommend.js";
+import { recommendBuiltin } from "./recommend.js";
+import { pluginCreatorBuiltin } from "./plugin-creator.js";
+import { personalizationBuiltin } from "./personalization.js";
 import { RENDER_UI_TOOL, createRenderUiExtension } from "./render-ui.js";
 import { trackBuiltinTools } from "./reserved-tools.js";
 
@@ -56,12 +60,16 @@ export const BUILTIN_EXTENSIONS: BuiltinExtension[] = [
 BUILTIN_EXTENSIONS.push(todoBuiltin);
 // W5.2 / W5.3 memory injection and `ob_remember`.
 BUILTIN_EXTENSIONS.push(memoryBuiltin);
+// 20261130-buddy B3-1 进化信号：回合结束写 `turn` 记录（refs + 计数，不存正文）。
+BUILTIN_EXTENSIONS.push(evolutionBuiltin);
 // W3.4 sub-agents (`ob_subagent`): child sessions in the pool, parallel or chained.
 BUILTIN_EXTENSIONS.push(subagentBuiltin);
 // B2b office artifacts (`ob_docx` / `ob_xlsx` / `ob_pptx`): real OOXML through officegen.
 BUILTIN_EXTENSIONS.push(officeBuiltin);
 // U5 / UP-6.1 应用推荐 (`ob_app_recommend`)：只读，结果驱动聊天里的推荐卡。
 BUILTIN_EXTENSIONS.push(appRecommendBuiltin);
+// 20261130-buddy B2-8 对话中推荐 (`ob_recommend`)：应用 / 技能 / 专家 / 未连接的连接器 / 做成插件。
+BUILTIN_EXTENSIONS.push(recommendBuiltin);
 // §8.5 M2-5 AI2UI 卡片 (`ob_render_ui`)：模型发声明式 JSON，宿主校验后渲染成卡片。
 // 这里内联注册（而不是从 render-ui.ts 导入 builtin 对象），避免 index ↔ render-ui 的循环导入。
 BUILTIN_EXTENSIONS.push({
@@ -71,6 +79,10 @@ BUILTIN_EXTENSIONS.push({
   tools: [RENDER_UI_TOOL] as readonly string[],
   create: () => createRenderUiExtension(),
 });
+// B2-1 / B2-2 Plugin Creator：内置创建技能 + `ob_plugin_scaffold / validate / try / package`、`ob_skill_manage`。
+BUILTIN_EXTENSIONS.push(pluginCreatorBuiltin);
+// 20261130-buddy B1-8 个性化：称呼、回复风格、长期指令、人设、简洁模式追加到系统提示词。
+BUILTIN_EXTENSIONS.push(personalizationBuiltin);
 
 /**
  * Factories for one session, in registration order, skipping the ones switched off. Their tool

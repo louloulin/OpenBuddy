@@ -26,9 +26,23 @@ describe("pi-settings.json (pii W0.4)", () => {
       cacheWarming: "idle",
       favoriteRefs: [],
       builtins: {},
+      personalization: { userCallName: "", assistantName: "", replyStyle: "default", instructions: "", persona: "", concise: false },
+      auxModelRef: null,
     });
     expect(s.builtinEnabled("mode")).toBe(true);
     expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("stores personalization and the auxiliary model, merging partial patches (B1-8)", () => {
+    const { store: s, file } = store();
+    s.update({ personalization: { replyStyle: "friendly", userCallName: "老王" }, auxModelRef: "fixture/fast" });
+    s.update({ personalization: { instructions: "用表格" } });
+    expect(s.personalization()).toMatchObject({ replyStyle: "friendly", userCallName: "老王", instructions: "用表格" });
+    expect(s.auxModelRef()).toBe("fixture/fast");
+    expect(file().auxModel).toBe("fixture/fast");
+    s.update({ auxModelRef: null });
+    expect(s.auxModelRef()).toBeNull();
+    expect(file().auxModel).toBeUndefined();
   });
 
   it("writes a versioned file that a real Pi SettingsManager reads back", () => {

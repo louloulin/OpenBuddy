@@ -38,9 +38,9 @@ const main = read(
 /** Renderer wrappers whose main-process side is still pending (plan §10.1 / Phase 5). Remove entries as they land. */
 const PENDING_COMMANDS = [
   "connectors_cli_auth", "connectors_cli_auth_cancel", "connectors_cli_skills_dir", "connectors_cli_status", "connectors_cli_unauth",
-  "inspiration_generate", "internal_reload", "marketplace_action", "marketplace_list",
+  "inspiration_generate", "internal_reload",
   "memory_flush",
-  "plugins_action", "plugins_list", "prompt_history", "session_fork",
+  "prompt_history", "session_fork",
   "subagents_config_get", "subagents_config_save", "toggle_plan_mode", "web_search_config_get", "web_search_config_save",
 ];
 /** Events the renderer subscribes to that the main process does not emit yet (CLI connector auth, Phase 5). */
@@ -78,7 +78,7 @@ describe("IPC contract gate", () => {
     expect(PENDING_COMMANDS.filter((name) => commands.has(name))).toEqual([]);
     const used = rendererCommands();
     expect(PENDING_COMMANDS.filter((name) => !used.has(name))).toEqual([]);
-    expect(PENDING_COMMANDS.length).toBeLessThanOrEqual(19); // 55 → 40 (W1.4 + W2.1–W2.3) → 36 (W5 + W2.7) → 24 (W4 自动化) → 19 (W2.4 连接器目录)
+    expect(PENDING_COMMANDS.length).toBeLessThanOrEqual(15); // 55 → 40 (W1.4 + W2.1–W2.3) → 36 (W5 + W2.7) → 24 (W4 自动化) → 19 (W2.4 连接器目录) → 15 (20261130-buddy B1-4 插件/市场)
     expect(PENDING_EVENTS.filter((name) => events.has(name))).toEqual([]);
   });
 
@@ -105,6 +105,72 @@ describe("IPC contract gate", () => {
 });
 
 describe("payload validation for new commands", () => {
+  it("plugins / marketplace (20261130-buddy B1-4)", () => {
+    const ok = (command: Parameters<typeof validateCommandPayload>[0], payload: Record<string, unknown>) => expect(() => validateCommandPayload(command, payload)).not.toThrow();
+    const bad = (command: Parameters<typeof validateCommandPayload>[0], payload: Record<string, unknown>) => expect(() => validateCommandPayload(command, payload)).toThrow("invalid_payload");
+    ok("plugins_list", { sessionId: null });
+    ok("plugins_action", { sessionId: "s", action: { type: "enable", pluginName: "demo" } });
+    ok("plugins_action", { action: { type: "install", path: "/tmp/p", allowRisky: true } });
+    ok("plugins_action", { action: { type: "rollback", pluginId: "demo", version: "1.0.0" } });
+    bad("plugins_action", { action: { type: "explode", pluginId: "demo" } });
+    bad("plugins_action", { action: { type: "rollback", pluginId: "demo" } });
+    bad("plugins_action", { action: "enable" });
+    ok("plugins_inspect", { path: "/tmp/p" });
+    bad("plugins_inspect", { path: "a\0b" });
+    ok("plugins_inspect", { sourceUrlOrPath: "/tmp/market", pluginRelativePath: "plugins/demo" });
+    bad("plugins_inspect", { sourceUrlOrPath: "/tmp/market" });
+    ok("plugins_inspect", { zipPath: "/tmp/demo.zip" });
+    bad("plugins_inspect", { zipPath: "" });
+    ok("plugins_action", { action: { type: "install_zip", zipPath: "/tmp/demo.zip", allowRisky: false } });
+    bad("plugins_action", { action: { type: "install_zip" } });
+    // 使用遥测 + 组件开关 (B1-13)
+    ok("plugins_usage_get", { pluginId: "demo" });
+    bad("plugins_usage_get", {});
+    ok("plugins_action", { action: { type: "set_component", pluginId: "demo", component: "mcp/github.api", enabled: false } });
+    ok("plugins_action", { action: { type: "set_component", pluginId: "demo", component: "hooks/PreToolUse", enabled: true } });
+    bad("plugins_action", { action: { type: "set_component", pluginId: "demo", component: "agents/x", enabled: false } });
+    bad("plugins_action", { action: { type: "set_component", pluginId: "demo", component: "skills/x" } });
+    ok("marketplace_action", { action: { type: "add_source", url: "https://github.com/x/y.git" } });
+    ok("marketplace_action", { action: { type: "refresh", sourceUrlOrPath: null } });
+    ok("marketplace_action", { action: { type: "install", sourceUrlOrPath: "/m", pluginRelativePath: "one" } });
+    bad("marketplace_action", { action: { type: "install", sourceUrlOrPath: "/m" } });
+    bad("marketplace_action", { action: { type: "add_source" } });
+    ok("marketplace_action", { action: { type: "add_source", url: "owner/repo", trusted: true } });
+    bad("marketplace_action", { action: { type: "add_source", url: "owner/repo", trusted: "yes" } });
+    ok("marketplace_action", { action: { type: "set_trusted", sourceUrlOrPath: "/m", trusted: false } });
+    bad("marketplace_action", { action: { type: "set_trusted", sourceUrlOrPath: "/m" } });
+    ok("plugins_action", { action: { type: "install_npm", spec: "@scope/demo-plugin@1.2.0" } });
+    bad("plugins_action", { action: { type: "install_npm", spec: "--registry=evil" } });
+    ok("plugins_action", { action: { type: "install_git", url: "git@github.com:owner/repo.git" } });
+    bad("plugins_action", { action: { type: "install_git" } });
+    ok("plugins_action", { action: { type: "auto_update" } });
+    ok("plugins_action", { action: { type: "retire_legacy" } });
+    ok("plugins_action", { action: { type: "retry_migration" } });
+    ok("plugins_export", { pluginId: "demo" });
+    ok("plugins_export", { pluginId: "demo", destPath: "/tmp/demo.zip" });
+    bad("plugins_export", { pluginId: "demo", destPath: "/tmp/demo.tar" });
+  });
+
+  it("MCP import wizard / project MCP (20261130-buddy B1-9)", () => {
+    const ok = (command: Parameters<typeof validateCommandPayload>[0], payload: Record<string, unknown>) => expect(() => validateCommandPayload(command, payload)).not.toThrow();
+    const bad = (command: Parameters<typeof validateCommandPayload>[0], payload: Record<string, unknown>) => expect(() => validateCommandPayload(command, payload)).toThrow("invalid_payload");
+    ok("mcp_import_scan", { cwd: null });
+    ok("mcp_import_scan", { cwd: "/work/repo" });
+    ok("mcp_import_apply", { items: [{ source: "claude-desktop", name: "github" }, { source: "vscode", name: "fs", path: "/w/.vscode/mcp.json" }] });
+    bad("mcp_import_apply", { items: "github" });
+    bad("mcp_import_apply", { items: [{ source: "cursor" }] });
+    bad("mcp_import_apply", { items: [{ source: "", name: "x" }] });
+    ok("mcp_project_list", { cwd: "/work/repo" });
+    bad("mcp_project_list", {});
+    // 通用会话开关表 (B1-11).
+    ok("session_toggles_get", { sessionId: "s1" });
+    bad("session_toggles_get", {});
+    ok("session_toggles_set", { sessionId: "s1", kind: "skill", name: "pdf", enabled: false });
+    ok("session_toggles_set", { sessionId: "s1", kind: "plugin", name: "mcp-gh", enabled: true });
+    bad("session_toggles_set", { sessionId: "s1", kind: "agent", name: "x", enabled: false });
+    bad("session_toggles_set", { sessionId: "s1", kind: "mcp", name: "x" });
+  });
+
   it("experts commands (pii W2.1–W2.3): ids are never paths, drafts and lists are bounded", () => {
     const ok = (command: Parameters<typeof validateCommandPayload>[0], payload: Record<string, unknown>) => expect(() => validateCommandPayload(command, payload)).not.toThrow();
     const bad = (command: Parameters<typeof validateCommandPayload>[0], payload: Record<string, unknown>) => expect(() => validateCommandPayload(command, payload)).toThrow("invalid_payload");
@@ -164,6 +230,13 @@ describe("payload validation for new commands", () => {
     bad("skills_install_from_catalog", { dirs: Array.from({ length: 21 }, (_, i) => `/m/${i}`) });
     ok("skills_export_zip", { path: "/pi/skills/a", target: "/tmp/a.zip", cwd: "/work" });
     bad("skills_export_zip", { path: "", target: "/tmp/a.zip" });
+    // Skills 打通 (B1-10)
+    ok("skills_set_preferred", { name: "pdf", path: "/m/pdf" });
+    ok("skills_set_preferred", { name: "pdf" });
+    bad("skills_set_preferred", { name: "", path: "/m/pdf" });
+    bad("skills_set_preferred", { name: "pdf", path: "a\0b" });
+    ok("skills_import_claude", {});
+    bad("skills_import_claude", { cwd: 42 });
     bad("experts_load", { cwd: 42 });
     ok("experts_load", { cwd: "/work" });
     // agents_defaults_* are not expert commands and keep their own rules.

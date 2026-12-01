@@ -16,13 +16,22 @@ const MODES: { id: PermissionMode; label: string; desc: string }[] = [
   { id: "always-approve", label: "完全访问", desc: "不再询问：改文件、删文件、运行命令都自动执行" },
 ];
 
+/** Visually hidden but still read by screen readers and text queries. */
+const SR_ONLY = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
+
 export function PermissionPicker({
   onToast,
   triggerLabel,
+  compactWhenDefault,
 }: {
   onToast?: (msg: string) => void;
   /** 覆盖触发按钮文字（如本地助理页固定显示「默认权限」）；缺省显示当前模式名。 */
   triggerLabel?: string;
+  /**
+   * 首页用（20261128 §9 / 20261130-buddy §8.1「按状态出现」）：默认的审批模式下只显示盾牌图标，
+   * 切到自动模式或完全访问后才显示模式名，提醒用户当前放宽了权限。
+   */
+  compactWhenDefault?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<PermissionMode>("ask");
@@ -87,18 +96,20 @@ export function PermissionPicker({
   );
 
   const current = MODES.find((m) => m.id === mode) ?? MODES[0];
+  const compact = !!compactWhenDefault && !triggerLabel && mode === "ask";
 
   return (
     <div className="permission-picker" ref={popRef}>
       <button
         type="button"
-        className={"wb-composer-meta__btn" + (mode === "always-approve" ? " permission-picker__trigger--full" : "")}
+        className={"wb-composer-meta__btn" + (mode === "always-approve" ? " permission-picker__trigger--full" : "") + (compact ? " permission-picker__trigger--compact" : "")}
         onClick={() => setOpen((v) => !v)}
         title={`权限模式 · ${current.desc}`}
+        data-permission-mode={mode}
       >
         <ShieldCheckIcon size="sm" />
-        {triggerLabel ?? current.label}
-        <ChevronDownIcon size="sm" />
+        {compact ? <span style={SR_ONLY}>{current.label}</span> : (triggerLabel ?? current.label)}
+        {!compact && <ChevronDownIcon size="sm" />}
       </button>
       {open && (
         <div className="permission-picker__popover permission-picker__popover--modes" role="menu">

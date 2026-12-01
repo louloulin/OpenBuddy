@@ -1,0 +1,23 @@
+{
+  "name": "skill-paper",
+  "version": "${WORKBUDDY_BUILD_VERSION}",
+  "description": "WorkBuddy bundled skill resource: paper (thesis formatting and generation).",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "paper"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "paper",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "paper"
+    ]
+  }
+}

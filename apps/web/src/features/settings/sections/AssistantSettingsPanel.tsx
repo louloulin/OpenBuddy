@@ -10,7 +10,7 @@ import {
 } from "@openbuddy/client/agent-client";
 import type { AgentDefaults } from "@openbuddy/protocol/dto";
 import { useLocale } from "@/shared/i18n";
-import { SectionShell } from "./shared";
+import { SectionShell, SettingGroup, SettingRow } from "./shared";
 
 // ---------- 助理设置 ----------
 
@@ -99,58 +99,52 @@ export function AssistantSettingsPanel() {
         <p className="settings-hint">{t("assistant.loading")}</p>
       ) : (
         <>
-          {/* 默认模型 */}
-          <div className="settings-row">
-            <div className="settings-row__label">
-              <span>{t("assistant.defaultModel")}</span>
-            </div>
-            <div className="settings-row__control">
-              <select
-                className="agent-select"
-                value={draft.defaultModel}
-                onChange={(e) => update({ defaultModel: e.target.value })}
-              >
-                <option value="">{t("assistant.firstModel")}</option>
-                {providers.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.providerLabel} / {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <p className="settings-hint">
-            {t("assistant.defaultModelHint")}
-          </p>
-
-          <div className="settings-row">
-            <label htmlFor="default-thinking-level">{t("assistant.thinkingLevel")}</label>
-            {knownModelState ? <select id="default-thinking-level" value={draft.defaultThinkingLevel ?? ""} onChange={event => update({ defaultThinkingLevel: event.target.value || undefined })}>
-              <option value="">{t("assistant.thinkingDefault")}</option>
-              {knownModelState.availableThinkingLevels.map(level => <option key={level} value={level}>{level}</option>)}
-            </select> : <span>{t("assistant.thinkingLevelHint", { level: draft.defaultThinkingLevel ?? t("assistant.thinkingDefault") })}</span>}
-          </div>
-
-          {/* 默认权限选择 */}
-          <div className="settings-row">
-            <div className="settings-row__label">
-              <Shield size={16} />
-              <span>{t("assistant.permissionMode")}</span>
-            </div>
-            <div className="settings-row__control">
-              <select
-                className="agent-select"
-                value={draft.defaultPermission}
-                onChange={(e) => update({ defaultPermission: e.target.value })}
-              >
-                {permissionOptions(t).map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+          <SettingGroup>
+            <SettingRow
+              title={t("assistant.defaultModel")}
+              desc={t("assistant.defaultModelHint")}
+              control={
+                <select
+                  className="agent-select"
+                  aria-label={t("assistant.defaultModel")}
+                  value={draft.defaultModel}
+                  onChange={(e) => update({ defaultModel: e.target.value })}
+                >
+                  <option value="">{t("assistant.firstModel")}</option>
+                  {providers.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.providerLabel} / {p.label}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+            <SettingRow
+              title={<label htmlFor="default-thinking-level">{t("assistant.thinkingLevel")}</label>}
+              control={knownModelState ? <select id="default-thinking-level" className="agent-select" value={draft.defaultThinkingLevel ?? ""} onChange={event => update({ defaultThinkingLevel: event.target.value || undefined })}>
+                <option value="">{t("assistant.thinkingDefault")}</option>
+                {knownModelState.availableThinkingLevels.map(level => <option key={level} value={level}>{level}</option>)}
+              </select> : <span>{t("assistant.thinkingLevelHint", { level: draft.defaultThinkingLevel ?? t("assistant.thinkingDefault") })}</span>}
+            />
+            <SettingRow
+              icon={<Shield size={16} />}
+              title={t("assistant.permissionMode")}
+              control={
+                <select
+                  className="agent-select"
+                  aria-label={t("assistant.permissionMode")}
+                  value={draft.defaultPermission}
+                  onChange={(e) => update({ defaultPermission: e.target.value })}
+                >
+                  {permissionOptions(t).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
+          </SettingGroup>
 
           <div className="settings-actions">
             <button

@@ -14,6 +14,7 @@ import { ExpertSources } from "./ExpertSources";
 import { FeaturedScenes } from "./FeaturedScenes";
 import { TeamCards } from "./TeamCards";
 import { MyExperts } from "./MyExperts";
+import { startCreateByChat } from "../shared/create-by-chat";
 import { LinkImportModal } from "./LinkImportModal";
 import { draftOf, emptyDraft, errorText, matches, toPending } from "./expert-model";
 import "./experts.css";
@@ -191,7 +192,7 @@ export function ExpertsTab({ pills, onGoHome, onToast, views = { center: true, m
         <MyExperts experts={mine} categories={categories} loading={mineLoading} userDir={catalog?.userDir}
           importing={importing} onImportWorkbuddy={importWorkbuddy}
           onImportLink={() => setLinkOpen(true)}
-          onBack={() => setView("center")} onCreate={() => setEditing(emptyDraft())} onOpen={setDetail}
+          onBack={() => setView("center")} onCreate={() => setEditing(emptyDraft())} onCreateByChat={() => startCreateByChat("expert", onGoHome)} onOpen={setDetail}
           onSummon={(e) => summon(e)} onEdit={edit} onDuplicate={duplicate} onDelete={remove} />
         {overlays}
       </>

@@ -1,0 +1,588 @@
+{
+  "version": 1,
+  "source": "manual snapshot of supported spaceengine agent APIs",
+  "apis": [
+    {
+      "name": "workbench.tool-list",
+      "method": "POST",
+      "path": "/space/api/agent/v1/workbench-tool-list",
+      "args": [
+        { "name": "pageId", "type": "string", "required": true },
+        { "name": "mode", "type": "string" }
+      ]
+    },
+    {
+      "name": "workbench.tool-call",
+      "method": "POST",
+      "path": "/space/api/agent/v1/workbench-tool-call",
+      "args": [
+        { "name": "pageId", "type": "string", "required": true },
+        { "name": "mode", "type": "string" },
+        { "name": "name", "type": "string", "required": true },
+        { "name": "arguments", "type": "json.RawMessage" }
+      ]
+    },
+    {
+      "name": "workbench.context",
+      "method": "POST",
+      "path": "/space/api/agent/v1/workbench-context",
+      "args": [
+        { "name": "pageId", "type": "string", "required": true },
+        { "name": "mode", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.workspace.list-nodes",
+      "method": "POST",
+      "path": "/space/api/agent/v1/list-nodes",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentNodeId", "type": "string" },
+        { "name": "limit", "type": "int32" },
+        { "name": "offset", "type": "int32" }
+      ]
+    },
+    {
+      "name": "space.workspace.node-info",
+      "method": "POST",
+      "path": "/space/api/agent/v1/node-info",
+      "args": [
+        { "name": "nodeId", "type": "string" },
+        { "name": "url", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.workspace.list-user-spaces",
+      "method": "POST",
+      "path": "/space/api/agent/v1/list-user-spaces",
+      "args": [
+        { "name": "scene", "type": "string" },
+        { "name": "limit", "type": "int32" },
+        { "name": "offset", "type": "int32" }
+      ]
+    },
+    {
+      "name": "space.workspace.list-channel-spaces",
+      "title": "获取频道关联的空间列表",
+      "method": "POST",
+      "path": "/space/api/agent/v1/list-channel-spaces",
+      "tags": ["workspace", "readonly"],
+      "args": []
+    },
+    {
+      "name": "space.workspace.create-space",
+      "title": "创建团队空间",
+      "method": "POST",
+      "path": "/space/api/agent/v1/create-space",
+      "tags": ["workspace", "write"],
+      "args": [
+        { "name": "title", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.permission.collaborators",
+      "title": "查询协作成员列表",
+      "method": "POST",
+      "path": "/space/api/agent/v1/collaborators",
+      "tags": ["permission", "readonly"],
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "nodeId", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.permission.search-members",
+      "title": "按姓名搜索企业通讯录成员",
+      "method": "POST",
+      "path": "/space/api/agent/v1/search-members",
+      "tags": ["permission", "readonly"],
+      "args": [
+        { "name": "keyword", "type": "string", "required": true },
+        { "name": "size", "type": "int32" }
+      ]
+    },
+    {
+      "name": "space.permission.set-member-permission",
+      "title": "Grant or change one member's permission",
+      "method": "POST",
+      "path": "/space/api/agent/v1/set-member-permission",
+      "tags": ["permission", "write"],
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "nodeId", "type": "string" },
+        { "name": "uid", "type": "string", "required": true },
+        { "name": "role", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.permission.send-mention-notice",
+      "title": "Notify members that they were @-mentioned in a doc",
+      "method": "POST",
+      "path": "/space/api/agent/v1/send-mention-notice",
+      "tags": ["permission", "write"],
+      "args": [
+        { "name": "spaceId", "type": "string", "required": true },
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "mentionBlockId", "type": "string" },
+        { "name": "receiverIds", "type": "[]string", "required": true }
+      ]
+    },
+    {
+      "name": "space.permission.create-invite-link",
+      "title": "Create a role-based invite link for a node",
+      "method": "POST",
+      "path": "/space/api/agent/v1/create-invite-link",
+      "tags": ["permission", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "role", "type": "string", "required": true },
+        { "name": "reset", "type": "bool" }
+      ]
+    },
+    {
+      "name": "space.searcher.search-objects",
+      "method": "POST",
+      "path": "/space/api/agent/v1/search-objects",
+      "args": [
+        { "name": "query", "type": "string" },
+        { "name": "spaceIds", "type": "[]string" },
+        { "name": "nodeIds", "type": "[]string" },
+        { "name": "pageSize", "type": "int32" },
+        { "name": "cursor", "type": "string" },
+        { "name": "creatorIds", "type": "[]string" },
+        { "name": "createdAtFrom", "type": "int64" },
+        { "name": "createdAtTo", "type": "int64" },
+        { "name": "updatedAtFrom", "type": "int64" },
+        { "name": "updatedAtTo", "type": "int64" }
+      ]
+    },
+    {
+      "name": "space.workspace.get-doc-review",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-doc-review",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "pageId", "type": "string", "required": true },
+        { "name": "outputMode", "type": "string" },
+        { "name": "pageType", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.workspace.submit-review-edit",
+      "method": "POST",
+      "path": "/space/api/agent/v1/submit-review-edit",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "pageId", "type": "string", "required": true },
+        { "name": "createReviewCard", "type": "bool" },
+        { "name": "summary", "type": "string" },
+        { "name": "actions", "type": "[]ReviewAction", "required": true }
+      ]
+    },
+    {
+      "name": "space.workspace.submit-doc-edit",
+      "method": "POST",
+      "path": "/space/api/agent/v1/submit-doc-edit",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "pageId", "type": "string", "required": true },
+        { "name": "actions", "type": "[]ReviewAction", "required": true }
+      ]
+    },
+    {
+      "name": "space.workspace.get-node-comments",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-node-comments",
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "discussionId", "type": "string" },
+        { "name": "includeResolved", "type": "bool" }
+      ]
+    },
+    {
+      "name": "space.workspace.add-node-comment",
+      "title": "Add or reply to a document comment",
+      "method": "POST",
+      "path": "/space/api/agent/v1/add-node-comment",
+      "tags": ["workspace", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "blockId", "type": "string" },
+        { "name": "discussionId", "type": "string" },
+        { "name": "text", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.workspace.resolve-node-comment",
+      "title": "Resolve a document comment thread",
+      "method": "POST",
+      "path": "/space/api/agent/v1/resolve-node-comment",
+      "tags": ["workspace", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "discussionId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.importer.create-doc",
+      "method": "POST",
+      "path": "/space/api/agent/v1/create-doc",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentId", "type": "string" },
+        { "name": "nodeBlockId", "type": "string" },
+        { "name": "title", "type": "string" },
+        { "name": "markdown", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.importer.get-upload-credential",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-upload-credential",
+      "args": [
+        { "name": "fileName", "type": "string", "required": true },
+        { "name": "fileSize", "type": "int64", "required": true },
+        { "name": "parentId", "type": "string" },
+        { "name": "nodeBlockId", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.importer.import-local-file",
+      "method": "POST",
+      "path": "/space/api/agent/v1/import-local-file",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentId", "type": "string" },
+        { "name": "nodeBlockId", "type": "string" },
+        { "name": "cosKey", "type": "string" },
+        { "name": "fileName", "type": "string", "required": true },
+        { "name": "title", "type": "string" },
+        { "name": "databaseRef", "type": "DatabaseRef" },
+        { "name": "confirmKey", "type": "string" },
+        { "name": "taskId", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.importer.import-local-file-async",
+      "method": "POST",
+      "path": "/space/api/agent/v1/import-local-file-async",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentId", "type": "string" },
+        { "name": "nodeBlockId", "type": "string" },
+        { "name": "cosKey", "type": "string" },
+        { "name": "fileName", "type": "string", "required": true },
+        { "name": "fileSize", "type": "int64" },
+        { "name": "title", "type": "string" },
+        { "name": "databaseRef", "type": "DatabaseRef" },
+        { "name": "confirmKey", "type": "string" },
+        { "name": "taskId", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.importer.query-import-file-progress",
+      "method": "POST",
+      "path": "/space/api/agent/v1/query-import-file-progress",
+      "args": [
+        { "name": "taskId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.importer.url-to-md",
+      "method": "POST",
+      "path": "/space/api/agent/v1/url-to-md",
+      "args": [
+        { "name": "url", "type": "string", "required": true },
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentId", "type": "string" },
+        { "name": "title", "type": "string" },
+        { "name": "mode", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.importer.query-url-to-md-progress",
+      "method": "GET",
+      "path": "/space/api/agent/v1/query-url-to-md-progress",
+      "args": [
+        { "name": "taskId", "type": "string", "required": true },
+        { "name": "url", "type": "string", "required": true },
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentId", "type": "string" },
+        { "name": "title", "type": "string" }
+      ]
+    },
+    {
+      "name": "doc.create-link",
+      "method": "POST",
+      "path": "/space/api/agent/v1/create-link",
+      "args": [
+        { "name": "url", "type": "string", "required": true },
+        { "name": "title", "type": "string" }
+      ]
+    },
+    {
+      "name": "doc.get-link-content",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-link-content",
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "drive.query-node-parse-progress",
+      "method": "POST",
+      "path": "/space/api/agent/v1/query-node-parse-progress",
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.create-database",
+      "method": "POST",
+      "path": "/space/api/agent/v1/create-database",
+      "args": [
+        { "name": "spaceId", "type": "string" },
+        { "name": "parentId", "type": "string" },
+        { "name": "title", "type": "string", "required": true },
+        { "name": "properties", "type": "[]Property", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.add-field",
+      "method": "POST",
+      "path": "/space/api/agent/v1/add-field",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "property", "type": "Property", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.update-field",
+      "method": "POST",
+      "path": "/space/api/agent/v1/update-field",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "fieldId", "type": "string", "required": true },
+        { "name": "property", "type": "Property", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.delete-field",
+      "method": "POST",
+      "path": "/space/api/agent/v1/delete-field",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "fieldId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.get-database",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-database",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.query-database",
+      "method": "POST",
+      "path": "/space/api/agent/v1/query-database",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "filter", "type": "Filter" },
+        { "name": "sorts", "type": "[]Sort" },
+        { "name": "fields", "type": "[]string" },
+        { "name": "startCursor", "type": "string" },
+        { "name": "pageSize", "type": "int32" }
+      ]
+    },
+    {
+      "name": "space.database.batch-add-records",
+      "method": "POST",
+      "path": "/space/api/agent/v1/batch-add-records",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "records", "type": "[]map[string]PropertyValue", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.batch-update-records",
+      "method": "POST",
+      "path": "/space/api/agent/v1/batch-update-records",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "records", "type": "[]BatchUpdateRecord", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.batch-delete-records",
+      "method": "POST",
+      "path": "/space/api/agent/v1/batch-delete-records",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "recordIds", "type": "[]string", "required": true }
+      ]
+    },
+    {
+      "name": "space.database.get-record",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-record",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true },
+        { "name": "recordId", "type": "string", "required": true },
+        { "name": "fields", "type": "[]string" }
+      ]
+    },
+    {
+      "name": "space.database.get-database-content",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-database-content",
+      "args": [
+        { "name": "databaseId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.searcher.search-chunks",
+      "method": "POST",
+      "path": "/space/api/agent/v1/search-chunks",
+      "args": [
+        { "name": "query", "type": "string", "required": true },
+        { "name": "spaceIds", "type": "[]string" },
+        { "name": "nodeIds", "type": "[]string" },
+        { "name": "limit", "type": "uint32" },
+        { "name": "driveLimit", "type": "int32" }
+      ]
+    },
+    {
+      "name": "space.workspace.move-node",
+      "title": "移动节点到其它目录或空间",
+      "method": "POST",
+      "path": "/space/api/agent/v1/move-node",
+      "tags": ["workspace", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "targetParentId", "type": "string" },
+        { "name": "afterNodeId", "type": "string" },
+        { "name": "targetSpaceId", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.workspace.move-node-progress",
+      "title": "查询节点移动到其它空间的进度",
+      "method": "POST",
+      "path": "/space/api/agent/v1/move-node-progress",
+      "tags": ["workspace", "read"],
+      "args": [
+        { "name": "taskId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.workspace.rename-node",
+      "title": "重命名节点",
+      "method": "POST",
+      "path": "/space/api/agent/v1/rename-node",
+      "tags": ["workspace", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "title", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.workspace.recent-nodes",
+      "title": "List the current user's recently visited nodes",
+      "method": "POST",
+      "path": "/space/api/agent/v1/recent-nodes",
+      "tags": ["manage", "readonly"],
+      "args": [
+        { "name": "scope", "type": "string" },
+        { "name": "size", "type": "uint32" },
+        { "name": "num", "type": "uint32" }
+      ]
+    },
+    {
+      "name": "space.history.list-versions",
+      "title": "List document or page history versions",
+      "method": "POST",
+      "path": "/space/api/agent/v1/list-versions",
+      "tags": ["manage", "readonly"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "currentPage", "type": "int32" }
+      ]
+    },
+    {
+      "name": "space.history.get-version",
+      "title": "Read a specific document or page version",
+      "method": "POST",
+      "path": "/space/api/agent/v1/get-version",
+      "tags": ["manage", "readonly"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "version", "type": "uint64" }
+      ]
+    },
+    {
+      "name": "space.history.revert-version",
+      "title": "Restore a document or page to a specific version",
+      "method": "POST",
+      "path": "/space/api/agent/v1/revert-version",
+      "tags": ["manage", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "version", "type": "uint64", "required": true }
+      ]
+    },
+    {
+      "name": "space.page.publish-page",
+      "title": "发布 Page",
+      "method": "POST",
+      "path": "/space/api/agent/v1/publish-page",
+      "tags": ["page", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.page.list-page-publish-artifacts",
+      "title": "获取 Page 发布态产物列表",
+      "method": "POST",
+      "path": "/space/api/agent/v1/list-page-publish-artifacts",
+      "tags": ["page", "readonly"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.page.unpublish-page",
+      "title": "取消发布 Page",
+      "method": "POST",
+      "path": "/space/api/agent/v1/unpublish-page",
+      "tags": ["page", "write"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true }
+      ]
+    },
+    {
+      "name": "space.manage.export-node",
+      "title": "提交节点导出任务",
+      "method": "POST",
+      "path": "/space/api/agent/v1/export-node",
+      "tags": ["manage", "readonly"],
+      "args": [
+        { "name": "nodeId", "type": "string", "required": true },
+        { "name": "kind", "type": "string", "required": true },
+        { "name": "timeZone", "type": "string" }
+      ]
+    },
+    {
+      "name": "space.manage.query-export-progress",
+      "title": "查询节点导出进度",
+      "method": "POST",
+      "path": "/space/api/agent/v1/query-export-progress",
+      "tags": ["manage", "readonly"],
+      "args": [
+        { "name": "taskId", "type": "string", "required": true }
+      ]
+    }
+  ]
+}

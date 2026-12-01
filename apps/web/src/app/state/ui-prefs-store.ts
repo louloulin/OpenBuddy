@@ -8,10 +8,12 @@ export interface UiPrefs {
   codeAutoPreview: boolean;
   /** §7.3: show up to three follow-up suggestions after a turn (default on). */
   followupSuggestions: boolean;
+  /** §8.4 首页任务推荐：首页输入卡下方的启动建议卡（默认开）。 */
+  homeSuggestions: boolean;
 }
 
 const KEY = "openbuddy.ui-prefs";
-const DEFAULTS: UiPrefs = { conciseMode: true, codeAutoPreview: true, followupSuggestions: true };
+const DEFAULTS: UiPrefs = { conciseMode: true, codeAutoPreview: true, followupSuggestions: true, homeSuggestions: true };
 
 function load(): UiPrefs {
   try {
@@ -23,6 +25,8 @@ function load(): UiPrefs {
         typeof parsed.codeAutoPreview === "boolean" ? parsed.codeAutoPreview : DEFAULTS.codeAutoPreview,
       followupSuggestions:
         typeof parsed.followupSuggestions === "boolean" ? parsed.followupSuggestions : DEFAULTS.followupSuggestions,
+      homeSuggestions:
+        typeof parsed.homeSuggestions === "boolean" ? parsed.homeSuggestions : DEFAULTS.homeSuggestions,
     };
   } catch {
     return { ...DEFAULTS };
@@ -36,7 +40,7 @@ export const useUiPrefs = create<UiPrefs & { setPrefs: (patch: Partial<UiPrefs>)
     try {
       localStorage.setItem(
         KEY,
-        JSON.stringify({ conciseMode: get().conciseMode, codeAutoPreview: get().codeAutoPreview, followupSuggestions: get().followupSuggestions }),
+        JSON.stringify({ conciseMode: get().conciseMode, codeAutoPreview: get().codeAutoPreview, followupSuggestions: get().followupSuggestions, homeSuggestions: get().homeSuggestions }),
       );
     } catch {
       /* storage unavailable: keep the in-memory value */

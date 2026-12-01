@@ -15,6 +15,29 @@ export interface SkillInfo {
   version?: string;
   /** Copied into `<pi>/skills` by 技能市场 (B1c): batch switches and removal own these files. */
   market?: boolean;
+  /** B1-10: precedence tier of this copy (项目 > 用户创建 > 市场 > 内置). */
+  tier?: SkillTier;
+  /** B1-10: false when another copy with the same name wins. */
+  active?: boolean;
+  /** B1-10: path of the winning copy when this one is overridden. */
+  shadowedBy?: string;
+  /** B1-10: paths of the other copies with the same name (switch with `skills_set_preferred`). */
+  alternatives?: string[];
+  /** B1-10: registry plugin that owns this skill. */
+  pluginId?: string;
+  /** B1-10: files changed since the plugin recorded its hashes. */
+  userEdited?: boolean;
+  /** B1-10: front matter `agent_created: true`. */
+  agentCreated?: boolean;
+}
+
+/** B1-10: skill precedence tiers, highest first. */
+export type SkillTier = 'project' | 'user' | 'market' | 'builtin';
+
+/** `skills_import_claude` (B1-10): Claude Code skill dirs registered in place. */
+export interface ClaudeSkillImportResult {
+  imported: Array<{ id: string; name: string; path: string; scope: 'user' | 'project'; already: boolean }>;
+  skipped: Array<{ path: string; reason: string }>;
 }
 
 /** `skills_install_from_catalog` (B1c): one copied skill or one directory that failed. */

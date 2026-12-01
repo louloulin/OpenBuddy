@@ -37,6 +37,34 @@ export interface BuiltinExtensionSetting {
   enabled: boolean;
 }
 
+/**
+ * 个性化（20261130-buddy §8.4 / B1-8）。回复风格与 WorkBuddy 同名同义：
+ * 默认 / 专业严谨 / 亲和友善 / 直言不讳 / 天马行空 / 高效务实 / 毒舌吐槽 / 启发引导。
+ */
+export type ReplyStyle = 'default' | 'professional' | 'friendly' | 'straightforward' | 'creative' | 'efficient' | 'sarcastic' | 'socratic';
+export const REPLY_STYLES: readonly ReplyStyle[] = ['default', 'professional', 'friendly', 'straightforward', 'creative', 'efficient', 'sarcastic', 'socratic'];
+export interface PersonalizationSettings {
+  /** 助手对你的称呼；空串 = 不设定。 */
+  userCallName: string;
+  /** 助手的名字；空串 = 默认名。 */
+  assistantName: string;
+  replyStyle: ReplyStyle;
+  /** 给它的指令（全局，≤ 1,000 字）。 */
+  instructions: string;
+  /** 人设设定（长文，默认空）。 */
+  persona: string;
+  /** 简洁模式：除了折叠步骤（UI），也让回复更短（提示词）。 */
+  concise: boolean;
+}
+export const DEFAULT_PERSONALIZATION: PersonalizationSettings = {
+  userCallName: '',
+  assistantName: '',
+  replyStyle: 'default',
+  instructions: '',
+  persona: '',
+  concise: false,
+};
+
 /** `settings_agent_get` / `settings_agent_set` result. */
 export interface AgentSettings {
   autoCompaction: AutoCompactionSettings;
@@ -49,6 +77,13 @@ export interface AgentSettings {
   /** Favourite models as provider-qualified model keys (`model:<provider>/<model>`), in cycle order. */
   favoriteModels: string[];
   builtins: BuiltinExtensionSetting[];
+  /** 个性化（§8.4），注入每次任务的系统提示词。 */
+  personalization: PersonalizationSettings;
+  /**
+   * 辅助任务模型（§8.5）：生成标题、会话摘要、记忆蒸馏、经验提取、技能评审、插件校验说明用的便宜模型，
+   * 以模型键 `model:<provider>/<model>` 表示；null = 未设置，用会话的默认模型。
+   */
+  auxModel: string | null;
 }
 
 /** `settings_agent_set` payload `{ patch }`: only the fields that change. */
@@ -60,6 +95,9 @@ export interface AgentSettingsPatch {
   cacheWarming?: CacheWarmingMode;
   favoriteModels?: string[];
   builtins?: Record<string, boolean>;
+  personalization?: Partial<PersonalizationSettings>;
+  /** null clears it (back to the default model). */
+  auxModel?: string | null;
 }
 
 export const AGENT_SETTINGS_LIMITS = {
@@ -68,6 +106,12 @@ export const AGENT_SETTINGS_LIMITS = {
   maxRetries: { min: 0, max: 10 },
   favoriteModels: 50,
   builtins: 64,
+  /** 称呼 / 名字的字符上限。 */
+  name: 40,
+  /** 给它的指令上限（§8.4：1,000 字）。 */
+  instructions: 1000,
+  /** 人设设定上限（长文）。 */
+  persona: 20000,
 } as const;
 
 /** Model state plus the session facts the composer shows next to it (W0.5, W1.6). */
@@ -116,7 +160,7 @@ export function validateAgentSettingsPatch(value: unknown): AgentSettingsPatch {
   const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
   if (!isObject(value)) fail('object');
   const patch = value as Record<string, unknown>;
-  const allowed = ['autoCompaction', 'autoRetry', 'steeringMode', 'followUpMode', 'cacheWarming', 'favoriteModels', 'builtins'];
+  const allowed = ['autoCompaction', 'autoRetry', 'steeringMode', 'followUpMode', 'cacheWarming', 'favoriteModels', 'builtins', 'personalization', 'auxModel'];
   for (const key of Object.keys(patch)) if (!allowed.includes(key)) fail(key);
   const integer = (group: Record<string, unknown>, key: 'reserveTokens' | 'keepRecentTokens' | 'maxRetries', path: string) => {
     const v = group[key];
@@ -150,5 +194,25 @@ export function validateAgentSettingsPatch(value: unknown): AgentSettingsPatch {
     const entries = Object.entries(patch.builtins as Record<string, unknown>);
     if (entries.length > AGENT_SETTINGS_LIMITS.builtins || entries.some(([id, on]) => !BUILTIN_ID.test(id) || typeof on !== 'boolean')) fail('builtins');
   }
+  if (patch.personalization !== undefined) {
+    const p = patch.personalization;
+    if (!isObject(p)) fail('personalization');
+    const fields: Record<string, number | 'style' | 'bool'> = {
+      userCallName: AGENT_SETTINGS_LIMITS.name,
+      assistantName: AGENT_SETTINGS_LIMITS.name,
+      instructions: AGENT_SETTINGS_LIMITS.instructions,
+      persona: AGENT_SETTINGS_LIMITS.persona,
+      replyStyle: 'style',
+      concise: 'bool',
+    };
+    for (const [key, v] of Object.entries(p as Record<string, unknown>)) {
+      const rule = fields[key];
+      if (rule === undefined) fail(`personalization.${key}`);
+      if (rule === 'style') { if (!REPLY_STYLES.includes(v as ReplyStyle)) fail(`personalization.${key}`); }
+      else if (rule === 'bool') { if (typeof v !== 'boolean') fail(`personalization.${key}`); }
+      else if (typeof v !== 'string' || [...v].length > rule) fail(`personalization.${key}`);
+    }
+  }
+  if (patch.auxModel !== undefined && patch.auxModel !== null && (typeof patch.auxModel !== 'string' || patch.auxModel.length > 1024 || !MODEL_KEY.test(patch.auxModel))) fail('auxModel');
   return patch as AgentSettingsPatch;
 }

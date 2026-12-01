@@ -6,6 +6,7 @@ import { CapabilityPackService } from "@openbuddy/services/agents/capability-pac
 import { teamPrompt, teamSeed, teamTemplates } from "@openbuddy/services/agents/teams";
 import { clearSessionExpert, setSessionExpert } from "@openbuddy/engine/features/expert";
 import { ProtocolError } from "@openbuddy/protocol/errors";
+import { pluginIdOf } from "@openbuddy/services/plugins/manifest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,6 +48,42 @@ export function expertsModule(ctx: HostContext): HostModule {
       (name, enabled) => engine.mcp.toggle(name, enabled),
       (name) => engine.mcp.list().find((server) => server.name === name)?.enabled ?? false,
     ));
+  /**
+   * 能力包旧命令的薄适配层 (B1-12 D-9a)：迁移后注册表里每个能力包是 `migrated-pack-<slug>`，
+   * 旧命令仍返回 `CapabilityPack[]`，但开关与逐项状态以注册表为准，和 `plugins_list` 一致；
+   * 写入同时落到旧存储（legacyActive 时旧加载器仍在服务，行为不回归）。
+   */
+  const packPluginId = (packId: string) => `migrated-pack-${pluginIdOf(packId)}`.slice(0, 64).replace(/-+$/, "");
+  const packComponent = (kind: "skill" | "prompt" | "mcp", name: string) =>
+    `${kind === "skill" ? "skills" : kind === "prompt" ? "commands" : "mcp"}/${name}`;
+  const overlayPacks = (packs: ReturnType<CapabilityPackService["list"]>) => {
+    let service: ReturnType<HostContext["plugins"]>;
+    try {
+      service = ctx.plugins();
+    } catch {
+      return packs;
+    }
+    return packs.map((pack) => {
+      const record = service.get(packPluginId(pack.id));
+      if (!record) return pack;
+      const disabled = new Set(record.disabledComponents ?? []);
+      return {
+        ...pack,
+        enabled: record.enabled,
+        contributions: pack.contributions.map((contribution) => ({ ...contribution, enabled: !disabled.has(packComponent(contribution.kind, contribution.name)) })),
+      };
+    });
+  };
+  /** Mirror one switch into the registry (no-op when the pack was not migrated). */
+  const mirrorPack = (packId: string, apply: (id: string) => void) => {
+    try {
+      const service = ctx.plugins();
+      const id = packPluginId(packId);
+      if (service.get(id)) apply(id);
+    } catch {
+      // registry unavailable: the legacy store still holds the switch
+    }
+  };
   /** The cwd whose trusted `.pi/agents` joins the catalog: the payload's, else the focused session's. */
   const cwdOf = (p: Record<string, unknown>) => optional(p.cwd) ?? engine.currentCwd;
   const sessionCwd = (id: string) => {
@@ -203,20 +240,30 @@ export function expertsModule(ctx: HostContext): HostModule {
       };
       return result;
     },
-    // 能力包 (B1a): inspect one WorkBuddy package's installed contributions, switch them, or roll back.
-    capability_packs_list: () => capabilityPacks().list(),
+    // 能力包 (B1a / B1-12 D-9a): the old commands keep their shape but read and write the registry.
+    capability_packs_list: () => overlayPacks(capabilityPacks().list()),
     capability_packs_set_enabled: async (p) => {
-      const packs = capabilityPacks().setEnabled(text(p.id), bool(p.enabled));
+      const id = text(p.id);
+      const enabled = bool(p.enabled);
+      const packs = capabilityPacks().setEnabled(id, enabled); // legacy loaders still serve while legacyActive
+      mirrorPack(id, (pluginId) => ctx.plugins().setEnabled(pluginId, enabled));
       await engine.reload();
-      return packs;
+      return overlayPacks(packs);
     },
     capability_packs_set_contribution: async (p) => {
-      const packs = capabilityPacks().setContribution(text(p.id), contributionKind(p.kind), text(p.name), bool(p.enabled));
+      const id = text(p.id);
+      const kind = contributionKind(p.kind);
+      const name = text(p.name);
+      const enabled = bool(p.enabled);
+      const packs = capabilityPacks().setContribution(id, kind, name, enabled);
+      mirrorPack(id, (pluginId) => ctx.plugins().setComponentEnabled(pluginId, packComponent(kind, name), enabled));
       await engine.reload();
-      return packs;
+      return overlayPacks(packs);
     },
     capability_packs_remove: async (p) => {
-      const result = capabilityPacks().remove(text(p.id));
+      const id = text(p.id);
+      const result = capabilityPacks().remove(id);
+      mirrorPack(id, (pluginId) => ctx.plugins().uninstall(pluginId));
       await engine.reload();
       return result;
     },

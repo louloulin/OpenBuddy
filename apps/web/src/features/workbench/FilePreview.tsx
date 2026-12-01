@@ -100,7 +100,7 @@ export function FilePreview({ filename, content, onCopyText, docExtractor }: Fil
           <span className="file-preview__kind">{previewKindLabel(kind)}</span>
         </div>
         <div className="file-preview__media">
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          {/* 本地文件预览没有字幕轨 */}
           <audio className="file-preview__audio" src={content} controls>
             您的浏览器不支持音频预览。
           </audio>
@@ -117,7 +117,7 @@ export function FilePreview({ filename, content, onCopyText, docExtractor }: Fil
           <span className="file-preview__kind">{previewKindLabel(kind)}</span>
         </div>
         <div className="file-preview__media">
-          {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+          {/* 本地文件预览没有字幕轨 */}
           <video className="file-preview__video" src={content} controls>
             您的浏览器不支持视频预览。
           </video>

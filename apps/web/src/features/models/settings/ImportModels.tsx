@@ -26,6 +26,9 @@ export function ImportModels({ provider, hasKey, initial, existing, onClose, onI
   const [picked, setPicked] = useState<Set<string>>(() => new Set((initial ?? []).filter((m) => !existing.has(m.id)).map((m) => m.id)));
   const [query, setQuery] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  /** Loopback gateways (magpie) answer without a key. */
+  const keyOptional = provider.providerKind === "magpie";
+  const canFetchWithoutTyping = hasKey || keyOptional;
 
   const fetchList = async (key?: string) => {
     setBusy(true); setErr(null);
@@ -41,7 +44,7 @@ export function ImportModels({ provider, hasKey, initial, existing, onClose, onI
     }
   };
   // The saved key is used in the main process: nothing to type.
-  useEffect(() => { if (!initial && hasKey) void fetchList(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!initial && canFetchWithoutTyping) void fetchList(); }, []); // 依赖有意只列触发条件
 
   const shown = (list ?? []).filter((m) => !query.trim() || `${m.id} ${m.name ?? ""}`.toLowerCase().includes(query.trim().toLowerCase()));
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -50,7 +53,7 @@ export function ImportModels({ provider, hasKey, initial, existing, onClose, onI
   return (
     <div className="ms-import" aria-label="拉取模型">
       <div className="ms-import__bar">
-        {!hasKey && (
+        {!hasKey && !keyOptional && (
           <input className="ms-input" type="password" value={apiKey} placeholder="API Key（只用于这次拉取）" aria-label="API Key" onChange={(e) => setApiKey(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && apiKey.trim()) void fetchList(apiKey.trim()); }} />
         )}
         {list && list.length > 0 && (
@@ -61,7 +64,7 @@ export function ImportModels({ provider, hasKey, initial, existing, onClose, onI
         )}
         {list && list.length > 8 && <input className="ms-input" type="search" value={query} placeholder="筛选模型" aria-label="筛选模型" onChange={(e) => setQuery(e.target.value)} />}
         <span className="ms-import__spacer" />
-        <button type="button" className="ms-btn" disabled={busy || (!hasKey && !apiKey.trim())} onClick={() => void fetchList(hasKey ? undefined : apiKey.trim())}>
+        <button type="button" className="ms-btn" disabled={busy || (!canFetchWithoutTyping && !apiKey.trim())} onClick={() => void fetchList(hasKey ? undefined : apiKey.trim())}>
           {busy ? <Loader2 size={14} className="ms-spin" /> : <RefreshCw size={14} />}{list ? "重新获取" : "获取"}
         </button>
         <button type="button" className="ms-icon-btn" aria-label="关闭拉取" onClick={onClose}><X size={14} /></button>

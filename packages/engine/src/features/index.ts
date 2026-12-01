@@ -1,6 +1,7 @@
 export * from "./agent-settings.js";
 export * from "./artifacts.js";
 export * from "./checkpoints.js";
+export * from "./deck-export.js";
 export * from "./compact.js";
 export * from "./export.js";
 export * from "./transfer.js";

@@ -71,6 +71,8 @@ export function personaText(binding: Pick<ExpertBinding, "name" | "prompt" | "sk
 /** Registered in `BUILTIN_EXTENSIONS` (typed there; no import back into index.ts, to keep the graph acyclic). */
 export const persona = {
   id: "persona",
+  label: "专家人设",
+  description: "选中专家后，助手按这位专家的身份和专长工作，只用专家允许的工具",
   create(): ExtensionFactory {
     return (pi) => {
       pi.on("before_agent_start", (event, ctx) => {

@@ -1,0 +1,24 @@
+{
+  "name": "skill-marketplace-skill-installer",
+  "version": "5.11.3-wb.43806934.gecace0f7.h4094f2d5641e",
+  "description": "WorkBuddy bundled skill resource: marketplace-skill-installer.",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "category": "skill",
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "marketplace-skill-installer"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "marketplace-skill-installer",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "marketplace-skill-installer"
+    ]
+  }
+}

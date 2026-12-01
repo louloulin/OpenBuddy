@@ -1,0 +1,211 @@
+/* 进化中心 / 记忆与进化 / 对话内「已记住 · 用到经验」(20261130-buddy B3-5 / B3-9) */
+.evo-center {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 860px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 24px 40px;
+}
+.evo-center__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.evo-center__head-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
+}
+.evo-center__title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--wb-text-strong);
+}
+.evo-center__desc {
+  margin: 0;
+  font-size: 14px;
+  color: var(--wb-text-medium);
+}
+.evo-center__tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--wb-bg-tertiary);
+  border-radius: 10px;
+  align-self: flex-start;
+}
+.evo-center__tab {
+  padding: 6px 14px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--wb-text-medium);
+  font-size: 13px;
+  cursor: pointer;
+}
+.evo-center__tab--active {
+  background: var(--wb-bg-primary);
+  color: var(--wb-text-strong);
+}
+.evo-center__tab:focus-visible {
+  outline: 2px solid var(--wb-brand, #3b82f6);
+  outline-offset: 1px;
+}
+.evo-center__empty {
+  padding: 32px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--wb-text-weak, var(--wb-text-medium));
+}
+.evo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.evo-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--wb-bg-primary);
+  border: 1px solid var(--wb-border-weak, rgba(0, 0, 0, 0.06));
+}
+.evo-item--compact {
+  padding: 8px 12px;
+  align-items: center;
+  font-size: 13px;
+}
+.evo-item__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.evo-item__title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--wb-text-strong);
+}
+.evo-item__kind {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  background: var(--wb-bg-tertiary);
+  color: var(--wb-text-medium);
+}
+.evo-item__summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--wb-text-medium);
+}
+.evo-item__detail pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.evo-item__meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--wb-text-medium);
+}
+.evo-item__actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.evo-center .settings-btn--primary,
+.evo-settings .settings-btn--primary {
+  background: var(--wb-brand, #3b82f6);
+  border-color: var(--wb-brand, #3b82f6);
+  color: #fff;
+}
+.evo-log__subtitle {
+  margin: 16px 0 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--wb-text-strong);
+}
+.evo-settings__textarea {
+  width: 100%;
+  min-height: 120px;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--wb-border-weak, rgba(0, 0, 0, 0.12));
+  background: var(--wb-bg-primary);
+  color: var(--wb-text-strong);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+.evo-settings__row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--wb-text-medium);
+}
+.evo-settings__import {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.evo-settings__prompt {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--wb-bg-tertiary);
+  white-space: pre-wrap;
+  font-size: 12px;
+  max-height: 160px;
+  overflow: auto;
+}
+
+/* 对话内 (B3-9) */
+.evo-turn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.evo-turn .evo-turn-note {
+  margin-top: 0;
+}
+.evo-turn-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--wb-text-medium);
+}
+.evo-turn-note__undo {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--wb-brand, #3b82f6);
+  font-size: 12px;
+  cursor: pointer;
+}
+.evo-turn-note__undo:disabled {
+  color: var(--wb-text-medium);
+  cursor: default;
+}
+.evo-turn-used {
+  font-size: 12px;
+  color: var(--wb-text-medium);
+}

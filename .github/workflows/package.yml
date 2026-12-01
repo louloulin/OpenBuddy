@@ -311,5 +311,13 @@ jobs:
             fi
           fi
 
-          find installers -type f \( -name '*.dmg' -o -name '*.exe' \) -print0 \
+          # 自动更新清单：把各平台安装包的 sha256/size 汇总成 latest.json。
+          # 正式发布走 releases/latest/download/latest.json；预发布由客户端经 API 解析。
+          channel=$([ "$PRERELEASE" = "true" ] && echo beta || echo stable)
+          version="$(node -p "require('./package.json').version")"
+          node scripts/generate-update-manifest.mjs \
+            --dir installers --repo "$GH_REPO" --tag "$tag" \
+            --version "$version" --channel "$channel" --notes "$INPUT_NOTES"
+
+          find installers -type f \( -name '*.dmg' -o -name '*.exe' -o -name 'latest.json' -o -name '*.sha256' \) -print0 \
             | xargs -0 -r gh release upload "$tag" --clobber

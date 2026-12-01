@@ -11,6 +11,9 @@ import { runArtifactFlows } from './lib/artifact-flows.mjs';
 import { startFakeGateway } from './lib/fake-gateway.mjs';
 import { runAutomationFlows } from './lib/automation-flows.mjs';
 import { runSettingsFlows } from './lib/settings-flows.mjs';
+import { openSettings, closeSettings } from './lib/settings-window.mjs';
+import { runPluginFlows } from './lib/plugin-flows.mjs';
+import { runCreatorFlows } from './lib/creator-flows.mjs';
 import { appFlowReply, runAppFlows } from './lib/app-flows.mjs';
 import { runWave2Flows } from './lib/wave2-flows.mjs';
 
@@ -296,7 +299,7 @@ try {
   // 开发辅助：只跑 wave2 断言（跳过前面的长基线段），用于快速迭代。正式验收不带此环境变量。
   if (process.env.WAVE2_ONLY === '1') {
     await choose('Fixture A');
-    await runWave2Flows({ page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() });
+    await runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() });
     console.log('WAVE2_ONLY_PASS', checks.length);
     await writeFile('release/electron-ui-check-only.json', JSON.stringify({ checks, consoleErrors }, null, 2));
     await app.close().catch(() => {}); app = undefined;
@@ -591,63 +594,63 @@ try {
       b: { message: { author: { role: 'assistant' }, content: { content_type: 'text', parts: ['进度如下…'] } } },
     },
   }]));
-  const settingsBtn = page.getByRole('button', { name: '设置', exact: true }).first();
-  await settingsBtn.click();
-  await page.getByText('数据管理', { exact: true }).first().click();
-  await page.getByText('导入外部会话', { exact: true }).waitFor({ timeout: 15000 });
-  await page.getByRole('textbox', { name: '会话导出文件路径' }).fill(chatgptExport);
-  await page.getByRole('button', { name: '读取', exact: true }).click();
-  await page.getByText('季度复盘', { exact: true }).waitFor({ timeout: 15000 });
-  await page.getByText('ChatGPT 导出', { exact: true }).waitFor();
-  await page.screenshot({ path: 'release/ui-import-conversations.png' });
-  await page.getByRole('button', { name: /导入 1 个会话/ }).click();
-  await page.getByText(/已导入 1 个会话到工作区/).waitFor({ timeout: 20000 });
+  // B0-3：设置开在独立窗口（holistic 宿主）；浏览器/旧宿主回退到遮罩。后续断言用返回的 page。
+  const importSettings = await openSettings({ app, page, section: '数据管理' });
+  const importPage = importSettings.page;
+  await importPage.getByText('导入外部会话', { exact: true }).waitFor({ timeout: 15000 });
+  await importPage.getByRole('textbox', { name: '会话导出文件路径' }).fill(chatgptExport);
+  await importPage.getByRole('button', { name: '读取', exact: true }).click();
+  await importPage.getByText('季度复盘', { exact: true }).waitFor({ timeout: 15000 });
+  await importPage.getByText('ChatGPT 导出', { exact: true }).waitFor();
+  await importPage.screenshot({ path: 'release/ui-import-conversations.png' });
+  await importPage.getByRole('button', { name: /导入 1 个会话/ }).click();
+  await importPage.getByText(/已导入 1 个会话到工作区/).waitFor({ timeout: 20000 });
   const imported = await readdir(init.cwd).catch(() => []);
   const importedFile = imported.find((name) => name.startsWith('季度复盘') && name.endsWith('.md'));
   assert.ok(importedFile, 'the imported conversation is written as markdown');
   const importedText = await readFile(join(init.cwd, importedFile), 'utf8');
   assert.match(importedText, /## 用户/);
-  checkpoint('an external conversation imports as workspace markdown', { file: importedFile });
-  await page.getByRole('button', { name: '关闭' }).first().click().catch(() => {});
+  checkpoint('an external conversation imports as workspace markdown', { file: importedFile, separateWindow: importSettings.separate });
+  await closeSettings({ mainPage: page, settingsPage: importPage, separate: importSettings.separate });
 
   // G2-4: the security centre lists the installed skills and can review them statically.
-  await page.getByRole('button', { name: '设置', exact: true }).first().click();
-  await page.getByText('安全中心', { exact: true }).first().click();
-  await page.getByText('受保护路径', { exact: true }).waitFor({ timeout: 15000 });
-  await page.getByRole('tab', { name: '技能审查' }).click();
-  await page.getByText('技能安全审查', { exact: true }).waitFor({ timeout: 15000 });
+  const securitySettings = await openSettings({ app, page, section: '安全中心' });
+  const settingsPage = securitySettings.page;
+  await settingsPage.getByText('受保护路径', { exact: true }).waitFor({ timeout: 15000 });
+  await settingsPage.getByRole('tab', { name: '技能审查' }).click();
+  await settingsPage.getByText('技能安全审查', { exact: true }).waitFor({ timeout: 15000 });
   // 平台工具策略 (UP-3.2) 在「工具管控」页签里：切回去再断言。
-  await page.locator('.sec-tabs').getByRole('tab').filter({ hasText: '工具管控' }).click();
-  const policyCard = page.getByLabel('平台工具策略');
+  await settingsPage.locator('.sec-tabs').getByRole('tab').filter({ hasText: '工具管控' }).click();
+  const policyCard = settingsPage.getByLabel('平台工具策略');
   await policyCard.waitFor({ timeout: 15000 });
   await policyCard.scrollIntoViewIfNeeded().catch(() => {});
   const policyText = (await policyCard.innerText()).replace(/\s+/g, ' ');
   assert.ok(policyText.includes('真实交易'), 'platform deny is shown in the security centre');
-  await page.screenshot({ path: 'release/ui-tool-policy.png' });
+  await settingsPage.screenshot({ path: 'release/ui-tool-policy.png' });
   checkpoint('the security centre shows the platform tool policy (UP-3.2)', { text: policyText.slice(0, 60) });
-  await page.screenshot({ path: 'release/ui-security-skills.png' });
+  await settingsPage.screenshot({ path: 'release/ui-security-skills.png' });
   checkpoint('the security centre shows the tool rules and the skill review card', {});
 
-  await runSettingsFlows({ page, assert, checkpoint });
+  await runSettingsFlows({ page: settingsPage, assert, checkpoint });
   // G2-1: five sections, keyboard reachable; the sandbox policy is editable for real.
   // 只看安全中心自己的 tablist（页面上可能还挂着别的页签）。
-  const secTabs = page.locator('.sec-tabs').getByRole('tab');
+  const secTabs = settingsPage.locator('.sec-tabs').getByRole('tab');
   const tabNames = await secTabs.allInnerTexts();
   assert.deepEqual(tabNames, ['工具管控', '沙箱与网络', '技能审查', '审计日志', '系统授权']);
   await secTabs.filter({ hasText: '沙箱与网络' }).click();
-  await page.getByText('沙箱与网络策略', { exact: true }).waitFor();
-  const fileInput = page.getByPlaceholder('允许写入的路径片段，例如 /work/output');
+  await settingsPage.getByText('沙箱与网络策略', { exact: true }).waitFor();
+  const fileInput = settingsPage.getByPlaceholder('允许写入的路径片段，例如 /work/output');
   await fileInput.fill('/work/output');
-  const fileGroup = page.locator('.sec-sandbox__group').first();
+  const fileGroup = settingsPage.locator('.sec-sandbox__group').first();
   await fileGroup.getByRole('button', { name: '添加' }).click();
-  await page.waitForFunction(() => document.body.innerText.includes('/work/output'), undefined, { timeout: 10000 });
+  await settingsPage.waitForFunction(() => document.body.innerText.includes('/work/output'), undefined, { timeout: 10000 });
   await secTabs.filter({ hasText: '审计日志' }).click();
-  await page.getByText('审计日志', { exact: true }).first().waitFor();
-  await page.screenshot({ path: 'release/ui-security-audit.png' });
+  await settingsPage.getByText('审计日志', { exact: true }).first().waitFor();
+  await settingsPage.screenshot({ path: 'release/ui-security-audit.png' });
   await secTabs.filter({ hasText: '系统授权' }).click();
-  await page.getByText('麦克风', { exact: true }).waitFor();
+  await settingsPage.getByText('麦克风', { exact: true }).waitFor();
   checkpoint('the security centre exposes the sandbox policy and the audit log', { tabs: tabNames });
-  await page.getByRole('button', { name: '关闭' }).first().click().catch(() => {});
+  await closeSettings({ mainPage: page, settingsPage, separate: securitySettings.separate });
 
   // G1-17: 设计风格 chip sits after the model selector and lands in the prompt as a
   // prefix. This runs last because it opens a new task, which resets the current
@@ -740,8 +743,31 @@ try {
     return { gradient: slot ? getComputedStyle(slot).backgroundImage : '' };
   });
   assert.match(homeSkin.gradient, /linear-gradient/);
+  // B0-9：侧栏导航项 32px / r8 / 14px；首页输入卡编辑区行高 26px、发送键 32px；中文字体苹方优先。
+  const b09 = await page.evaluate(() => {
+    const nav = document.querySelector('.sidebar__nav-item');
+    const input = document.querySelector('.wb-composer--home .wb-composer__input');
+    const send = document.querySelector('.wb-composer--home .wb-composer__send');
+    const navStyle = nav ? getComputedStyle(nav) : null;
+    const inputStyle = input ? getComputedStyle(input) : null;
+    const sendStyle = send ? getComputedStyle(send) : null;
+    return {
+      navHeight: navStyle?.height ?? '',
+      navRadius: navStyle?.borderRadius ?? '',
+      navFont: navStyle?.fontSize ?? '',
+      inputLineHeight: inputStyle?.lineHeight ?? '',
+      sendSize: sendStyle ? [sendStyle.width, sendStyle.height] : [],
+      bodyFont: getComputedStyle(document.body).fontFamily,
+    };
+  });
+  assert.equal(b09.navHeight, '32px');
+  assert.match(b09.navRadius, /^8px/);
+  assert.equal(b09.navFont, '14px');
+  assert.equal(b09.inputLineHeight, '26px');
+  assert.deepEqual(b09.sendSize, ['32px', '32px']);
+  assert.ok(b09.bodyFont.startsWith('"PingFang SC"') || b09.bodyFont.startsWith('PingFang SC'), `中文字体应苹方优先，实测 ${b09.bodyFont}`);
   await page.screenshot({ path: 'release/ui-composer-home.png' });
-  checkpoint('the home composer keeps the WorkBuddy gradient input slot', homeSkin);
+  checkpoint('B0-9 numbers: nav 32/r8/14, home input line-height 26, send 32, PingFang first', b09);
   // 20261128-ui §7.6: a tool row expands in place; the right panel never opens for it.
   {
     const priorMode = await call('permission_mode_get').catch(() => null);
@@ -879,9 +905,11 @@ try {
   // 20261128-ui wave2：§7.1/7.2/7.3/7.4/7.5/7.7、§8、§9.1/9.2、§10.1/10.2/10.5/10.6、§11/12 专项走查。
   // 加一个总时限，避免某个卡死的渲染进程把整轮走查拖住（超时即失败并落 failed.json）。
   await Promise.race([
-    runWave2Flows({ page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() }),
+    runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() }),
     new Promise((_, reject) => setTimeout(() => reject(new Error('wave2 flows timed out after 480s')), 480000)),
   ]);
+  await runPluginFlows({ page, assert, checkpoint });
+  await runCreatorFlows({ page, assert, checkpoint });
   const ipcAudit = await app.evaluate(() => globalThis.__ipcAudit);
   assert.deepEqual(consoleErrors, []);
   await writeFile('release/electron-ui-check.json', JSON.stringify({ mode: 'Electron bootstrap imports supplied main in isolated profile; not installation verification', main, artifact, artifactSha256, profile, checks, ipcAudit, requestSummary: requests.map(({ provider, model, input }) => ({ provider, model, reasoningEffort: input.reasoning_effort, imageCount: input.messages.flatMap(message => Array.isArray(message.content) ? message.content : []).filter(part => part.type === 'image_url').length })), screenshot: 'release/electron-ui-check.png', consoleErrors }, null, 2));

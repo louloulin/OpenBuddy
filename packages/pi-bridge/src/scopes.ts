@@ -14,7 +14,9 @@ export type Scope = 'sessions:read' | 'sessions:write' | 'approve'
 const DENIED_COMMANDS = new Set([
   // Desktop-native capabilities: a phone has its own shell for these.
   'window_minimize', 'window_toggle_maximize', 'window_close', 'window_is_maximized',
-  'window_edit', 'dialog_open', 'dialog_save', 'dialog_ask', 'open_path', 'open_url',
+  'window_edit', 'window_open_session', 'window_open_quick', 'window_open_artifact', 'window_open_settings',
+  'quick_shortcut_get', 'quick_shortcut_set',
+  'dialog_open', 'dialog_save', 'dialog_ask', 'open_path', 'open_url',
   // Pairing management belongs to the desktop window, not to a paired phone.
   'mobile_pair_start', 'mobile_devices_list', 'mobile_device_revoke',
   'reveal_in_folder', 'clipboard_write_text', 'clipboard_save_image',
@@ -22,10 +24,13 @@ const DENIED_COMMANDS = new Set([
   'mcp_config_path', 'mcp_auth_trigger',
   // Filesystem writes stay on the machine that owns the disk. v1 is read-only
   // for content (read_text_file / list_dir / browse_directory are allowed).
-  'write_text_file', 'export_text_file', 'artifact_save',
+  'write_text_file', 'export_text_file', 'artifact_save', 'deck_export',
   'agent_extensions_add', 'agent_extensions_remove', 'apps_install_package', 'agents_delete',
   'agents_save', 'experts_set_roots', 'skills_add', 'skills_remove',
   'mcp_upsert', 'mcp_delete', 'mcp_config_save',
+  // 统一插件体系 (20261130-buddy B1-4/B1-9/B1-12): install / uninstall / trust and import are desktop
+  // management that writes the plugin store or the user's mcp.json. Reads stay available on the phone.
+  'plugins_action', 'marketplace_action', 'plugins_export', 'mcp_import_apply', 'plugin_draft_write',
 ])
 
 /**
@@ -46,6 +51,16 @@ const READ_COMMANDS = new Set([
   'checkpoint_list', 'checkpoint_read', 'artifacts_list', 'files_search', 'session_search',
   'notification_prefs_get', 'agent_extensions_list', 'agent_export_html',
   'automations_snapshot',
+  // 统一插件体系 (20261130-buddy B1-4/B1-9/B1-10/B1-13): list / preflight / usage are read surfaces;
+  // plugin management actions and file writes are desktop-only (see DENIED_COMMANDS).
+  'plugins_list', 'plugins_inspect', 'plugins_usage_get', 'marketplace_list',
+  'mcp_import_scan', 'mcp_project_list', 'session_toggles_get',
+  // 自我进化 (20261130-buddy B3-1/B3-3): signal / candidate / history reads.
+  'evolution_signals_list', 'evolution_candidates_list', 'evolution_history_list',
+  'memory_profile_get', 'memory_import_prompt',
+  // 插件工作室读接口与发现页 (B2-6 / B4-4 / B4-6).
+  'plugin_drafts_list', 'plugin_draft_get', 'plugin_draft_read', 'plugin_draft_validate',
+  'discover_feed', 'mcp_expose_get',
 ])
 
 export const APPROVE_COMMANDS = new Set(['agent_resolve_permission', 'agent_resolve_ui', 'agent_resolve_question', 'folder_trust_respond'])

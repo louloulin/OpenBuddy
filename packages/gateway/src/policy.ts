@@ -1,4 +1,4 @@
-import type { Scope } from './auth.js'
+import type { Scope } from './scope.js'
 
 /**
  * The scope list, restated here on purpose: `auth.ts` imports the store,

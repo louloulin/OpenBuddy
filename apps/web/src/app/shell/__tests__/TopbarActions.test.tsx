@@ -49,3 +49,34 @@ describe("actual session fork", () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringContaining("复制会话失败"))); expect(opened).not.toHaveBeenCalled();
   });
 });
+describe("做成插件 (20261130-buddy B2-5)", () => {
+  it("把会话摘要和做插件胶囊预填到首页，然后回首页", async () => {
+    const { useSkillChipStore } = await import("@/features/composer/skill-chip-store");
+    const { useSessionsStore, HOME_DRAFT_KEY } = await import("@/features/sessions/state/sessions-store");
+    useSkillChipStore.setState({ pending: null });
+    useSessionStore.setState({
+      streaming: false,
+      messages: [{ id: "u1", role: "user", complete: true, parts: [{ kind: "text", text: "整理周报" }] }],
+    } as never);
+    const goHome = vi.fn();
+    render(<TopbarActions sessionId="s1" title="周报" onMakePlugin={goHome} />);
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "做成插件" }));
+    expect(goHome).toHaveBeenCalledTimes(1);
+    const pending = useSkillChipStore.getState().pending;
+    expect(pending?.skill).toBe("plugin-creator");
+    expect(pending?.text).toContain("1. 整理周报");
+    expect(useSessionsStore.getState().drafts[HOME_DRAFT_KEY]).toBe(pending?.text);
+  });
+
+  it("会话为空时提示，不跳转", () => {
+    useSessionStore.setState({ streaming: false, messages: [] } as never);
+    const goHome = vi.fn();
+    const toast = vi.fn();
+    render(<TopbarActions sessionId="s1" title="空" onMakePlugin={goHome} onToast={toast} />);
+    fireEvent.click(screen.getByRole("button", { name: "更多操作" }));
+    fireEvent.click(screen.getByRole("button", { name: "做成插件" }));
+    expect(goHome).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("会话为空，先完成一次任务再做成插件");
+  });
+});

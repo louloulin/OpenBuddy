@@ -14,7 +14,7 @@ export function openHubAt(tab: MarketTab) {
 /**
  * 专家·技能·连接器 (pii W0.2/W0.3, U7.6). Catalog tabs follow the FeatureRegistry: a catalog
  * the host does not serve is not shown. The former 技能与 MCP page supplies the management
- * views: installed skills (技能), MCP configuration and OAuth (连接器) and trusted extensions (扩展).
+ * views: installed skills (技能), MCP configuration and OAuth (连接器) and the 插件 page (with trusted extensions folded in, 20261130-buddy B1-12).
  */
 export function ExpertsHub({ cwd, sessionId, onGoHome, onToast }: { cwd?: string; sessionId?: string; onGoHome?: () => void; onToast?: (message: string) => void }) {
   const caps = useCapabilitySnapshot();
@@ -25,7 +25,8 @@ export function ExpertsHub({ cwd, sessionId, onGoHome, onToast }: { cwd?: string
       onGoHome={onGoHome}
       onToast={onToast}
       initialTab={initialTab}
-      available={{ experts: on("experts-catalog"), mine: on("experts-mine"), skillsCatalog: on("skills-catalog"), connectorsCatalog: on("connectors-catalog"), prompts: on("prompts-manage") }}
+      sessionId={sessionId}
+      available={{ experts: on("experts-catalog"), mine: on("experts-mine"), skillsCatalog: on("skills-catalog"), connectorsCatalog: on("connectors-catalog"), prompts: on("prompts-manage"), plugins: on("plugins-manage") }}
       renderManagement={(kind, pills) => <AgentResourcesPanel key={kind} cwd={cwd} sessionId={sessionId} onToast={onToast} section={kind} header={pills} />}
     />
   );

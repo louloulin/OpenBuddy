@@ -6,6 +6,7 @@ import { assessCommand } from "./command-risk.js";
 import { policyViolation, type SandboxPolicy } from "./sandbox-policy.js";
 import type { AuditLog } from "./audit-log.js";
 import { scanToolContent, toolContentText, withheldNotice, type ToolContentRisk } from "./tool-content-risk.js";
+import { toolHint } from "./tool-hints.js";
 // The event port moved to @openbuddy/kernel (20261115-md R2); re-exported for existing importers.
 export type { Emit };
 type Reason = "resolved" | "cancelled" | "timeout";
@@ -93,6 +94,8 @@ const READ_ONLY = ["read", "grep", "find", "ls"];
  * tool of that name is the enabled built-in itself (`builtinTool`). They still pass this gate.
  */
 export const SESSION_ONLY_TOOLS = ["ob_todo"];
+/** Read-only built-in tools (B3-3 `ob_conversation_search` reads the user's own saved sessions): auto mode approves them like `read`. */
+export const BUILTIN_READ_ONLY_TOOLS = ["ob_conversation_search"];
 /** The input field a rule pattern is matched against, per tool. */
 function subject(toolName: string, input: unknown): string {
   const value = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
@@ -204,11 +207,16 @@ export class Permissions {
     const config = this.settings.config.read();
     const rule = this.rule(toolName, input);
     if (rule?.action === "deny") return false;
+    // B1-9: a tool annotated destructiveHint always asks — only the unattended automation grant skips it.
+    const hint = toolHint(sessionId, toolName);
+    if (hint?.destructive) return this.sessionAll.has(sessionId) ? true : undefined;
     if (this.sessionAll.has(sessionId) || rule?.action === "allow" || config.permissionMode === "always-approve")
       return true;
     if (SESSION_ONLY_TOOLS.includes(toolName) && this.builtinTool(sessionId, toolName)) return true;
     if (this.sessionAllow.get(sessionId)?.has(toolName)) return true;
-    const readonly = (name: string) => READ_ONLY.includes(name) || (config.readonlyTools ?? []).includes(name);
+    const readonly = (name: string) =>
+      READ_ONLY.includes(name) || (config.readonlyTools ?? []).includes(name) || hint?.readOnly === true ||
+      (BUILTIN_READ_ONLY_TOOLS.includes(name) && this.builtinTool(sessionId, name));
     if (config.permissionMode === "auto" && readonly(toolName))
       return true;
     return undefined;
@@ -271,7 +279,9 @@ export class Permissions {
       });
       return { allow: decided };
     }
-    return this.ask(sessionId, toolCallId, toolName, input, destructiveInfo(toolName, input));
+    // A destructiveHint tool gets the destructive card (no 始终允许).
+    const destructive = destructiveInfo(toolName, input) ?? (toolHint(sessionId, toolName)?.destructive ? {} : undefined);
+    return this.ask(sessionId, toolCallId, toolName, input, destructive);
   }
   /** The path / command a call touches, for the audit log. */
   private subjectOf(toolName: string, input: unknown): string {

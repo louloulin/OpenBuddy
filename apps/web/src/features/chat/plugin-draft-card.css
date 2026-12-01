@@ -1,0 +1,22 @@
+/* AI2UI 插件草稿卡 (20261130-buddy §7.3 / B2-4)。 */
+.plugin-draft { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.75rem; padding: 0.75rem 0.875rem; border: 0.0625rem solid var(--wb-border-default); border-radius: 0.75rem; background: var(--wb-bg-primary); }
+.plugin-draft__head { display: flex; align-items: center; gap: 0.625rem; }
+.plugin-draft__icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.5rem; background: var(--wb-bg-secondary); color: var(--wb-text-medium); }
+.plugin-draft__title { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; flex: 1; }
+.plugin-draft__title strong { font-size: 0.875rem; color: var(--wb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-draft__meta { font-size: 0.6875rem; color: var(--wb-text-tertiary); }
+.plugin-draft__badge { flex: none; padding: 0.125rem 0.5rem; border-radius: var(--wb-radius-pill); font-size: 0.6875rem; background: var(--wb-bg-secondary); color: var(--wb-text-medium); }
+.plugin-draft__badge--err { background: var(--wb-status-error-soft); color: var(--wb-status-error); }
+.plugin-draft__desc { margin: 0; font-size: 0.75rem; color: var(--wb-text-medium); }
+.plugin-draft__rows { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; margin: 0; font-size: 0.75rem; }
+.plugin-draft__rows dt { color: var(--wb-text-tertiary); }
+.plugin-draft__rows dd { margin: 0; color: var(--wb-text-medium); word-break: break-word; }
+.plugin-draft__issues { margin: 0.25rem 0 0; padding-left: 1rem; color: var(--wb-text-tertiary); }
+.plugin-draft__issue--err { color: var(--wb-status-error); }
+.plugin-draft__trial { margin: 0.25rem 0 0; color: var(--wb-text-tertiary); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.plugin-draft__actions { display: flex; flex-wrap: wrap; gap: 0.375rem; justify-content: flex-end; }
+.plugin-draft__btn { padding: 0.25rem 0.625rem; border: 0.0625rem solid var(--wb-border-default); border-radius: var(--wb-radius-pill); background: var(--wb-bg-primary); color: var(--wb-text-medium); font-size: 0.75rem; cursor: pointer; }
+.plugin-draft__btn:hover:not(:disabled) { background: var(--wb-bg-hover); color: var(--wb-text-strong); }
+.plugin-draft__btn:disabled { opacity: 0.6; cursor: default; }
+.plugin-draft__btn--primary { border-color: transparent; background: var(--wb-text-strong); color: var(--wb-bg-primary); }
+.plugin-draft__btn--primary:hover:not(:disabled) { background: var(--wb-text-strong); color: var(--wb-bg-primary); opacity: 0.9; }

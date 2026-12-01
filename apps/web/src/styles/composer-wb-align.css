@@ -236,3 +236,7 @@
 /* §7.4 输入卡上方稳定停靠容器（DecisionDock 挂载点）；空时不占高度，不影响原输入卡布局。 */
 .wb-composer-dock { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .wb-composer-dock:empty { display: none; }
+
+/* 20261130-buddy B0-9：首页输入卡实测值——编辑区行高 26px、发送键 32px（grok.css 给的是 1.55 / 34px）。 */
+.wb-composer--home .wb-composer__input { line-height: 26px; }
+.wb-composer--home .wb-composer__send { width: 32px; height: 32px; }

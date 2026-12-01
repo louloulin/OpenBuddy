@@ -18,10 +18,7 @@ import { PromptsService } from "@openbuddy/services/prompts/prompts";
 import { UsageService } from "@openbuddy/services/usage/usage";
 import { BudgetService } from "@openbuddy/services/usage/budgets";
 import { ProjectsService } from "@openbuddy/services/projects/projects";
-import { buildAppPrompt } from "@openbuddy/services/apps/prompt";
-import { readAppEntry } from "@openbuddy/services/apps/manifest";
-import { collectApps, type InstalledPackage } from "@openbuddy/services/apps/catalog";
-import { AppUsageStore, usageKey } from "@openbuddy/services/apps/usage";
+import type { AppUsageStore } from "@openbuddy/services/apps/usage";
 import type { Settings } from "@openbuddy/services/settings/settings";
 import { Permissions, type Emit } from "./permissions/permissions.js";
 import { AuditLog } from "./permissions/audit-log.js";
@@ -39,6 +36,7 @@ import * as pool from "./session-pool.js";
 import * as catalog from "./session-catalog.js";
 import { SessionSearchIndex } from "./session-search.js";
 import * as features from "./features/index.js";
+import * as extPackages from "./features/extension-packages.js";
 
 export { slimEvent, smallArgs, partialToolArgs } from "./event-pipeline.js";
 export { deriveTitle } from "./titles.js";
@@ -80,6 +78,10 @@ export class PiEngine {
   /** @internal */ extensionErrors: Array<{ path: string; error: string }> = [];
   /** The extension configuration changed: the next session open must reload modules from disk (W2.6). */
   /** @internal */ extensionsDirty = false;
+  /** Skills 打通 (B1-10)：宿主注入的同名技能屏蔽目录，见 EngineContext.skillShadows。 */
+  /** @internal */ skillShadows?: (cwd: string) => readonly string[];
+  /** 统一插件 (B1-1a)：宿主注入的已信任插件 extension 路径。 */
+  /** @internal */ pluginExtensionPaths?: () => readonly string[];
   private cwd: string;
   /** @internal */ inbox: string;
   /** @internal */ sessionDir: string;
@@ -287,6 +289,7 @@ export class PiEngine {
   checkpointRestore(id: string, path: string, hash: string | null) { return features.checkpointRestore(this, id, path, hash); }
   turnRevert(id: string, toolCallIds: string[], opts: { skip?: string[]; force?: boolean } = {}) { return features.turnRevert(this, id, toolCallIds, opts); }
   artifactSave(id: string, path: string, content: string, origin: "user" | "apply" = "user") { return features.artifactSave(this, id, path, content, origin); }
+  deckExport(id: string, deckPath: string, format: features.DeckExportFormat) { return features.deckExport(this, id, deckPath, format); }
   setMode(id: string, mode: AgentMode) { return features.setMode(this, id, mode); }
   mode(id: string): AgentMode { return features.mode(this, id); }
   abortRetry(id: string) { return runtime.abortRetry(this, id); }
@@ -452,7 +455,7 @@ export class PiEngine {
     // without a session only the app-managed list exists.
     const skillEntries = focused
       ? focused.session.resourceLoader.getSkills().skills
-      : this.skills.active(this.currentCwd);
+      : pool.withoutShadowed(this.skills.active(this.currentCwd), pool.shadowedSkills(this, this.currentCwd));
     const skills = skillEntries.map((s) => ({
       name: `skill:${s.name}`,
       description: s.description,
@@ -470,259 +473,56 @@ export class PiEngine {
     return [...builtins, ...skills, ...extensions];
   }
   extensionsConfig() {
-    const c = this.settings.config.read();
-    return {
-      enabled: c.extensionsEnabled ?? false,
-      paths: c.extensionPaths ?? [],
-      disabled: c.extensionDisabled ?? [],
-      projectTrusted: this.trusted(this.currentCwd),
-    };
+    return extPackages.extensionsConfig(this);
   }
-  /** 扩展包 (W2.6 P2 / S14): Pi's DefaultPackageManager, one per cwd, progress on the event bus. */
-  /**
-   * 每个 cwd 一个包管理器；它持有的 SettingsManager 在创建时读一次设置，
-   * 所以安装/卸载/更新后整表清空，免得别的 cwd 读到旧包列表（UP-2.5 实测）。
-   */
-  private packageManagers = new Map<string, DefaultPackageManager>();
-  private packageManager(cwd = this.currentCwd) {
-    let manager = this.packageManagers.get(cwd);
-    if (!manager) {
-      manager = new DefaultPackageManager({
-        cwd,
-        agentDir: this.settings.dir,
-        settingsManager: this.settings.pi.manager(this.trusted(cwd)),
-        // 桌面没有终端：git/npm 输出收进错误信息、git 不弹凭据提示（否则只剩 "failed with code 128"，§1.14）。
-        commandOutput: "capture",
-      });
-      manager.setProgressCallback((event) => this.emit("agent://extension-progress", event));
-      this.packageManagers.set(cwd, manager);
-    }
-    return manager;
-  }
+  /** 扩展包 (W2.6 P2 / S14): Pi 的 DefaultPackageManager，每个 cwd 一个；见 features/extension-packages.ts。 */
+  /** @internal */ packageManagers = new Map<string, DefaultPackageManager>();
+  /** 应用使用统计缓存 (U5)。 */
+  /** @internal */ appUsage?: AppUsageStore;
   extensionPackages(cwd?: string) {
-    const configured = this.settings.pi.manager(this.trusted(cwd ?? this.currentCwd)).getPackages();
-    return features.withPackageFilters(this.packageManager(cwd).listConfiguredPackages(), configured);
+    return extPackages.extensionPackages(this, cwd);
   }
-  /**
-   * 当前应用的根 prompt (20261127-upup U4)。
-   *
-   * 应用身份与边界比单次场景更稳定，放在 system prompt 里而不是每条用户消息里。
-   * 只读配置与包 manifest；没有选择应用 / 包已卸载时返回 undefined（不注入）。
-   */
   appPrompt(cwd?: string): string | undefined {
-    const id = this.settings.config.read().currentAppId;
-    if (!id) return undefined;
-    const entry = this.appCatalog(cwd).apps.find((app) => app.id === id);
-    return entry ? buildAppPrompt(entry) : undefined;
+    return extPackages.appPrompt(this, cwd);
   }
-  /** 已安装应用 (U5)：与宿主 `apps_list` 同一份 `collectApps()`。 */
   appCatalog(cwd?: string) {
-    const packages = this.extensionPackages(cwd) as InstalledPackage[];
-    return { apps: collectApps(packages), packages };
+    return extPackages.appCatalog(this, cwd);
   }
-  private appUsage?: AppUsageStore;
-  /**
-   * 应用使用统计 (U5 / UP-6.4)：按工具的来源包（Pi `ToolInfo.sourceInfo.source`）记最近使用日。
-   * 内置工具与本地扩展没有包来源，不记；任何异常都吞掉（统计绝不影响一次工具调用）。
-   */
   recordToolUse(slot: Slot, toolName: string): void {
-    try {
-      const cache = (slot.toolSources ??= new Map<string, string | null>());
-      let source = cache.get(toolName);
-      if (source === undefined) {
-        const info = slot.session.getAllTools().find((tool) => tool.name === toolName);
-        const packages = this.extensionPackages(slot.session.sessionManager.getCwd()) as InstalledPackage[];
-        const where = info?.sourceInfo;
-        // 先按 Pi 记的包来源匹配；本地/改写过的来源再按扩展文件是否在包目录里匹配。
-        const inside = (path: string | undefined, dir: string | undefined) => !!path && !!dir && (path === dir || path.startsWith(`${dir}/`));
-        const pkg = where
-          ? packages.find((item) => item.source === where.source) ??
-            packages.find((item) => inside(where.path, item.installedPath) || inside(where.baseDir, item.installedPath))
-          : undefined;
-        source = pkg ? usageKey(pkg) : null;
-        cache.set(toolName, source);
-      }
-      if (source) (this.appUsage ??= new AppUsageStore(this.settings.dir)).touch(source);
-    } catch {
-      /* 统计失败不影响工具调用 */
-    }
+    extPackages.recordToolUse(this, slot, toolName);
   }
-  /** 包资源开关 (S17): write Pi's object-form filters, then rebuild sessions so loading changes apply. */
-  async setExtensionPackageResources(source: string, resources: ExtensionPackageFilters, cwd?: string) {
-    const root = cwd ?? this.currentCwd;
-    await features.setPackageFilters(this, source, resources, root);
-    this.packageManagers.delete(root);
-    return this.extensionPackages(cwd);
+  setExtensionPackageResources(source: string, resources: ExtensionPackageFilters, cwd?: string) {
+    return extPackages.setExtensionPackageResources(this, source, resources, cwd);
   }
-  async installExtensionPackage(source: string, cwd?: string) {
-    // 本地路径统一成绝对路径再入库：Pi 会把相对路径按当时 cwd 记下来，换个目录就解析不到，
-    // 包装上了却不加载（20261126-upup UP-0 实测）。npm: / git: 这类来源原样保留。
-    const raw = source.trim();
-    // `file://` 也当本地路径：Pi 的包记录只认路径，不认 URL。
-    const normalized = /^file:\/\//i.test(raw)
-      ? resolve(decodeURIComponent(raw.replace(/^file:\/\/+/i, "/")))
-      : /^(npm:|git:|https?:|ssh:|github:)/i.test(raw)
-        ? raw
-        : resolve(raw);
-    await this.packageManager(cwd).installAndPersist(normalized);
-    // Pi 把本地包按"安装时的 cwd"记成相对路径，换一个会话 cwd 就解析不到，
-    // 于是包记录在、扩展永远不加载（20261126-upup UP-0 实测：packages 里是
-    // `../../../../../..//Users/...`）。这里把这一条改回绝对路径后重载。
-    try {
-      const manager = this.settings.pi.manager(this.trusted(cwd ?? this.currentCwd));
-      const entries = manager.getPackages() as Array<string | { source: string }>;
-      const isLocal = (entry: string | { source: string }) =>
-        !/^(npm:|git:|https?:|ssh:|github:|file:)/i.test(typeof entry === "string" ? entry : entry.source);
-      const absolute = normalized;
-      const next = entries.map((entry) => {
-        const source = typeof entry === "string" ? entry : entry.source;
-        if (!isLocal(entry)) return entry;
-        // 同一个包的相对写法：以 packages/<name> 结尾就认作它。
-        const tail = absolute.split(/[\\/]/).slice(-2).join("/");
-        return source.endsWith(tail) ? absolute : entry;
-      });
-      manager.setPackages(next as never);
-    } catch { /* 兼容性兜底：改不动就按 Pi 原样，至少记录存在 */ }
-    this.packageManagers.clear();
-    this.extensionsDirty = true;
-    await this.reload();
-    return this.extensionPackages(cwd);
+  installExtensionPackage(source: string, cwd?: string) {
+    return extPackages.installExtensionPackage(this, source, cwd);
   }
-  async removeExtensionPackage(source: string, cwd?: string) {
-    await this.packageManager(cwd).removeAndPersist(source);
-    this.packageManagers.clear();
-    this.extensionsDirty = true;
-    await this.reload();
-    return this.extensionPackages(cwd);
+  removeExtensionPackage(source: string, cwd?: string) {
+    return extPackages.removeExtensionPackage(this, source, cwd);
   }
-  async updateExtensionPackages(source?: string, cwd?: string) {
-    await this.packageManager(cwd).update(source);
-    this.packageManagers.clear();
-    this.extensionsDirty = true;
-    await this.reload();
-    return this.extensionPackages(cwd);
+  updateExtensionPackages(source?: string, cwd?: string) {
+    return extPackages.updateExtensionPackages(this, source, cwd);
   }
-  /** 安装前预览 (W2.6 P2): resolve into a temporary folder, inspect, then throw it away. */
-  async previewExtensionPackage(source: string, cwd?: string): Promise<ExtensionPackagePreview> {
-    const root = cwd ?? this.currentCwd;
-    const resolved = await this.packageManager(root).resolveExtensionSources([source], { temporary: true });
-    const reports = await features.inspectExtensions(this, resolved.extensions.map((entry) => entry.path), root);
-    // UP-2.5：预演目录里读 `pi.app`，确认卡据此展示应用名、分类与工具策略。
-    const first = [...resolved.extensions, ...resolved.skills, ...resolved.prompts][0]?.metadata;
-    const pkgRoot = first?.packageRoot ?? first?.baseDir;
-    const entry = pkgRoot ? readAppEntry(pkgRoot) : null;
-    const app = entry && entry.kind !== "extension"
-      ? {
-          name: entry.name,
-          ...(entry.version ? { version: entry.version } : {}),
-          kind: entry.kind,
-          ...(entry.tagline ? { tagline: entry.tagline } : {}),
-          ...(entry.category ? { category: entry.category } : {}),
-          ...(entry.toolPolicy ? { toolPolicy: entry.toolPolicy } : {}),
-          scenes: entry.sceneList?.length ?? 0,
-        }
-      : undefined;
-    return {
-      ...(app ? { app } : {}),
-      source,
-      extensions: reports.map((report) => ({ path: report.path, tools: report.tools, commands: report.commands, shortcuts: report.shortcuts, error: report.error })),
-      skills: resolved.skills.map((entry) => entry.path),
-      prompts: resolved.prompts.map((entry) => entry.path),
-      failures: (resolved.installFailures ?? []).map((failure) => ({ source: failure.source, message: failure.message })),
-    };
+  previewExtensionPackage(source: string, cwd?: string): Promise<ExtensionPackagePreview> {
+    return extPackages.previewExtensionPackage(this, source, cwd);
   }
   extensionUpdates(cwd?: string) {
-    return this.packageManager(cwd).checkForAvailableUpdates();
+    return extPackages.extensionUpdates(this, cwd);
   }
-  /**
-   * What configured packages contribute (S15): Pi resolves each package into extensions,
-   * skills, prompts and themes. Missing sources are skipped (`"skip"`) so a read-only panel
-   * never triggers an install or a network round-trip. Top-level local paths are not packages
-   * and stay in `extensionsList`.
-   */
   async extensionResources(cwd?: string): Promise<ExtensionResources> {
-    return features.packageResources(await this.packageManager(cwd).resolve(async () => "skip"));
+    return extPackages.extensionResources(this, cwd);
   }
-  /** 扩展中心 (W2.6): the configured paths plus what each one registers and why it failed. */
   async extensionsList(cwd?: string) {
-    const cfg = this.extensionsConfig();
-    const items = await features.inspectExtensions(this, cfg.paths, cwd ?? this.currentCwd);
-    return {
-      ...cfg,
-      items: items.map((item) => ({ ...item, enabled: !cfg.disabled.includes(item.path) })),
-      errors: this.extensionErrors,
-    };
+    return extPackages.extensionsList(this, cwd);
   }
-  /** Preview one path in an isolated loader before it is added (W2.6). */
   async extensionsInspect(path: string, cwd?: string) {
-    const [report] = await features.inspectExtensions(this, [path], cwd ?? this.currentCwd);
-    return report;
+    return extPackages.extensionsInspect(this, path, cwd);
   }
-  async configureExtensions(
-    action: "add" | "remove" | "enabled",
-    value: string | boolean,
-  ) {
-    const previous = this.settings.config.read(),
-      next = structuredClone(previous);
-    if (action === "enabled") next.extensionsEnabled = value as boolean;
-    else {
-      const path =
-        action === "add" ? await realpath(value as string) : (value as string);
-      if (action === "add") {
-        const { stat } = await import("node:fs/promises");
-        const s = await stat(path);
-        if (!s.isDirectory() && !/\.(ts|js|mjs|cjs)$/.test(path))
-          throw new Error("invalid_extension_path");
-        // Load it alone first: a broken extension is refused here, instead of breaking every session
-        // that is opened (or rebuilt) afterwards (W2.6).
-        const report = await this.extensionsInspect(path);
-        if (!report.ok) throw new Error(`extension_load_failed: ${report.error}`);
-      }
-      next.extensionPaths = (next.extensionPaths ?? []).filter(
-        (p) => p !== path,
-      );
-      if (action === "add") next.extensionPaths.push(path);
-      // A removed path also leaves the disabled list; a re-added one starts enabled again.
-      next.extensionDisabled = (next.extensionDisabled ?? []).filter((p) => p !== path);
-    }
-    this.settings.config.write(next);
-    this.extensionsDirty = true;
-    try {
-      await this.reload();
-    } catch (error) {
-      this.settings.config.write(previous);
-      try {
-        await this.reload();
-      } catch {
-        /* Preserve the original load failure. */
-      }
-      throw error;
-    }
-    return this.extensionsConfig();
+  async configureExtensions(action: "add" | "remove" | "enabled", value: string | boolean) {
+    return extPackages.configureExtensions(this, action, value);
   }
-  /** 开关单个扩展（W2.6）：禁用只写入 extensionDisabled，不改动已配置的路径。 */
   async setExtensionPathEnabled(path: string, enabled: boolean) {
-    // Configured paths are canonical (`configureExtensions` realpaths on add); match them.
-    try { path = await realpath(path); } catch { /* already gone: keep the given path */ }
-    const previous = this.settings.config.read(),
-      next = structuredClone(previous);
-    const disabled = (next.extensionDisabled ?? []).filter((p) => p !== path);
-    if (!enabled) disabled.push(path);
-    next.extensionDisabled = disabled;
-    this.settings.config.write(next);
-    this.extensionsDirty = true;
-    try {
-      await this.reload();
-    } catch (error) {
-      this.settings.config.write(previous);
-      try {
-        await this.reload();
-      } catch {
-        /* Preserve the original load failure. */
-      }
-      throw error;
-    }
-    return this.extensionsList();
+    return extPackages.setExtensionPathEnabled(this, path, enabled);
   }
   get currentCwd() { const focused = this.focusedId ? this.slots.get(this.focusedId) : undefined; return focused?.session.sessionManager.getCwd() ?? this.cwd; }
   get currentSessionId() { return this.focusedId; }

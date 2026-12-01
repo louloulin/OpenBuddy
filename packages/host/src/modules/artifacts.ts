@@ -57,6 +57,7 @@ export function artifactsModule(ctx: HostContext): HostModule {
     checkpoint_restore: (p) => engine.checkpointRestore(text(p.sessionId), text(p.path), typeof p.hash === "string" ? p.hash : null),
     turn_revert: (p) => engine.turnRevert(text(p.sessionId), p.toolCallIds as string[], { skip: Array.isArray(p.skip) ? (p.skip as string[]) : undefined, force: p.force === true }),
     artifact_save: (p) => engine.artifactSave(text(p.sessionId), text(p.path), String(p.content), p.origin === "apply" ? "apply" : "user"),
+    deck_export: (p) => engine.deckExport(text(p.sessionId), text(p.path), p.format === "docx" ? "docx" : p.format === "xlsx" ? "xlsx" : "pptx"),
   };
   return { id: "artifacts", commands };
 }

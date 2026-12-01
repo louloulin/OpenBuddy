@@ -4,7 +4,10 @@ import { readWorkBuddyZip } from "../src/agents/workbuddy";
 import { readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, PPTX_THEMES, type PptxSpec } from "../src/office/index";
+import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, PPTX_CHART_TYPES, PPTX_THEMES, type PptxSpec } from "../src/office/index";
+import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, radarChartXml, scatterChartXml, scatterXValues } from "../src/office/chart-xml";
+import { chainLayout, flowChain, flowGraph, layoutFlowGraph, layoutSankey, sankeyFlow, timelineLayout } from "../src/office/diagram";
+import { BODY_TOP, chartDecorations, chartSeriesColors, isNumericCell, MAX_CHART_SERIES, normalizePieSlices, paletteOf, tableFontSize, THEMES, TITLE_H, TITLE_Y, titleLayout, wrappedLines } from "../src/office/layout";
 
 // Same DeckSpec the UpUp industry pipeline produces (upup: packages/pi-investment-analysis/test/fixtures/industry-deck.json).
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
@@ -97,6 +100,7 @@ describe("PPTX 版式块 (P2-1)", () => {
     const before = readdirSync(tmpdir()).filter((name) => name.startsWith("ob-pptx-")).length;
     const bytes = await buildPptx({
       title: "产业分析",
+      autoLayout: false,
       sources: [{ id: "s1", name: "行业协会", asOf: "2026-11-27" }],
       slides: [
         { title: "区域规模", layout: "table", blocks: [{ kind: "table", headers: ["区域", "规模"], rows: [["华东", 120], ["华南", 80]], sourceId: "s1" }] },
@@ -332,6 +336,9 @@ describe("PPTX 版式块 (P2-1)", () => {
     const solids = items.filter((item) => item.prst !== "line");
     solids.forEach((a, index) => {
       for (const b of solids.slice(index + 1)) {
+        // A text-less card background may hold the shapes drawn inside it.
+        const holds = (outer: typeof a, inner: typeof a) => !outer.text && inner.x >= outer.x - 2 && inner.y >= outer.y - 2 && inner.x + inner.cx <= outer.x + outer.cx + 2 && inner.y + inner.cy <= outer.y + outer.cy + 2;
+        if (holds(a, b) || holds(b, a)) continue;
         if (a.x < b.x + b.cx && b.x < a.x + a.cx && a.y < b.y + b.cy && b.y < a.y + a.cy) problems.push(`overlap: ${a.prst} "${a.text}" × ${b.prst} "${b.text}"`);
       }
     });
@@ -656,5 +663,232 @@ describe("PPTX 版式块 (P2-1)", () => {
     const xml = text(files, "word/document.xml");
     expect(new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror").length).toBe(0);
     expect(xml).toContain("政策矩阵");
+  });
+});
+
+describe("原生雷达 / 散点图 (D-8)", () => {
+  const radarSpec = {
+    title: "竞争力评分",
+    categories: ["技术", "渠道", "品牌"],
+    series: [{ name: "A 公司", values: [9, 8, 6], color: "1F4E79" }, { name: "B&C", values: [6, 7, 8] }],
+  };
+  const scatterSpec = {
+    title: "增速 vs 毛利率",
+    categories: ["甲", "乙", "丙"],
+    xTitle: "增速（%）",
+    yTitle: "毛利率（%）",
+    series: [{ name: "整机", values: [32, 28, 41], x: [12, 25, 40] }, { name: "零部件", values: [18, 24, 15], x: [5, 18, 22] }],
+  };
+  const parses = (xml: string) => new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror").length === 0;
+
+  it("writes radar chart XML that references the embedded workbook", () => {
+    const xml = radarChartXml(radarSpec);
+    expect(parses(xml)).toBe(true);
+    expect(xml).toMatchSnapshot();
+    expect(xml).toContain('<c:radarStyle val="marker"/>');
+    expect(xml).toContain("<c:f>Sheet1!$A$2:$A$4</c:f>");
+    expect(xml).toContain("<c:f>Sheet1!$C$2:$C$4</c:f>");
+    expect(xml).toContain("B&amp;C");
+  });
+
+  it("writes scatter chart XML with two value axes and per-series x values", () => {
+    const xml = scatterChartXml(scatterSpec);
+    expect(parses(xml)).toBe(true);
+    expect(xml).toMatchSnapshot();
+    // First series' x values live in column A; the second differs, so it is a literal.
+    expect(xml).toContain("<c:xVal><c:numRef><c:f>Sheet1!$A$2:$A$4</c:f>");
+    expect(xml).toContain("<c:xVal><c:numLit>");
+    expect(xml.match(/<c:valAx>/g)).toHaveLength(2);
+    expect(xml).toContain("增速（%）");
+  });
+
+  it("falls back to numeric categories, then 1..n, for scatter x values", () => {
+    expect(scatterXValues({ categories: ["10", "2,000"] }, { values: [1, 2] })).toEqual([10, 2000]);
+    expect(scatterXValues({ categories: ["甲", "乙"] }, { values: [1, 2] })).toEqual([1, 2]);
+    expect(columnLetter(1)).toBe("A");
+    expect(columnLetter(27)).toBe("AA");
+  });
+
+  it("embeds radar and scatter as native, editable chart parts in the deck", async () => {
+    const bytes = await buildPptx({
+      slides: [
+        { title: "雷达", blocks: [{ kind: "chart", chartType: "radar", ...radarSpec }] },
+        { title: "散点", blocks: [{ kind: "chart", chartType: "scatter", ...scatterSpec }] },
+      ],
+    });
+    const files = readWorkBuddyZip(Buffer.from(bytes));
+    const charts = [...files.keys()].filter((name) => /^ppt\/charts\/chart\d+\.xml$/.test(name)).map((name) => text(files, name));
+    expect(charts).toHaveLength(2);
+    expect(charts.every(parses)).toBe(true);
+    expect(charts.some((xml) => xml.includes("<c:radarChart>"))).toBe(true);
+    expect(charts.some((xml) => xml.includes("<c:scatterChart>"))).toBe(true);
+    expect([...files.keys()].filter((name) => name.startsWith("ppt/embeddings/"))).toHaveLength(2);
+    expect(PPTX_CHART_TYPES).toEqual(expect.arrayContaining(["radar", "scatter"]));
+  });
+});
+
+describe("版式纯函数与样例对标 (#8)", () => {
+  it("keeps the title band (with or without a takeaway) above the body", () => {
+    const plain = titleLayout("产业链各环节毛利率");
+    expect(plain.takeaway).toBeNull();
+    expect(plain.title.fontPt).toBe(24);
+    expect(titleLayout("很长的标题".repeat(12)).title.fontPt).toBe(20);
+    const withTakeaway = titleLayout("产业链各环节毛利率", "设备与材料两端毛利率最高，中游代工最薄。");
+    expect(withTakeaway.title.fontPt).toBe(22);
+    expect(withTakeaway.takeaway?.fontPt).toBe(13);
+    const t = withTakeaway.takeaway!;
+    expect(withTakeaway.title.y + withTakeaway.title.h).toBeLessThanOrEqual(t.y);
+    expect(t.y + t.h).toBe(TITLE_Y + TITLE_H);
+    expect(withTakeaway.rule.y + withTakeaway.rule.h).toBeLessThanOrEqual(BODY_TOP);
+  });
+
+  it("labels sparse charts, drops the legend of single-series bars and keeps it for pies", () => {
+    expect(chartDecorations("column", 6, 1)).toEqual({ dataLabels: true, legend: false });
+    expect(chartDecorations("column", 6, 3)).toEqual({ dataLabels: false, legend: true });
+    expect(chartDecorations("pie", 5, 1)).toEqual({ dataLabels: true, legend: true });
+    expect(chartDecorations("radar", 6, 2)).toEqual({ dataLabels: false, legend: true });
+  });
+
+  it("measures CJK wider than Latin, sizes tables by column count and spots numeric cells", () => {
+    expect(wrappedLines("中".repeat(80), 6_000_000, 14)).toBeGreaterThan(wrappedLines("a".repeat(80), 6_000_000, 14));
+    expect([tableFontSize(4), tableFontSize(7), tableFontSize(10)]).toEqual([12, 11, 10]);
+    expect(["1,234", "-5.2%", "42", 3.5].map(isNumericCell)).toEqual([true, true, true, true]);
+    expect(["¥3.1亿", "高", "2026E"].map(isNumericCell)).toEqual([false, false, false]);
+    expect(paletteOf("nope")).toBe(THEMES.business);
+  });
+
+  it("inserts data labels before the categories, removes or moves the legend, and resizes chart text", () => {
+    const xml = radarChartXml({ title: "t", categories: ["a", "b"], series: [{ name: "s", values: [1, 2] }] });
+    const labelled = decorateChartXml(xml, { dataLabels: true, legend: false, textSize: 1000 });
+    expect(labelled).toMatch(/<c:dLbls>[\s\S]*<\/c:dLbls><c:cat>/);
+    expect(labelled).not.toContain("<c:legend>");
+    expect(decorateChartXml(xml.replace('legendPos val="b"', 'legendPos val="r"'), { dataLabels: false, legend: true })).toContain('<c:legendPos val="b"/>');
+    expect(new DOMParser().parseFromString(labelled, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+  });
+
+  it("renders takeaways, value labels and right-aligned numeric columns in the deck", async () => {
+    const bytes = await buildPptx({
+      theme: "business",
+      slides: [
+        {
+          title: "毛利率",
+          takeaway: "两端高、中间低。",
+          blocks: [
+            { kind: "chart", chartType: "column", title: "毛利率", categories: ["材料", "制造", "服务"], series: [{ name: "毛利率", values: [45, 18, 38] }] },
+            { kind: "table", headers: ["环节", "毛利率"], rows: [["材料", "45%"], ["制造", "18%"]] },
+          ],
+        },
+        { title: "份额", blocks: [{ kind: "chart", chartType: "pie", title: "份额", categories: ["甲", "乙"], series: [{ name: "份额", values: [60, 40] }] }] },
+      ],
+    });
+    const files = readWorkBuddyZip(Buffer.from(bytes));
+    const slides = xmlNames(files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map((name) => text(files, name)).join("\n");
+    expect(slides).toContain("两端高、中间低。");
+    expect(slides).toContain('algn="r"');
+    const charts = xmlNames(files).filter((name) => name.startsWith("ppt/charts/chart")).map((name) => text(files, name));
+    const column = charts.find((xml) => xml.includes("<c:barChart>"))!;
+    expect(column).toContain('<c:showVal val="1"/>');
+    expect(column).not.toContain("<c:legend>");
+    const pie = charts.find((xml) => xml.includes("<c:pieChart>"))!;
+    expect(pie).toContain('<c:showPercent val="1"/>');
+    expect(pie).toContain('<c:legendPos val="b"/>');
+    for (const xml of charts) expect(new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+  });
+});
+
+describe("diagram.ts 浏览器侧共用布局 (D-3)", () => {
+  it("lays out chains, timelines, branched flows and sankeys without node or officegen", () => {
+    const source = readFileSync(join(__dirname, "../src/office/diagram.ts"), "utf8");
+    expect(source).not.toMatch(/from "(node:[^"]*|officegen)"/);
+    const chain = chainLayout(flowChain("flowchart LR\nA[采集]-->B[清洗]-->C[建模]")!);
+    expect(chain.boxes.map((box) => box.text)).toEqual(["采集", "清洗", "建模"]);
+    expect(chain.arrows).toHaveLength(2);
+    expect(chain.arrows[0]!.x).toBeGreaterThan(chain.boxes[0]!.x + chain.boxes[0]!.w);
+    const timeline = timelineLayout(Array.from({ length: 10 }, (_, index) => [`${2020 + index}`, `事件${index}`]));
+    expect(timeline.milestones).toHaveLength(8);
+    expect(timeline.rest).toHaveLength(2);
+    expect(timeline.milestones[0]!.label.y).toBeGreaterThan(timeline.milestones[0]!.marker.y);
+    expect(timeline.captionY).toBeLessThan(timeline.height);
+    const graph = layoutFlowGraph(flowGraph("flowchart TD\nA-->B\nA-->C\nB-->D\nC-->D")!, THEMES.business);
+    expect(graph!.boxes).toHaveLength(4);
+    const sankey = layoutSankey(sankeyFlow("sankey-beta\n甲,乙,10\n甲,丙,5\n乙,丁,10")!, THEMES.business);
+    expect(sankey!.lines).toHaveLength(3);
+  });
+});
+
+describe("图表精修 (对标顶级 PPT)", () => {
+  it("caps series colours at six in theme order and keeps every palette hue-distinct", () => {
+    const colors = chartSeriesColors(THEMES.tech, 9);
+    expect(colors).toHaveLength(MAX_CHART_SERIES);
+    expect(colors[0]).toBe(THEMES.tech.series[0]);
+    expect(new Set(colors).size).toBe(MAX_CHART_SERIES);
+    for (const theme of [THEMES.business, THEMES.tech, THEMES.academic, THEMES.minimal]) {
+      expect(theme.series.length).toBeLessThanOrEqual(MAX_CHART_SERIES);
+      expect(new Set(theme.series).size).toBe(theme.series.length);
+    }
+  });
+
+  it("sorts pie slices large → small and folds the tail into 其他", () => {
+    const categories = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛"];
+    const values = [3, 30, 8, 1, 15, 5, 2, 10];
+    const pie = normalizePieSlices(categories, [{ name: "份额", values }])!;
+    expect(pie.categories).toEqual(["乙", "戊", "辛", "丙", "己", "其他"]);
+    expect(pie.values).toEqual([30, 15, 10, 8, 5, 6]);
+    expect(pie.name).toBe("份额");
+    expect(normalizePieSlices(["a", "b", "c"], [{ name: "s", values: [2, 9, 4] }])).toEqual({ categories: ["b", "c", "a"], values: [9, 4, 2], name: "s" });
+    expect(normalizePieSlices([], [])).toBeNull();
+  });
+
+  it("picks a value-label format: integers plain, fractions one decimal, large fractions thousands-separated", () => {
+    expect(chartValueFormat([1, 2, 3])).toBe("0");
+    expect(chartValueFormat([0.12, 3.4])).toBe("0.0");
+    expect(chartValueFormat([1234.5, 99.9])).toBe("#,##0.0");
+    expect(chartValueFormat([])).toBe("General");
+  });
+
+  it("labels chart values with the chart's number format", () => {
+    const xml = radarChartXml({ title: "t", categories: ["a", "b"], series: [{ name: "s", values: [0.1, 0.9] }] });
+    const labelled = decorateChartXml(xml, { dataLabels: true, legend: true, numberFormat: "0.0" });
+    expect(labelled).toContain('<c:numFmt formatCode="0.0" sourceLinked="0"/>');
+    expect(new DOMParser().parseFromString(labelled, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+  });
+
+  it("paints target / average reference lines as dashed overlay series sharing the chart's axes", () => {
+    const base = `<?xml version="1.0"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:ser><c:idx val="0"/><c:order val="0"/><c:val><c:numLit><c:ptCount val="3"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt><c:pt idx="2"><c:v>3</c:v></c:pt></c:numLit></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:catAx><c:axId val="1"/></c:catAx><c:valAx><c:axId val="2"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`;
+    const xml = addReferenceLines(base, [{ label: "目标", value: 2.5 }, { label: "行业均值", value: 2, kind: "average" }], 3);
+    expect(xml).toMatchSnapshot();
+    expect(xml).toContain("<c:lineChart>");
+    expect(xml).toContain("目标 2.5");
+    expect(xml).toContain("行业均值 2");
+    expect(xml).toContain('<a:prstDash val="dash"/>');
+    expect(xml).toContain("C00000");
+    expect(xml).toContain("595959");
+    expect(xml.indexOf("<c:lineChart>")).toBeGreaterThan(xml.indexOf("</c:barChart>"));
+    expect(xml.indexOf("<c:lineChart>")).toBeLessThan(xml.indexOf("<c:catAx>"));
+    expect(new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+    // Only cartesian families get an overlay.
+    expect(addReferenceLines(base.replace("<c:barChart>", "<c:pieChart>"), [{ label: "t", value: 1 }], 3)).not.toContain("<c:lineChart>");
+  });
+
+  it("puts the unit on the value axis before numFmt, once", () => {
+    const xml = `<?xml version="1.0"?><c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:plotArea><c:barChart><c:ser><c:val><c:numLit><c:ptCount val="1"/></c:numLit></c:val></c:ser></c:barChart><c:catAx><c:axPos val="b"/></c:catAx><c:valAx><c:axId val="2"/><c:axPos val="l"/><c:numFmt formatCode="0" sourceLinked="0"/><c:crossAx val="1"/></c:valAx></c:plotArea></c:chart></c:chartSpace>`;
+    const withUnit = addAxisUnit(xml, "亿元");
+    expect(withUnit).toContain("单位：亿元");
+    expect(withUnit.indexOf("<c:title>")).toBeLessThan(withUnit.indexOf("<c:numFmt "));
+    // Bracketed units are used verbatim, and a second call is a no-op.
+    expect(addAxisUnit(xml, "（%）")).toContain(">（%）</a:t>");
+    expect(addAxisUnit(withUnit, "亿元").match(/<c:title>/g)).toHaveLength(1);
+    expect(new DOMParser().parseFromString(withUnit, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+  });
+
+  it("keeps the legend when one-series bars carry a reference line, so the line is named", async () => {
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx({
+      slides: [{ title: "达成", blocks: [{ kind: "chart", chartType: "column", title: "营收", categories: ["2023", "2024"], series: [{ name: "营收", values: [80, 120] }], referenceLines: [{ label: "目标", value: 100 }] }] }],
+    })));
+    const chart = [...files.keys()].filter((name) => /^ppt\/charts\/chart\d+\.xml$/.test(name)).map((name) => text(files, name)).join("\n");
+    expect(chart).toContain("<c:legend>");
+    expect(chart).toContain("<c:lineChart>");
+    expect(chart).toContain("目标 100");
+    expect(new DOMParser().parseFromString(chart, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
   });
 });

@@ -129,7 +129,7 @@ await page.getByRole('button', { name: /更多.*文件/ }).hover();
 await page.getByRole('menuitem', { name: '专家·技能·连接器', exact: true }).click().catch(async () => {
   await page.getByRole('button', { name: '专家·技能·连接器', exact: true }).first().click();
 });
-await page.getByRole('tab', { name: '扩展' }).click().catch(() => {});
+await page.getByRole('tab', { name: '插件' }).click().catch(() => {});
 await page.getByText('UpUp 子包开关', { exact: true }).waitFor({ timeout: 30000 });
 // 先拍「健康检查」那张（在面板上方），再滚到子包开关。
 await page.evaluate(() => {

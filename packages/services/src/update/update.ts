@@ -12,16 +12,36 @@ import { basename, join } from "node:path";
  *
  * Manifest (`latest.json`):
  *   { "version": "1.1.0", "channel": "stable", "publishedAt": "…", "notes": "…",
- *     "download": { "url": "https://…", "sha256": "…", "size": 123 } }
+ *     "download": { "url": "https://…", "sha256": "…", "size": 123 },
+ *     "downloads": { "darwin-arm64": { … }, "win32-x64": { … } } }
+ *
+ * `download` is the generic fallback for older clients; `downloads` carries one installer per
+ * `${platform}-${arch}` and the host picks the entry for its own platform.
  */
 export type UpdateChannel = "stable" | "beta";
+
+/** One downloadable installer, for a single platform or as a generic fallback. */
+export interface UpdateAsset {
+  url: string;
+  sha256?: string;
+  size?: number;
+}
+
+/** Platform key used in `downloads`, e.g. `darwin-arm64` / `win32-x64`. */
+export interface UpdatePlatform {
+  os: string;
+  arch: string;
+}
 
 export interface UpdateManifest {
   version: string;
   channel: UpdateChannel;
   notes?: string;
   publishedAt?: string;
-  download: { url: string; sha256?: string; size?: number };
+  /** Generic fallback, kept so older clients can still parse a multi-platform manifest. */
+  download?: UpdateAsset;
+  /** Per-platform installers keyed by `${os}-${arch}`. */
+  downloads?: Record<string, UpdateAsset>;
 }
 
 export interface UpdateResult {
@@ -31,7 +51,8 @@ export interface UpdateResult {
   channel: UpdateChannel;
   notes?: string;
   publishedAt?: string;
-  download: UpdateManifest["download"];
+  /** The installer chosen for this host's platform. */
+  download: UpdateAsset;
 }
 
 export interface UpdateOptions {
@@ -45,6 +66,8 @@ export interface UpdateOptions {
   maxDownloadBytes?: number;
   /** Download timeout (default 10 min). */
   downloadTimeoutMs?: number;
+  /** Host platform; defaults to `process.platform` / `process.arch` (injectable for tests). */
+  platform?: UpdatePlatform;
 }
 
 /** One verified installer download. */
@@ -118,6 +141,21 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+/** Parse and validate one download asset; URLs obey the same HTTPS/loopback rule as the feed. */
+function parseAsset(raw: unknown): UpdateAsset {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid_manifest_download");
+  const asset = raw as Record<string, unknown>;
+  if (typeof asset.url !== "string") throw new Error("invalid_manifest_download");
+  assertFeedUrl(asset.url);
+  if (asset.sha256 !== undefined && !/^[a-f0-9]{64}$/i.test(String(asset.sha256))) throw new Error("invalid_manifest_sha256");
+  if (asset.size !== undefined && (typeof asset.size !== "number" || !Number.isFinite(asset.size) || asset.size < 0)) throw new Error("invalid_manifest_size");
+  return {
+    url: asset.url,
+    ...(asset.sha256 !== undefined ? { sha256: String(asset.sha256).toLowerCase() } : {}),
+    ...(asset.size !== undefined ? { size: asset.size as number } : {}),
+  };
+}
+
 export function parseManifest(raw: unknown): UpdateManifest {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid_manifest");
   const o = raw as Record<string, unknown>;
@@ -126,23 +164,44 @@ export function parseManifest(raw: unknown): UpdateManifest {
   compareVersions(o.version, "0.0.0");
   const channel = o.channel === "beta" ? "beta" : o.channel === "stable" || o.channel === undefined ? "stable" : undefined;
   if (!channel) throw new Error("invalid_manifest_channel");
-  const download = o.download as Record<string, unknown> | undefined;
-  if (!download || typeof download !== "object" || Array.isArray(download)) throw new Error("invalid_manifest_download");
-  if (typeof download.url !== "string") throw new Error("invalid_manifest_download");
-  assertFeedUrl(download.url);
-  if (download.sha256 !== undefined && !/^[a-f0-9]{64}$/i.test(String(download.sha256))) throw new Error("invalid_manifest_sha256");
-  if (download.size !== undefined && (typeof download.size !== "number" || !Number.isFinite(download.size) || download.size < 0)) throw new Error("invalid_manifest_size");
+
+  const download = o.download === undefined ? undefined : parseAsset(o.download);
+  let downloads: Record<string, UpdateAsset> | undefined;
+  if (o.downloads !== undefined) {
+    if (!o.downloads || typeof o.downloads !== "object" || Array.isArray(o.downloads)) throw new Error("invalid_manifest_download");
+    const entries = Object.entries(o.downloads as Record<string, unknown>);
+    if (!entries.length) throw new Error("invalid_manifest_download");
+    downloads = {};
+    for (const [key, value] of entries) downloads[key] = parseAsset(value);
+  }
+  // A manifest with neither form has nowhere to download from.
+  if (!download && !downloads) throw new Error("invalid_manifest_download");
+
   return {
     version: o.version.trim(),
     channel,
     ...(typeof o.notes === "string" ? { notes: o.notes.slice(0, 8000) } : {}),
     ...(typeof o.publishedAt === "string" ? { publishedAt: o.publishedAt } : {}),
-    download: {
-      url: download.url,
-      ...(download.sha256 !== undefined ? { sha256: String(download.sha256).toLowerCase() } : {}),
-      ...(download.size !== undefined ? { size: download.size as number } : {}),
-    },
+    ...(download ? { download } : {}),
+    ...(downloads ? { downloads } : {}),
   };
+}
+
+/**
+ * Pick the installer for `platform`. Prefer an exact `os-arch` match, then any asset for the
+ * same OS, then the generic `download`. A manifest that cannot serve this platform fails loudly
+ * instead of handing over an unrelated per-platform installer.
+ */
+export function selectDownload(manifest: UpdateManifest, platform: UpdatePlatform): UpdateAsset {
+  const downloads = manifest.downloads ?? {};
+  const exact = downloads[`${platform.os}-${platform.arch}`];
+  if (exact) return exact;
+  const sameOs = Object.entries(downloads).find(([key]) => key.startsWith(`${platform.os}-`))?.[1];
+  if (sameOs) return sameOs;
+  // Generic fallback last: it may target another platform, but it is still better than guessing
+  // from an unrelated per-platform entry.
+  if (manifest.download) return manifest.download;
+  throw new Error("update_no_asset_for_platform");
 }
 
 export class UpdateService {
@@ -179,13 +238,18 @@ export class UpdateService {
     }
     const manifest = parseManifest(parsed);
     if (manifest.channel !== channel) throw new Error("update_channel_mismatch");
+    const platform = this.options.platform ?? {
+      os: typeof process !== "undefined" ? process.platform : "unknown",
+      arch: typeof process !== "undefined" ? process.arch : "unknown",
+    };
+    const download = selectDownload(manifest, platform);
     const status = compareVersions(manifest.version, this.options.currentVersion) > 0 ? "available" : "up-to-date";
     return {
       status,
       currentVersion: this.options.currentVersion,
       version: manifest.version,
       channel: manifest.channel,
-      download: manifest.download,
+      download,
       ...(manifest.notes ? { notes: manifest.notes } : {}),
       ...(manifest.publishedAt ? { publishedAt: manifest.publishedAt } : {}),
     };

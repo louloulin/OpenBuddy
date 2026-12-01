@@ -11,7 +11,7 @@ import {
 } from "@openbuddy/client/agent-client";
 import type { NotificationEntry, NotificationKind } from "@openbuddy/protocol/dto";
 import { useLocale } from "@/shared/i18n";
-import { SectionShell } from "./shared";
+import { SectionShell, SettingGroup, SettingRow, SettingSwitch } from "./shared";
 
 // ---------- 智能体邮箱（会话通知中心）----------
 
@@ -109,40 +109,29 @@ export function AgentMailSettingsPanel() {
         </button>
       </div>
 
-      <div className="settings-row">
-        <div className="settings-row__label">
-          <Bell size={16} />
-          <span>{t("mail.systemNotify")}</span>
-          <span className="settings-row__hint">{t("mail.systemNotifyHint")}</span>
-        </div>
-        <div className="settings-row__control">
-          <label className="ob-switch">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label={t("mail.systemNotify")}
+      <SettingGroup>
+        <SettingRow
+          icon={<Bell size={16} />}
+          title={t("mail.systemNotify")}
+          desc={t("mail.systemNotifyHint")}
+          control={
+            <SettingSwitch
+              label={t("mail.systemNotify")}
               checked={systemNotify ?? true}
               disabled={systemNotify === undefined}
-              onChange={(e) => {
-                const next = e.target.checked;
+              onChange={(next) => {
                 setSystemNotify(next);
                 void notificationPrefsSet(next).catch(() => setSystemNotify(!next));
               }}
             />
-            <span className="ob-switch__track" aria-hidden="true"><span className="ob-switch__thumb" /></span>
-          </label>
-        </div>
-      </div>
-
-      <div className="settings-row">
-        <div className="settings-row__label">
-          <Mail size={16} />
-          <span>{t("mail.unread")}</span>
-        </div>
-        <div className="settings-row__control">
-          <code>{unreadCount}</code> / {entries.length}
-        </div>
-      </div>
+          }
+        />
+        <SettingRow
+          icon={<Mail size={16} />}
+          title={t("mail.unread")}
+          control={<span><code>{unreadCount}</code> / {entries.length}</span>}
+        />
+      </SettingGroup>
 
       {/* 分类筛选 */}
       <div className="notification-filters">

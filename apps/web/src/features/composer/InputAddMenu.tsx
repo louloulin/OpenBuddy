@@ -6,11 +6,11 @@ import {
   McpIcon,
   SkillTabIcon,
 } from "@openbuddy/ui/icon/icons/index";
-import { artifactsList, expertsLoad, listDir, skillsList, sessionMcpGet, sessionMcpSet, type AgentMode } from "@openbuddy/client/agent-client";
+import { artifactsList, expertsLoad, listDir, skillsList, sessionMcpGet, sessionMcpSet, sessionTogglesGet, sessionTogglesSet, type AgentMode } from "@openbuddy/client/agent-client";
 import { HOME_MODES, type HomeModeId } from "../../shared/content/scenes";
 import { ApplicationPicker } from "./ApplicationPicker";
 import { useCurrentApp } from "@/features/apps";
-import type { AgentEntry, SkillInfo } from "@openbuddy/protocol/dto";
+import type { AgentEntry, SessionTogglesState, SkillInfo } from "@openbuddy/protocol/dto";
 
 interface InputAddMenuProps {
   onPickFiles: () => void;
@@ -82,6 +82,9 @@ export function InputAddMenu({
   const [sessionMcp, setSessionMcp] = useState<Array<{ name: string; enabled: boolean }>>([]);
   const [sessionFiles, setSessionFiles] = useState<Array<{ path: string; status: string }>>([]);
   const [mcpBusy, setMcpBusy] = useState("");
+  // 通用会话开关表 (20261130-buddy B1-11): 本任务关掉的技能 / 插件，下一回合生效。
+  const [toggles, setToggles] = useState<SessionTogglesState | null>(null);
+  const [toggleBusy, setToggleBusy] = useState("");
   const [dataLoaded, setDataLoaded] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -113,6 +116,25 @@ export function InputAddMenu({
       .catch(() => { /* menu stays usable without connectors */ });
     return () => { disposed = true; };
   }, [open, sessionId]);
+
+  useEffect(() => {
+    if (!open || !sessionId) return;
+    let disposed = false;
+    void Promise.resolve()
+      .then(() => sessionTogglesGet(sessionId))
+      .then((state) => { if (!disposed && state) setToggles(state); })
+      .catch(() => { /* menu stays usable without the switch list */ });
+    return () => { disposed = true; };
+  }, [open, sessionId]);
+
+  const toggleSession = async (kind: "skill" | "plugin", name: string, enabled: boolean) => {
+    if (!sessionId || toggleBusy) return;
+    setToggleBusy(`${kind}:${name}`);
+    try {
+      setToggles(await sessionTogglesSet(sessionId, kind, name, enabled));
+    } catch { /* keep the previous state */ }
+    finally { setToggleBusy(""); }
+  };
 
   // G1-15 引用对话中的文件：Pi 产物优先，其次工作区根目录的普通文件。
   useEffect(() => {
@@ -345,8 +367,10 @@ export function InputAddMenu({
     }
 
     if (hoveredItem === "skills") {
-      items = skills.length > 0 ? (
-        skills.map((s) => (
+      const offSkills = new Set(toggles?.skills.filter((t) => !t.enabled).map((t) => t.name) ?? []);
+      const usable = skills.filter((sk) => !offSkills.has(sk.name));
+      items = usable.length > 0 ? (
+        usable.map((s) => (
           <button
             key={s.name}
             type="button"
@@ -363,6 +387,34 @@ export function InputAddMenu({
       ) : (
         <div className="iam-sub-empty">暂无已启用技能</div>
       );
+      // 本任务开关 (B1-11): 关掉的技能/插件只影响这个任务，下一回合即不可用。
+      if (sessionId && toggles && (toggles.skills.length > 0 || toggles.plugins.length > 0)) {
+        const row = (kind: "skill" | "plugin", key: string, label: string, enabled: boolean) => (
+          <button
+            key={`${kind}:${key}`}
+            type="button"
+            className="iam-sub-item"
+            disabled={toggleBusy === `${kind}:${key}`}
+            onClick={() => { void toggleSession(kind, key, !enabled); }}
+            aria-pressed={enabled}
+            aria-label={`本任务${kind === "skill" ? "技能" : "插件"} ${label}`}
+          >
+            <span className="iam-sub-text"><span className="iam-sub-name">{label}</span></span>
+            <span className={"iam-switch" + (enabled ? " iam-switch--on" : "")} aria-hidden="true">
+              <span className="iam-switch__dot" />
+            </span>
+          </button>
+        );
+        items = (
+          <>
+            {items}
+            {toggles.skills.length > 0 && <div className="iam-sub-heading">本任务技能</div>}
+            {toggles.skills.map((skill) => row("skill", skill.name, skill.name, skill.enabled))}
+            {toggles.plugins.length > 0 && <div className="iam-sub-heading">本任务插件</div>}
+            {toggles.plugins.map((plugin) => row("plugin", plugin.id, plugin.name, plugin.enabled))}
+          </>
+        );
+      }
     }
 
     if (hoveredItem === "apps") {

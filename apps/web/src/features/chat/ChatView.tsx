@@ -2,6 +2,7 @@ import { useExtensionUiStore } from "../approvals";
 import { useEffect, useMemo, useRef, useState, useCallback, useLayoutEffect } from "react";
 import { useSessionStore } from "@/features/chat/state/session-store";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { reportImplicitSignal } from "@/features/chat/state/feedback-store";
 import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
 import { ai2uiActionSummary } from "@openbuddy/protocol/ai2ui";
 import { agentCompact, agentContinue, agentDeleteMessage, agentForkSession, agentRegenerate, rewindExecute, rewindPoints } from "@openbuddy/client/agent-client";
@@ -137,6 +138,8 @@ export function ChatView({
     if (!sessionId || streaming) return;
     const lastUser = messages.map((m) => m.role).lastIndexOf("user");
     if (!(await maybeRevertAfter(lastUser, "重新生成这个回答？"))) return;
+    const prompt = messages[lastUser];
+    reportImplicitSignal("regenerate", sessionId, prompt?.meta?.timestamp ? `t${prompt.meta.timestamp}` : undefined);
     try {
       await agentRegenerate(sessionId, modelId);
     } catch (e) {
@@ -166,7 +169,11 @@ export function ChatView({
       if (!point) { putInComposer(text); onToast?.("无法从这条消息重新开始，已放回输入框"); return; }
       const { editorText } = await rewindExecute(sessionId, point.entryId);
       await onRewound?.();
-      if (resend) await sendWithMode(text);
+      if (resend) {
+        const edited = messages.find((m) => m.id === messageId);
+        reportImplicitSignal("edit_resend", sessionId, edited?.meta?.timestamp ? `t${edited.meta.timestamp}` : undefined);
+        await sendWithMode(text);
+      }
       else putInComposer(text || parseUserText(editorText).text);
     } catch (e) {
       onToast?.(`编辑失败：${friendlyError(e)}`);

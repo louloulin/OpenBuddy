@@ -1,9 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import App from "../App";
 import type { OpenBuddyBridge } from "@openbuddy/client/ipc";
 
-vi.mock("@/shared/security/sandbox-init", () => ({ tryActivateSandbox: async () => ({ activated: false }) }));
 
 afterEach(() => { delete window.openbuddy; });
 
@@ -21,6 +20,7 @@ describe("Electron first launch", () => {
           case "providers_list": return { providers: [], models: [] };
           case "permission_mode_get": return "ask";
           case "host_capabilities": return { protocolVersion: 1, platform: "desktop", commands: ["host_capabilities"], events: [], features: [] };
+          case "update_check": return { status: "up-to-date", currentVersion: "1.0.0", version: "1.0.0", channel: "stable", download: { url: "https://example.com/x.dmg" } };
           default: throw new Error(`Unexpected startup request: ${command}`);
         }
       },

@@ -6,8 +6,11 @@ import type {
   AutoCompactionSettings,
   AutoRetrySettings,
   CacheWarmingMode,
+  PersonalizationSettings,
   QueueDeliveryMode,
+  ReplyStyle,
 } from "@openbuddy/protocol/agent-settings";
+import { DEFAULT_PERSONALIZATION, REPLY_STYLES } from "@openbuddy/protocol/agent-settings";
 
 /**
  * `pi-settings.json` (20261116-pii W0.4): the session-behaviour settings that Pi's own
@@ -15,7 +18,8 @@ import type {
  * plus the built-in extension switches. It sits next to `openbuddy.json` in the app's Pi data dir;
  * app and security settings stay there (§8).
  *
- * File shape: `{ version: 1, pi: <Pi global settings>, builtins: { [id]: boolean } }`.
+ * File shape: `{ version: 1, pi: <Pi global settings>, builtins: { [id]: boolean },
+ * personalization?: {...}, auxModel?: "<provider>/<model>" }` (个性化与辅助任务模型，20261130-buddy B1-8).
  * Only the Pi keys in PERSISTED_KEYS reach the disk; anything else Pi writes stays in memory, so the
  * file never holds a secret (e.g. an `httpProxy` with credentials).
  */
@@ -29,6 +33,9 @@ interface PiSettingsFile {
   version: 1;
   pi: Json;
   builtins: Record<string, boolean>;
+  personalization?: PersonalizationSettings;
+  /** Pi model reference `<provider>/<modelId>`. */
+  auxModel?: string;
 }
 /** Pi's `SettingsStorage` (not exported from the SDK root; `fromStorage` accepts it structurally). */
 interface SettingsStorageLike {
@@ -45,6 +52,9 @@ export interface ResolvedPiSettings {
   /** Favourite models as Pi model references (`<provider>/<modelId>`, Pi's `enabledModels`). */
   favoriteRefs: string[];
   builtins: Record<string, boolean>;
+  personalization: PersonalizationSettings;
+  /** 辅助任务模型的 Pi 引用（`<provider>/<modelId>`）；未设置为 null。 */
+  auxModelRef: string | null;
 }
 export interface PiSettingsPatch {
   autoCompaction?: Partial<AutoCompactionSettings>;
@@ -54,11 +64,27 @@ export interface PiSettingsPatch {
   cacheWarming?: CacheWarmingMode;
   favoriteRefs?: string[];
   builtins?: Record<string, boolean>;
+  personalization?: Partial<PersonalizationSettings>;
+  /** null clears it. */
+  auxModelRef?: string | null;
 }
 
 const isObject = (value: unknown): value is Json => !!value && typeof value === "object" && !Array.isArray(value);
 const pick = (value: Json) => Object.fromEntries(Object.entries(value).filter(([key, v]) => PERSISTED_KEYS.includes(key) && v !== undefined));
 const defined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined));
+/** Hand-edited files: keep only well-typed fields, fall back to the defaults. */
+function readPersonalization(value: unknown): PersonalizationSettings | undefined {
+  if (!isObject(value)) return undefined;
+  const str = (key: keyof PersonalizationSettings) => (typeof value[key] === "string" ? (value[key] as string) : (DEFAULT_PERSONALIZATION[key] as string));
+  return {
+    userCallName: str("userCallName"),
+    assistantName: str("assistantName"),
+    replyStyle: REPLY_STYLES.includes(value.replyStyle as ReplyStyle) ? (value.replyStyle as ReplyStyle) : "default",
+    instructions: str("instructions"),
+    persona: str("persona"),
+    concise: value.concise === true,
+  };
+}
 
 export class PiSettingsStore {
   readonly path: string;
@@ -80,13 +106,16 @@ export class PiSettingsStore {
     const builtins = isObject(data.builtins)
       ? Object.fromEntries(Object.entries(data.builtins).filter(([, on]) => typeof on === "boolean")) as Record<string, boolean>
       : {};
-    return { version: 1, pi: isObject(data.pi) ? pick(data.pi) : {}, builtins };
+    const personalization = readPersonalization(data.personalization);
+    const auxModel = typeof data.auxModel === "string" && data.auxModel.includes("/") ? data.auxModel : undefined;
+    return { version: 1, pi: isObject(data.pi) ? pick(data.pi) : {}, builtins, ...(personalization ? { personalization } : {}), ...(auxModel ? { auxModel } : {}) };
   }
   private save(file: PiSettingsFile) {
     if (this.corrupt && existsSync(this.path)) renameSync(this.path, `${this.path}.corrupt-${Date.now()}`);
     this.corrupt = false;
     const temp = `${this.path}.${randomUUID()}.tmp`;
-    writeFileSync(temp, JSON.stringify({ version: 1, pi: pick(file.pi), builtins: file.builtins }, null, 2), { mode: 0o600 });
+    const extra = { ...(file.personalization ? { personalization: file.personalization } : {}), ...(file.auxModel ? { auxModel: file.auxModel } : {}) };
+    writeFileSync(temp, JSON.stringify({ version: 1, pi: pick(file.pi), builtins: file.builtins, ...extra }, null, 2), { mode: 0o600 });
     renameSync(temp, this.path);
   }
   /**
@@ -129,7 +158,17 @@ export class PiSettingsStore {
       cacheWarming: m.getCacheWarmingMode(),
       favoriteRefs: Array.isArray(refs) ? refs.filter((r): r is string => typeof r === "string") : [],
       builtins: file.builtins,
+      personalization: file.personalization ?? { ...DEFAULT_PERSONALIZATION },
+      auxModelRef: file.auxModel ?? null,
     };
+  }
+  /** 个性化（每次任务开始时读，改完下一回合即生效）。 */
+  personalization(): PersonalizationSettings {
+    return this.load().personalization ?? { ...DEFAULT_PERSONALIZATION };
+  }
+  /** 辅助任务模型的 Pi 引用（`<provider>/<modelId>`），未设置为 null。 */
+  auxModelRef(): string | null {
+    return this.load().auxModel ?? null;
   }
   /** Built-ins are on unless switched off (pii §5: each can be turned off on its own). */
   builtinEnabled(id: string): boolean {
@@ -145,6 +184,11 @@ export class PiSettingsStore {
     if (patch.cacheWarming) pi.cacheWarming = patch.cacheWarming;
     if (patch.favoriteRefs) pi.enabledModels = patch.favoriteRefs.length ? [...patch.favoriteRefs] : undefined;
     if (patch.builtins) file.builtins = { ...file.builtins, ...patch.builtins };
+    if (patch.personalization) file.personalization = { ...(file.personalization ?? DEFAULT_PERSONALIZATION), ...defined(patch.personalization) };
+    if (patch.auxModelRef !== undefined) {
+      if (patch.auxModelRef) file.auxModel = patch.auxModelRef;
+      else delete file.auxModel;
+    }
     this.save(file);
     return this.resolved();
   }

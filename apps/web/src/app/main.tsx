@@ -17,6 +17,7 @@ import { applyLocale } from "../shared/i18n";
 import { installTerminalBridge } from "../features/chat/state/terminal-bridge";
 import { installWebVoiceProviders } from "../features/composer/voice-web";
 import { QuickInput } from "./quick/QuickInput";
+import { SettingsWindow } from "./settings/SettingsWindow";
 import { rememberArtifactRoute } from "@/shared/state/artifact-window-route";
 
 applyUiPreferences();
@@ -30,6 +31,8 @@ installWebVoiceProviders();
 const container = document.getElementById("root")!;
 /** 全局快速输入窗口 (W7.2): only the small composer, never the full app. */
 const isQuickWindow = window.location.hash.startsWith("#/quick");
+/** B0-3 设置独立窗口：只渲染设置页，不加载主界面的侧栏与会话。 */
+const isSettingsWindow = window.location.hash.startsWith("#/settings");
 // G3-3 产物独立窗口: remember `#/artifact/<sessionId>?path=…` before App mounts.
 rememberArtifactRoute(window.location.hash);
 
@@ -43,8 +46,8 @@ function renderApp() {
   const root = ReactDOM.createRoot(container);
   root.render(
     <MarkdownHostProvider host={webMarkdownHost}>
-      <ErrorBoundary scope={isQuickWindow ? "quick-input" : "app"}>
-        {isQuickWindow ? <QuickInput /> : <App />}
+      <ErrorBoundary scope={isQuickWindow ? "quick-input" : isSettingsWindow ? "settings" : "app"}>
+        {isQuickWindow ? <QuickInput /> : isSettingsWindow ? <SettingsWindow /> : <App />}
       </ErrorBoundary>
     </MarkdownHostProvider>
   );

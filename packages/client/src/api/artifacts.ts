@@ -53,3 +53,5 @@ export const checkpointRestore = (sessionId: string, path: string, hash: string 
 export const turnRevert = (sessionId: string, toolCallIds: string[], opts: { skip?: string[]; force?: boolean } = {}) =>
   invoke<RevertResult>("turn_revert", { sessionId, toolCallIds, ...(opts.skip ? { skip: opts.skip } : {}), ...(opts.force ? { force: true } : {}) });
 export const artifactSave = (sessionId: string, path: string, content: string, origin?: "apply") => invoke<void>("artifact_save", { sessionId, path, content, ...(origin ? { origin } : {}) });
+/** D-6: export a `.deck.json` report spec to pptx / docx / xlsx through ob_pptx / ob_docx / ob_xlsx. */
+export const deckExport = (sessionId: string, path: string, format: "pptx" | "docx" | "xlsx") => invoke<{ path: string; created: boolean }>("deck_export", { sessionId, path, format });

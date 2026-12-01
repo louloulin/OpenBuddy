@@ -18,6 +18,7 @@ export * from "./api/events";
 export * from "./api/host";
 export * from "./api/experts";
 export * from "./api/memory";
+export * from "./api/evolution";
 export * from "./api/skills-catalog";
 export * from "./api/prompts";
 export * from "./api/usage";

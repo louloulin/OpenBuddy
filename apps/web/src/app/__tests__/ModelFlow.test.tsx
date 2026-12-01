@@ -7,7 +7,6 @@ import { useSessionStore } from "@/features/chat/state/session-store";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
 import { useQuestionStore } from "@/features/approvals/state/question-store";
 import { loadUsage } from "@/features/settings/usage-quota";
-vi.mock("@/shared/security/sandbox-init", () => ({ tryActivateSandbox: async () => ({ activated: false }) }));
 const keyA = "model:a/shared"; const keyB = "model:b/shared";
 const state = (sessionId: string, providerId: string) => ({ sessionId, providerId, modelId: "shared", modelKey: `model:${providerId}/shared`, thinkingLevel: providerId === "a" ? "off" : "high", availableThinkingLevels: providerId === "a" ? ["off"] : ["off", "high"] });
 beforeEach(() => {

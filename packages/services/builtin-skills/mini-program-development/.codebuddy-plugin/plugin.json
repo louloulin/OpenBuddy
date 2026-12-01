@@ -1,0 +1,25 @@
+{
+  "name": "skill-mini-program-development",
+  "version": "5.11.3-wb.43806934.gecace0f7.h4094f2d5641e",
+  "description": "WorkBuddy bundled skill resource: mini-program-development.",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "category": "skill",
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "mini-program-development",
+    "wechat-mini-program"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "mini-program-development",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "mini-program-development"
+    ]
+  }
+}

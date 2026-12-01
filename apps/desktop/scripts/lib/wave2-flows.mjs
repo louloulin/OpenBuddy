@@ -4,7 +4,9 @@
  * 由 electron-ui-check.mjs 在既有流程之后调用。每个功能用 `新建任务` 开一个干净会话，
  * 通过专属 fixture（__SLOW_/__ACTIVITY_/__VISUAL_/__AI2UI_ …）驱动。断言值以实机实测为准。
  */
-export async function runWave2Flows({ page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld }) {
+import { closeSettings, openSettings } from "./settings-window.mjs";
+
+export async function runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld }) {
   const mod = process.platform === "darwin" ? "Meta" : "Control";
   const lastTurn = () => page.locator(".turn").last();
   const dock = () => page.getByTestId("composer-dock");
@@ -467,16 +469,17 @@ export async function runWave2Flows({ page, call, checkpoint, assert, send, wait
 
   // ───────────────────────── §8 M2-8 AI2UI 画廊 ─────────────────────────
   {
-    await page.getByRole("button", { name: "设置", exact: true }).first().click();
-    await page.getByText("AI2UI 画廊", { exact: true }).first().click();
-    const gallery = page.getByTestId("ai2ui-gallery");
+    // B0-3：设置可能开在独立窗口；helper 两种形态都返回可断言的 page。
+    const galleryWindow = await openSettings({ app, page, section: "AI2UI 画廊" });
+    const galleryPage = galleryWindow.page;
+    const gallery = galleryPage.getByTestId("ai2ui-gallery");
     await gallery.waitFor({ timeout: 20000 });
-    assert.equal(await page.getByTestId("ai2ui-gallery-sample").count(), 6, "画廊应有 6 个样例");
-    assert.equal(await page.getByTestId("ai2ui-gallery-preview").count(), 12, "默认并排 6 样例 × 明暗 2 = 12 预览");
-    assert.ok((await page.getByTestId("ai2ui-gallery-covered-types").innerText()).includes("ob:FinanceQuote"));
+    assert.equal(await galleryPage.getByTestId("ai2ui-gallery-sample").count(), 6, "画廊应有 6 个样例");
+    assert.equal(await galleryPage.getByTestId("ai2ui-gallery-preview").count(), 12, "默认并排 6 样例 × 明暗 2 = 12 预览");
+    assert.ok((await galleryPage.getByTestId("ai2ui-gallery-covered-types").innerText()).includes("ob:FinanceQuote"));
     assert.equal(await gallery.locator("[data-ai2ui-fallback]").count(), 0, "画廊样例不应回退");
-    await page.screenshot({ path: "release/ui-wave2-gallery.png" });
-    await page.getByRole("button", { name: "关闭" }).first().click().catch(() => {});
+    await galleryPage.screenshot({ path: "release/ui-wave2-gallery.png" });
+    await closeSettings({ mainPage: page, settingsPage: galleryPage, separate: galleryWindow.separate });
     checkpoint("§8 M2-8 画廊：6 样例、并排 12 预览、覆盖 ob:FinanceQuote、无回退", {});
   }
 

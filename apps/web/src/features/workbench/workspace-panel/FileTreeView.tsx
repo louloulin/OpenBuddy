@@ -77,7 +77,7 @@ export function FileTreeView({
     if (!root) return;
     setLoading(true);
     loadDir(root).finally(() => setLoading(false));
-  }, [root]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [root]); // 依赖有意只列触发条件
 
   // 产物更新 (U1.8): drop the cache and re-read the root plus every open folder. A file written by
   // the agent must appear without the user collapsing and re-expanding its directory.
@@ -89,7 +89,7 @@ export function FileTreeView({
     setLoaded(new Map());
     const dirs = [root, ...expanded];
     void Promise.all(dirs.map((dir) => loadDir(dir, true)));
-  }, [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [refreshKey]); // 依赖有意只列触发条件
 
   const toggleDir = useCallback(
     async (dirPath: string) => {

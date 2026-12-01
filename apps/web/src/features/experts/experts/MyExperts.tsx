@@ -16,6 +16,8 @@ interface Props {
   onImportLink?: () => void;
   onBack: () => void;
   onCreate: () => void;
+  /** 用对话创建专家 (§7.2 入口 A)：在首页输入框插入 expert-creator 胶囊。 */
+  onCreateByChat?: () => void;
   onOpen: (expert: ExpertEntry) => void;
   onSummon: (expert: ExpertEntry) => void;
   onEdit: (expert: ExpertEntry) => void;
@@ -24,7 +26,7 @@ interface Props {
 }
 
 /** 我的专家: the user's own experts (and the trusted project's, read-only) with 召唤 / 编辑 / 复制 / 删除. */
-export function MyExperts({ experts, categories, loading, userDir, importing, onImportWorkbuddy, onImportLink, onBack, onCreate, onOpen, onSummon, onEdit, onDuplicate, onDelete }: Props) {
+export function MyExperts({ experts, categories, loading, userDir, importing, onImportWorkbuddy, onImportLink, onBack, onCreate, onCreateByChat, onOpen, onSummon, onEdit, onDuplicate, onDelete }: Props) {
   return (
     <div className="um-page">
       <header className="um-topbar">
@@ -44,6 +46,9 @@ export function MyExperts({ experts, categories, loading, userDir, importing, on
             <button type="button" className="um-btn um-btn--grey" disabled={importing} onClick={onImportWorkbuddy} title="导入 WorkBuddy 导出的 .zip 专家包">
               {importing ? "导入中…" : "导入 WorkBuddy"}
             </button>
+          )}
+          {onCreateByChat && (
+            <button type="button" className="um-btn um-btn--grey" onClick={onCreateByChat} title="描述用途，由助手帮你做出专家">用对话创建</button>
           )}
           <button type="button" className="um-btn um-btn--primary" onClick={onCreate}>+ 创建专家</button>
         </div>

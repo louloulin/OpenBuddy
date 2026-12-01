@@ -50,4 +50,14 @@ describe("transcript reducer (node, no store)", () => {
     expect(echoed.messages[0].id).toBe("u1");
     expect(echoed.messages[0].parts).toEqual([actionPart]);
   });
+
+  it("adopts the engine timestamp on echo so the renderer turn key matches the engine turnId", () => {
+    // B3-1: engine evolution reports turnId `t<首条 user 消息 timestamp>`; TurnView keys turns by
+    // `t<user.meta.timestamp>`. The optimistic copy must take the engine timestamp once echoed.
+    const optimistic = empty();
+    optimistic.messages = [{ id: "u1", role: "user", complete: true, parts: [{ kind: "text", text: "hi" }], meta: { pending: true, timestamp: 1 } }];
+    const echoed = reduce(optimistic, { type: "message_end", message: { role: "user", content: "hi", timestamp: 1765000000123 } });
+    expect(echoed.messages[0].meta?.pending).toBeFalsy();
+    expect(`t${echoed.messages[0].meta?.timestamp}`).toBe("t1765000000123");
+  });
 });

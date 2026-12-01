@@ -83,7 +83,7 @@
 /* ---------- base ---------- */
 html,
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "PingFang SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -107,11 +107,12 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
 .sidebar__icon-btn:hover { background: var(--grok-hover); color: var(--wb-text-strong); }
 .sidebar__nav { gap: 2px; padding: 4px 10px 12px; }
 .sidebar__nav-item {
-  height: 38px;
+  /* 20261130-buddy B0-9：WorkBuddy 实测导航项 32px / r8 / 14px。 */
+  height: 32px;
   padding: 0 12px;
   gap: 10px;
-  border-radius: var(--wb-radius-xl);
-  font-size: 13.5px;
+  border-radius: 8px;
+  font-size: 14px;
   font-weight: 450;
   color: var(--wb-text-medium);
   transition: background 140ms ease, color 140ms ease;
@@ -148,7 +149,8 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
 .chat-toolbar__workspace { border-color: var(--grok-line); border-radius: var(--wb-radius-pill); }
 
 /* ---------- home ---------- */
-.home { max-width: 880px; padding: 64px 24px 48px; }
+/* B0-9：内容宽 800（= 848 − 左右 24 padding），对齐 WorkBuddy 首页输入卡。 */
+.home { max-width: 848px; padding: 64px 24px 48px; }
 .home__inner { gap: 18px; }
 .home__brand { font-size: 11px; letter-spacing: 0.22em; color: var(--wb-text-weak); }
 .home__title,
@@ -545,12 +547,14 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
 .um-btn {
   height: 34px;
   border-radius: 10px;
-  border-color: var(--grok-line);
-  background: var(--grok-card);
   font-size: 13px;
   font-weight: 500;
 }
-.um-btn:hover { background: var(--grok-hover); }
+.um-btn:not(.um-btn--primary) {
+  border-color: var(--grok-line);
+  background: var(--grok-card);
+}
+.um-btn:not(.um-btn--primary):hover { background: var(--grok-hover); }
 .um-segment-item { border-radius: 8px; }
 .um-segment-item--active {
   background: var(--grok-selected);

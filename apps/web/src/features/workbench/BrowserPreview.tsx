@@ -52,7 +52,7 @@ export function BrowserPreview({ url, onUrlChange }: BrowserPreviewProps) {
       // 无效/空 URL：仅回填输入框，不污染历史栈。
       setInput(url);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [url]);
 
   const normalized = normalizePreviewUrl(input);

@@ -7,7 +7,7 @@ import {
   type Ai2uiComponent,
   type Ai2uiSurface,
 } from "@openbuddy/protocol/ai2ui";
-import { normalizeAi2ui, setDataModelPath } from "../ai2ui/normalize";
+import { normalizeAi2ui, setDataModelPath } from "@openbuddy/protocol/ai2ui-normalize";
 import { isJsonPointer, validateAi2uiSurface } from "../ai2ui/validate";
 
 const comp = (id: string, type: string, extra: Record<string, unknown> = {}): Record<string, unknown> => ({

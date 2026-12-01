@@ -27,6 +27,8 @@ import { collectCitations, linkCitations, type Citation } from "@openbuddy/chat-
 import { financeCardsOf } from "@openbuddy/chat-core/finance-card";
 import { FinanceDataCards } from "./FinanceDataCards";
 import { AppRecommendCard, recommendationOf } from "./AppRecommendCard";
+import { RecommendCard, recommendationsOf } from "./RecommendCard";
+import { PluginDraftCard, pluginDraftOf } from "./PluginDraftCard";
 import { suggestFollowUps } from "@openbuddy/chat-core/follow-up-suggestions";
 import { detectToolRenderer } from "@openbuddy/chat-core/tool-renderers";
 import { estimateConversationTokens, estimateTextTokens } from "@openbuddy/chat-core/token-estimate";
@@ -41,6 +43,8 @@ import { CopyGlyph, MoreGlyph, RetryGlyph } from "../../shared/agent-ui/icons";
 import { getActiveTts } from "../composer/voice-contract";
 import { useLocale } from "../../shared/i18n";
 import { Square, Volume2 } from "lucide-react";
+import { reportImplicitSignal } from "./state/feedback-store";
+import { TurnEvolutionNote } from "../evolution";
 import logoMarkUrl from "@/assets/openbuddy-logo.png";
 
 function useNow(active: boolean): number {
@@ -258,6 +262,8 @@ function TurnViewInner(props: TurnViewProps) {
   const turnToolCalls = useMemo(() => messages.flatMap((m) => m.parts).flatMap((p) => (p.kind === "tool_call" ? [p.toolCall] : [])), [messages]);
   const financeCards = useMemo(() => (running ? [] : financeCardsOf(turnToolCalls)), [turnToolCalls, running]);
   const recommendation = useMemo(() => (running ? null : recommendationOf(turnToolCalls)), [turnToolCalls, running]);
+  const recommendations = useMemo(() => (running ? [] : recommendationsOf(turnToolCalls)), [turnToolCalls, running]);
+  const pluginDraft = useMemo(() => (running ? null : pluginDraftOf(turnToolCalls)), [turnToolCalls, running]);
   // §8 M2-5: one card per surfaceId (a later render of the same id replaces the earlier one).
   const ai2uiCards = useMemo(() => {
     if (running) return { cards: [] as Array<{ surface: Ai2uiSurface; title?: string; key: string }>, updated: [] as string[] };
@@ -309,6 +315,7 @@ function TurnViewInner(props: TurnViewProps) {
       }
     : undefined;
   const sendFollowUp = (prompt: string) => {
+    reportImplicitSignal("followup_clicked", sessionId, turnKey);
     if (onSendPrompt) onSendPrompt(prompt);
     else onInsertPrompt?.(prompt);
   };
@@ -451,6 +458,8 @@ function TurnViewInner(props: TurnViewProps) {
         )}
         {financeCards.length > 0 && <FinanceDataCards cards={financeCards} onInsertPrompt={onInsertPrompt} onToast={onToast} />}
         {recommendation && <AppRecommendCard key={recommendation.toolCallId} rec={recommendation.rec} onInsertPrompt={onInsertPrompt} onToast={onToast} />}
+        {recommendations.length > 0 && <RecommendCard key="ob-recommend" recs={recommendations} onInsertPrompt={onInsertPrompt} onToast={onToast} />}
+        {pluginDraft && <PluginDraftCard key={pluginDraft.toolCallId} draft={pluginDraft.draft} onSendPrompt={onSendPrompt} onToast={onToast} />}
         {running && !hasAnything && !retry && !compacting && <LoadingRow />}
         {aborted && !content.process.length && <div className="turn__stopped">已停止</div>}
         {!running && artifactsApi && turnArtifacts.length > 0 && <ArtifactCards items={turnArtifacts} total={artifactsApi.all.length} api={artifactsApi} onAskFix={onAskFix} />}
@@ -475,13 +484,14 @@ function TurnViewInner(props: TurnViewProps) {
         {!running && !followUpsHidden && suggestions.length > 0 && (
           <FollowupChips suggestions={suggestions} onSend={sendFollowUp} onHide={() => setFollowUpsHidden(true)} />
         )}
+        {!running && hasAnything && <TurnEvolutionNote messages={messages} sessionId={sessionId} turnKey={turnKey} onToast={onToast} />}
         {!running && hasAnything && (
           <TurnFooter
             stats={{ changedFiles: changedFileCount, artifacts: createdArtifactCount, durationMs: elapsed, onOpenChanges: openChanges, onOpenArtifacts: artifactsApi?.openList }}
           >
           <div className="turn__actions">
             <BranchSwitcher sessionId={sessionId} userTimestamp={userTimestamp} onToast={onToast} />
-            <button type="button" className="turn-action" onClick={() => copyText(answerText).then(() => onToast?.("已复制"), () => onToast?.("复制失败"))} aria-label="复制" data-tip="复制"><CopyGlyph /></button>
+            <button type="button" className="turn-action" onClick={() => { reportImplicitSignal("artifact_copied", sessionId, turnKey, { value: "answer" }); void copyText(answerText).then(() => onToast?.("已复制"), () => onToast?.("复制失败")); }} aria-label="复制" data-tip="复制"><CopyGlyph /></button>
             {tts && answerText.trim() && (
               <button type="button" className={"turn-action" + (speaking ? " turn-action--active" : "")} onClick={toggleSpeak} aria-label={speaking ? "停止朗读" : "朗读回答"} aria-pressed={speaking} data-tip={speaking ? "停止朗读" : "朗读回答"}>
                 {speaking ? <Square size={13} strokeWidth={2.4} /> : <Volume2 size={15} strokeWidth={2} />}
@@ -495,7 +505,7 @@ function TurnViewInner(props: TurnViewProps) {
               <button type="button" className="turn-action" onClick={() => setMenuOpen((v) => !v)} aria-label="更多" aria-expanded={menuOpen} data-tip="更多"><MoreGlyph /></button>
               {menuOpen && (
                 <div className="turn-menu" role="menu">
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); void copyText(turnMarkdown(messages)).then(() => onToast?.("已复制 Markdown"), () => onToast?.("复制失败")); }}>复制 Markdown</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); reportImplicitSignal("artifact_copied", sessionId, turnKey, { value: "markdown" }); void copyText(turnMarkdown(messages)).then(() => onToast?.("已复制 Markdown"), () => onToast?.("复制失败")); }}>复制 Markdown</button>
                   {onQuoteAnswer && answerText.trim() && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onQuoteAnswer(answerText); }}>引用这条回答</button>}
                   {onFork && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onFork(); }}>复制为新任务</button>}
                   {onInsertPrompt && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); askOneByOne(); }}>逐条回答</button>}

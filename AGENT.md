@@ -7,6 +7,7 @@
 
 - Electron + React 桌面应用：`apps/desktop`（主进程/预加载）、`apps/web`（渲染层）、`apps/mobile`（Expo）。
 - 核心纯逻辑包：`packages/{protocol,kernel,services,engine,host,client,chat-core,platform,ui,markdown}`。
+- 手机端链路：`packages/pi-bridge`（主进程内的 HTTP/WS 桥，`main.ts` 也可独立启动）、`packages/gateway`（独立部署的 Bun 中继，桌面只引用 `agentCore.ts`）。
 - 发布目标：macOS DMG、Windows NSIS。产品名 OpenBuddy，Bundle ID `app.openbuddy.desktop`，版本以根 `package.json` 为唯一来源。
 
 ## 1. 常用命令
@@ -34,6 +35,7 @@
 
 ```
 protocol ← kernel ← services ← engine ← host ← desktop
+protocol ← gateway ← pi-bridge ← desktop（desktop 同时直接依赖 gateway）
 protocol ← client ← chat-core
 protocol ← platform
 ui, protocol ← markdown
@@ -42,7 +44,8 @@ protocol, client, chat-core ← mobile
 ```
 
 - **MUST** 遵守每层 `allow` 白名单；`allow: []` 表示只依赖同层/自身。
-- **MUST NOT** 在 `protocol`/`client`/`chat-core`/`platform` 引入 `node:`、`react`、`electron`；`ui`/`markdown`/`web`/`mobile` 禁 `node:`、`electron`；`desktop` 禁 `react`。
+- **MUST NOT** 在 `protocol`/`client`/`chat-core`/`platform` 引入 `node:`、`react`、`electron`；`ui`/`markdown`/`web`/`mobile` 禁 `node:`、`electron`；`desktop` 禁 `react`；`gateway`/`pi-bridge` 禁 `react`、`electron`。
+- 入口：渲染层 `apps/web/src/app/main.tsx`、主进程 `apps/desktop/src/main/index.ts`、`apps/mobile/app/**`，以及 gateway（`src/index.ts`、`src/agent.ts`、`src/generated/index.embedded.ts`）与 pi-bridge（`src/main.ts`、`src/index.ts`）的独立启动入口。
 - **MUST NOT** 在渲染层直接 `import` `electron` 或自建 IPC 通道；渲染层只能通过 `packages/client` 的 `ipc.ts`（`invoke`/`hasPreloadBridge`）访问桥。仅 `client`、`platform`（`BRIDGE_OK`）可触碰 `window.openbuddy`。
 - **MUST NOT** 留下 `unreachable`（没有任何入口可达）的源文件——新增文件必须被真实入口引用。
 
@@ -113,7 +116,7 @@ protocol, client, chat-core ← mobile
 - **MUST** 类型专用导入用 `import type`；字面量元组/码表用 `as const`。
 - **MUST** 用别名 `@/`（→ `apps/web/src`）与 `@openbuddy/<pkg>[/sub]`；**MUST NOT** 输出编译产物（`noEmit`）。
 - 命名：React 组件 PascalCase（`UserBubble.tsx`）；store/工具 kebab-case（`session-store.ts`）。
-- **注意**：仓库**没有** ESLint/Prettier/Biome 门禁；**MUST NOT** 声称有 lint/format 自动检查，也不要臆造 import 排序规则。
+- **注意**：仓库**没有** ESLint/Prettier/Biome 门禁；**MUST NOT** 声称有 lint/format 自动检查，也不要臆造 import 排序规则；**MUST NOT** 写 `eslint-disable` 注释（没有 lint 时它们不生效），需要说明意图时写普通注释。
 
 ## 第 11 条 测试
 

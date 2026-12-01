@@ -3,6 +3,7 @@ import {
   type McpExtensionOptions,
 } from "@earendil-works/pi-coding-agent";
 import { McpClient, StdioTransport, StreamableHttpTransport } from "@earendil-works/pi-mcp";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JsonStore, object, text, type Settings } from "../settings/settings.js";
 import { McpAuthService } from "./mcp-auth.js";
@@ -70,6 +71,68 @@ export class McpService {
     }
     if (installed.length) this.store.write(config);
     return { installed, skipped };
+  }
+
+  /**
+   * 导入外部客户端配置 (B1-9 §7.1.5)：同名跳过，一律以 **disabled** 写入（信任连接器插件后才启用）。
+   * env / headers 的值进钥匙串并掩码；空值是凭据占位，保持为空，等用户在连接器详情里补。
+   */
+  importServers(servers: Array<{ name: string; config: Record<string, unknown> }>): {
+    installed: string[];
+    skipped: Array<{ name: string; reason: string }>;
+  } {
+    const config = this.store.read();
+    const installed: string[] = [];
+    const skipped: Array<{ name: string; reason: string }> = [];
+    for (const server of servers) {
+      if (config.mcpServers[server.name]) {
+        skipped.push({ name: server.name, reason: "同名连接器已存在" });
+        continue;
+      }
+      const value: Record<string, unknown> = { ...server.config, enabled: false };
+      for (const field of ["env", "headers"] as const) {
+        if (value[field] === undefined) continue;
+        const masked: Record<string, string> = {};
+        for (const [key, v] of Object.entries(object(value[field]))) {
+          const raw = typeof v === "string" ? v : String(v ?? "");
+          if (raw) {
+            this.settings.secrets.set(`mcp:${server.name}:${field}:${key}`, raw);
+            masked[key] = "••••";
+          } else masked[key] = "";
+        }
+        value[field] = masked;
+      }
+      config.mcpServers[server.name] = value;
+      installed.push(server.name);
+    }
+    if (installed.length) this.store.write(config);
+    return { installed, skipped };
+  }
+
+  /**
+   * 项目级 MCP (B1-9)：`<cwd>/.pi/mcp.json` 与 `<cwd>/.mcp.json` 的服务器，只在用户信任该项目后加载
+   * （与 Pi 规则一致）。同名时全局配置优先。`trusted: false` 时仅列出来源供项目设置展示。
+   */
+  projectServers(cwd: string): { trusted: boolean; servers: Array<{ name: string; config: Record<string, unknown>; source: string }>; errors: string[] } {
+    const trusted = !!cwd && this.settings.config.read().trustedFolders.includes(cwd);
+    const servers: Array<{ name: string; config: Record<string, unknown>; source: string }> = [];
+    const errors: string[] = [];
+    if (!cwd) return { trusted, servers, errors };
+    for (const file of [join(cwd, ".pi", "mcp.json"), join(cwd, ".mcp.json")]) {
+      if (!existsSync(file)) continue;
+      try {
+        const parsed = object(JSON.parse(readFileSync(file, "utf8")));
+        for (const [name, raw] of Object.entries(object(parsed.mcpServers ?? {}))) {
+          if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || servers.some((s) => s.name === name)) continue;
+          const config = object(raw);
+          if (typeof config.command !== "string" && typeof config.url !== "string") continue;
+          servers.push({ name, config, source: file });
+        }
+      } catch (error) {
+        errors.push(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return { trusted, servers, errors };
   }
 
   /** 延迟暴露 (W2.4 / S11): true when at least one server defers its tools behind `tool_search`. */
@@ -197,6 +260,11 @@ export class McpService {
             if (typeof v !== "string")
               throw Error("MCP env/header必须为字符串");
             const id = `mcp:${name}:${field}:${key}`;
+            // 占位（导入时凭据只记键名，B1-9）：留空不入钥匙串，下次保存仍可编辑。
+            if (v === "" && !this.settings.secrets.has(id)) {
+              masked[key] = "";
+              continue;
+            }
             if (v === "••••") {
               if (!this.settings.secrets.has(id))
                 throw Error("掩码没有已保存的凭据");
@@ -385,8 +453,17 @@ export class McpService {
   /** `disabled`: 本任务连接器开关 (W2.4 P2) — names this session keeps off. */
   extension(disabled: string[] = []) {
     const off = new Set(disabled);
-    const loadConfig: NonNullable<McpExtensionOptions["loadConfig"]> = () => ({
-      servers: Object.entries(this.store.read().mcpServers)
+    const loadConfig: NonNullable<McpExtensionOptions["loadConfig"]> = (ctx) => {
+      const global = this.store.read().mcpServers;
+      // 项目级 MCP 只在项目受信任时加载 (B1-9)；同名以全局为准。
+      const project = this.projectServers(typeof ctx?.cwd === "string" ? ctx.cwd : "");
+      const projectEntries = project.trusted
+        ? project.servers
+            .filter((server) => !global[server.name] && !off.has(server.name))
+            .map((server) => ({ name: server.name, config: server.config as never, source: server.source, scope: "project" as const }))
+        : [];
+      return {
+      servers: [...Object.entries(global)
         .filter(([name]) => !off.has(name))
         .map(([name, raw]) => {
           const config = { ...raw };
@@ -406,10 +483,11 @@ export class McpService {
             source: this.path,
             scope: "global" as const,
           };
-        }),
-      errors: [],
+        }), ...projectEntries],
+      errors: project.trusted ? project.errors : [],
       autoEnableCodemode: false,
-    });
+      };
+    };
     return createMcpExtension({
       loadConfig,
       credentials: this.auth.credentials.asSdkCredentials(),

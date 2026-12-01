@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, Eye, EyeOff, Loader2, Zap } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, Loader2, Zap } from "lucide-react";
 import {
   providersFetchModels,
   providersSaveProvider,
@@ -23,16 +23,19 @@ import { Dialog, Field, TestLine, errorText, type TestState } from "./shared";
 /* ------------------------------------------------------------------ */
 /* 厂商编辑 */
 
-export function ProviderEditor({ original, takenIds, onCancel, onSaved }: {
+export function ProviderEditor({ original, initialKind, takenIds, onCancel, onSaved }: {
   original?: ModelProviderEntry;
+  initialKind?: ProviderKind;
   takenIds: string[];
   onCancel: () => void;
   onSaved: (id: string, fetched?: FetchedModel[]) => void | Promise<void>;
 }) {
-  const [kind, setKind] = useState<ProviderKind>(original?.providerKind ?? "custom");
+  const startKind = original?.providerKind ?? initialKind ?? "custom";
+  const startPreset = PRESETS[startKind];
+  const [kind, setKind] = useState<ProviderKind>(startKind);
   const [label, setLabel] = useState(original?.label ?? "");
-  const [baseUrl, setBaseUrl] = useState(original?.baseUrl ?? "");
-  const [apiBackend, setApiBackend] = useState<ApiBackend>(original?.apiBackend ?? "chat_completions");
+  const [baseUrl, setBaseUrl] = useState(original ? original.baseUrl ?? "" : startPreset.baseUrl ?? "");
+  const [apiBackend, setApiBackend] = useState<ApiBackend>(original?.apiBackend ?? startPreset.apiBackend);
   const [apiKey, setApiKey] = useState("");
   const [showKey, setShowKey] = useState(false);
   const [contextWindow, setContextWindow] = useState(original?.contextWindow ? String(original.contextWindow) : "");
@@ -47,6 +50,8 @@ export function ProviderEditor({ original, takenIds, onCancel, onSaved }: {
   const preset = PRESETS[kind];
   const custom = kind === "custom" || kind === "custom_anthropic";
   const hasSavedKey = original?.apiKey === "••••";
+  /** Loopback gateways (magpie) usually need no key; don't block saving/testing on one. */
+  const keyOptional = kind === "magpie";
 
   const pickKind = (next: ProviderKind) => {
     const p = PRESETS[next];
@@ -86,7 +91,7 @@ export function ProviderEditor({ original, takenIds, onCancel, onSaved }: {
   const save = async () => {
     setError(null);
     if (custom && !baseUrl.trim()) return setError("请填写 Base URL。");
-    if (!original && !apiKey.trim()) return setError("请填写 API Key。");
+    if (!original && !apiKey.trim() && !keyOptional) return setError("请填写 API Key。");
     if (contextWindow && !(Number.isSafeInteger(Number(contextWindow)) && Number(contextWindow) > 0)) return setError("上下文窗口需为正整数。");
     setSaving(true);
     try {
@@ -128,8 +133,9 @@ export function ProviderEditor({ original, takenIds, onCancel, onSaved }: {
       title={original ? `编辑厂商 · ${providerName(original)}` : "添加厂商"}
       note="OpenAI 或 Anthropic 协议兼容的接口都可以接入：官方 API、中转网关、本地模型服务。"
       onClose={onCancel}
+      wide
       footer={<>
-        <button type="button" className="ms-btn" disabled={test?.running || saving || (!apiKey.trim() && !hasSavedKey) || (custom && !baseUrl.trim())} onClick={() => void probe()}>
+        <button type="button" className="ms-btn" disabled={test?.running || saving || (!apiKey.trim() && !hasSavedKey && !keyOptional) || (custom && !baseUrl.trim())} onClick={() => void probe()}>
           {test?.running ? <Loader2 size={14} className="ms-spin" /> : <Zap size={14} />}测试连接
         </button>
         <span className="ms-dialog__spacer" />
@@ -139,28 +145,32 @@ export function ProviderEditor({ original, takenIds, onCancel, onSaved }: {
         </button>
       </>}
     >
-      <div className="ms-row">
-        <Field label="类型">
-          <div className="ms-select">
-            <select aria-label="厂商类型" value={kind} disabled={!!original} onChange={(e) => pickKind(e.target.value as ProviderKind)}>
-              {PRESET_ORDER.map((k) => <option key={k} value={k}>{PRESETS[k].label}</option>)}
-            </select>
-            <ChevronDown size={14} className="ms-select__arrow" aria-hidden />
-          </div>
-        </Field>
-        <Field label="名称">
-          <input className="ms-input" value={label} maxLength={60} placeholder={custom ? "如 公司网关、taotoken" : preset.label} onChange={(e) => setLabel(e.target.value)} />
-        </Field>
+      <div className="ms-field">
+        <span className="ms-field__label">预设</span>
+        <div className="ms-chips" role="radiogroup" aria-label="厂商类型">
+          {PRESET_ORDER.map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} disabled={!!original} className={"ms-chip-opt" + (kind === k ? " ms-chip-opt--on" : "")} onClick={() => pickKind(k)}>{PRESETS[k].label}</button>
+          ))}
+        </div>
       </div>
-      <Field label="Base URL" hint={custom ? (apiBackend === "messages" ? "填到 /v1 之前，如 https://api.example.com" : "通常以 /v1 结尾；只填域名也行，检测时会自动补全") : "官方地址；用中转网关时可以改成网关地址"}>
+      <Field label="配置名称" hint={custom ? undefined : "留空使用预设名称"}>
+        <input className="ms-input" value={label} maxLength={60} placeholder={custom ? "如 公司网关、taotoken" : preset.label} onChange={(e) => setLabel(e.target.value)} />
+      </Field>
+      <Field label={<>接口地址{custom && <span className="ms-req" aria-hidden> *</span>}</>} hint={custom ? (apiBackend === "messages" ? "填到 /v1 之前，如 https://api.example.com" : "通常以 /v1 结尾；只填域名也行，检测时会自动补全") : "官方地址；用中转网关时可以改成网关地址"}>
         <input className="ms-input ms-mono" value={baseUrl} placeholder={apiBackend === "messages" ? "https://api.example.com" : "https://api.example.com/v1"} onChange={(e) => { setBaseUrl(e.target.value); setTest(null); setForce(false); }} />
       </Field>
       {note && <div className="ms-note"><Check size={12} />{note}</div>}
-      <Field label="API Key" hint={hasSavedKey ? "已保存。留空保持不变，输入新的会替换。" : preset.helpUrl ? `在 ${preset.helpUrl} 获取` : undefined}>
+      <Field
+        label={<>API Key{!hasSavedKey && !keyOptional && <span className="ms-req" aria-hidden> *</span>}</>}
+        hint={hasSavedKey ? "已保存。留空保持不变，输入新的会替换。" : keyOptional ? "本机回环网关通常不需要 API Key，留空即可。" : undefined}
+      >
         <span className="ms-input-wrap">
           <input className="ms-input ms-mono" type={showKey ? "text" : "password"} value={apiKey} autoComplete="off" spellCheck={false} placeholder={hasSavedKey ? "••••••••（已保存）" : preset.placeholderKey} onChange={(e) => { setApiKey(e.target.value); setTest(null); setForce(false); }} />
           <button type="button" className="ms-icon-btn ms-input-wrap__btn" aria-label={showKey ? "隐藏 API Key" : "显示 API Key"} onClick={() => setShowKey((v) => !v)}>{showKey ? <EyeOff size={14} /> : <Eye size={14} />}</button>
         </span>
+        {!hasSavedKey && preset.helpUrl && (
+          <a className="ms-key-link" href={`https://${preset.helpUrl}`} target="_blank" rel="noreferrer"><ExternalLink size={12} />获取 API Key</a>
+        )}
       </Field>
       <Field label="协议" hint={PROTOCOLS.find((p) => p.value === apiBackend)?.hint}>
         <div className="ms-seg" role="radiogroup" aria-label="协议">
@@ -175,6 +185,7 @@ export function ProviderEditor({ original, takenIds, onCancel, onSaved }: {
           <input className="ms-input" inputMode="numeric" value={contextWindow} placeholder="如 128000" onChange={(e) => setContextWindow(e.target.value.replace(/[^\d]/g, ""))} />
         </Field>
       )}
+      <div className="ms-editor-tip">保存后会自动检测连接并拉取模型列表，可直接勾选导入。</div>
       {test && !test.running && <TestLine result={test} />}
       {error && <div className="ms-error" role="alert">{error}</div>}
     </Dialog>

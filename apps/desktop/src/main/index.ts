@@ -126,20 +126,26 @@ async function openQuickWindow(): Promise<void> {
   if (win) quickWindow = win;
 }
 
-async function createWindow(route?: string): Promise<BrowserWindow | null> {
+async function createWindow(route?: string, options: { settings?: boolean } = {}): Promise<BrowserWindow | null> {
   const url = trustedURL();
   const quick = route === '/quick';
+  const settings = options.settings === true;
   const win = new BrowserWindow({
     ...(quick
       ? { width: 560, height: 190, minWidth: 420, minHeight: 150, resizable: true, alwaysOnTop: true, skipTaskbar: true, frame: false }
-      : { width: 1440, height: 960, minWidth: 800, minHeight: 600, frame: false }),
+      // B0-3 / §8.3：设置独立窗口 900×680，常规标题栏，主窗口对话不被遮挡。
+      : settings
+        ? { width: 900, height: 680, minWidth: 720, minHeight: 540, resizable: true, frame: true, autoHideMenuBar: true, title: '设置' }
+        : { width: 1440, height: 960, minWidth: 800, minHeight: 600, frame: false }),
     show: false, backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1a1a' : '#ffffff',
     // macOS keeps native traffic lights over the custom sidebar header.
-    ...(!quick && process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 } } : {}),
-    // plugins: Chromium's PDF viewer inside the artifact preview iframe.
-    webPreferences: { preload: join(root, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, plugins: true },
+    ...(!quick && !settings && process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 } } : {}),
+    // plugins 只给主窗口：Chromium 内置 PDF 查看器需要它，ArtifactPreview/FilePreview 的 PDF iframe
+    // （ob-preview://，CSP default-src 'none'）依赖它。快捷窗口不预览文件，关闭。Electron 不加载第三方 NPAPI 插件。
+    webPreferences: { preload: join(root, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, allowRunningInsecureContent: false, webviewTag: false, plugins: !quick && !settings },
   });
-  const isMain = !mainWindow;
+  if (settings) win.setMenuBarVisibility(false);
+  const isMain = !mainWindow && !settings;
   if (isMain) mainWindow = win;
   windows.add(win);
   win.webContents.on('console-message', event => {
@@ -254,6 +260,8 @@ app.whenReady().then(async () => {
     fetchImpl: ((input: string | URL | Request, init?: RequestInit) => net.fetch(input as string, init)) as typeof fetch,
     platform: { kind: 'desktop', commands: NATIVE_COMMANDS, events: DESKTOP_EVENTS },
     appVersion: app.getVersion(),
+    // WorkBuddy 内置技能包随安装包分发（electron-builder files 已包含该目录）。
+    builtinSkillsRoot: join(app.getAppPath(), 'packages/services/builtin-skills'),
     ...(process.env.OPENBUDDY_UPDATE_FEED ? { updateFeed: process.env.OPENBUDDY_UPDATE_FEED } : {}),
     emit: (event: string, payload: unknown) => {
       events.emit(event, payload);
@@ -308,6 +316,10 @@ app.whenReady().then(async () => {
       openSessionWindow: (sessionId: string) => { void createWindow(`/session/${encodeURIComponent(sessionId)}`); },
       openArtifactWindow: (sessionId: string, path: string) => {
         void createWindow(`/artifact/${encodeURIComponent(sessionId)}?path=${encodeURIComponent(path)}`);
+      },
+      // B0-3：设置独立窗口，可选深链到某一分区（`#/settings?section=…`）。
+      openSettingsWindow: (section?: string) => {
+        void createWindow(`/settings${section ? `?section=${encodeURIComponent(section)}` : ''}`, { settings: true });
       },
       openQuickWindow: () => { void openQuickWindow(); },
       quickShortcut: { get: () => readQuickShortcut(), set: accelerator => registerQuickShortcut(accelerator) },

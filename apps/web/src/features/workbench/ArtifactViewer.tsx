@@ -86,7 +86,7 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
     setVanished(false);
     statNow().then((value) => { if (alive) baseline.current = value; }, () => { /* binary / vanished: no banner */ });
     return () => { alive = false; };
-  }, [path, version]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, version]); // 依赖有意只列触发条件
 
   useEffect(() => {
     if (view === "edit") return;
@@ -103,7 +103,7 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
     window.addEventListener("focus", onFocus);
     const timer = window.setInterval(() => { void check(); }, 4000);
     return () => { window.removeEventListener("focus", onFocus); window.clearInterval(timer); };
-  }, [path, version, view]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [path, version, view]); // 依赖有意只列触发条件
 
   const reloadExternal = async () => {
     setReloadKey((key) => key + 1);

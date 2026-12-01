@@ -68,9 +68,10 @@ export class CheckpointStore {
     };
   }
 
-  async begin(sessionId: string, toolCallId: string, path: string, source: CheckpointRecord["source"] = "tool") {
+  /** `key` lets one tool call snapshot several files (all recorded under `toolCallId`); pass the same key to `finish`/`discard`. */
+  async begin(sessionId: string, toolCallId: string, path: string, source: CheckpointRecord["source"] = "tool", key = toolCallId) {
     const snap = await this.capture(sessionId, path);
-    this.pending.set(toolCallId, {
+    this.pending.set(key, {
       sessionId,
       record: { id: randomUUID(), toolCallId: source === "tool" ? toolCallId : undefined, path, before: snap.hash, after: null, at: Date.now(), source, ...(snap.skipped ? { skipped: snap.skipped } : {}) },
     });

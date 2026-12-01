@@ -23,7 +23,7 @@ export function ImportSkillModal({
       onInstalled?.();
       onClose();
     } catch (e) {
-      onToast?.(`导入失败：${String(e).replace(/^Error:\s*/, "")}（.zip 请先解压为含 SKILL.md 的文件夹）`);
+      onToast?.(`导入失败：${String(e).replace(/^Error:\s*/, "")}（.zip 请先解压为含技能说明文件的文件夹）`);
     } finally {
       setBusy(false);
     }
@@ -33,7 +33,7 @@ export function ImportSkillModal({
     try {
       const sel = await openDialog({
         multiple: false,
-        title: "选择技能文件（SKILL.md 或 .zip）",
+        title: "选择技能文件（.md 或 .zip）",
         filters: [{ name: "技能", extensions: ["md", "zip"] }],
       });
       if (sel && !Array.isArray(sel)) await install(sel);
@@ -77,7 +77,7 @@ export function ImportSkillModal({
             <div className="sk-drop-title">{dragging ? "松开以导入" : busy ? "导入中…" : "拖拽文件或点击上传"}</div>
           </div>
           <button type="button" className="sk-import-folder" onClick={pickFolder}>
-            或选择一个含 SKILL.md 的文件夹
+            或选择一个技能文件夹
           </button>
 
           <label className="sk-import-check">
@@ -89,7 +89,7 @@ export function ImportSkillModal({
           <div className="sk-import-req">
             <div className="sk-import-req-title">文件要求</div>
             <ul className="sk-import-req-list">
-              <li>文件夹或者 .zip 需要包含 SKILL.md 文件</li>
+              <li>文件夹或者 .zip 需要包含技能说明文件（.md）</li>
               <li>.md 文件需包含 YAML 格式的技能名称和描述</li>
             </ul>
           </div>

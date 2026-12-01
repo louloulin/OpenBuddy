@@ -1,0 +1,31 @@
+/* 从其他应用导入 / 项目 MCP (B1-9). Builds on the shared .ec-modal / .mcp-server styles. */
+.mi-modal { width: min(680px, 92vw); max-height: 86vh; display: flex; flex-direction: column; }
+.mi-sources { margin-bottom: 12px; font-size: 12px; color: var(--wb-text-weak); }
+.mi-sources summary { cursor: pointer; padding: 4px 0; }
+.mi-source { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0; }
+.mi-source__label { color: var(--wb-text-medium); }
+.mi-source__path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; flex: 1; padding-right: 2px; }
+.mi-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--wb-border, rgba(0,0,0,.08)); border-radius: 10px; cursor: pointer; }
+.mi-row--head { align-items: center; border: 0; padding: 2px 4px; font-size: 13px; }
+.mi-row--static { cursor: default; flex-wrap: wrap; align-items: center; }
+.mi-row--disabled { cursor: not-allowed; opacity: .7; }
+.mi-row input { margin-top: 3px; }
+.mi-row__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.mi-row__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mi-row__name { font-size: 13.5px; font-weight: 600; color: var(--wb-text-strong); }
+.mi-row__note { font-size: 12px; color: var(--wb-text-weak); line-height: 1.5; }
+.mi-row--head .mi-row__note { margin-left: auto; }
+.mi-row__note--bad { color: #e5484d; }
+.mi-result { display: flex; flex-direction: column; gap: 6px; }
+.mi-result__line { margin: 0; font-size: 13px; color: var(--wb-text-medium); }
+.mi-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.mi-actions__spacer { flex: 1; }
+.pm-hint { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--wb-text-medium); margin: 0 0 10px; }
+.pm-source { font-size: 11.5px; color: var(--wb-text-weak); }
+.pm-server--shadowed { opacity: .65; }
+/* 技能层级 (B1-10) */
+.sk-layer { display: inline-flex; align-items: center; gap: 4px; }
+.sk-layer__shadowed { color: #b26a00; }
+.sk-layer__prefer { margin-left: 4px; padding: 0 8px; border: 1px solid var(--wb-border, rgba(0,0,0,.12)); border-radius: var(--wb-radius-pill, 999px); background: transparent; color: var(--wb-brand, #6366f1); font-size: 11px; cursor: pointer; }
+.sk-layer__prefer:disabled { opacity: .5; cursor: default; }

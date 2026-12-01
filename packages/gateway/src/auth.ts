@@ -10,12 +10,9 @@ import {
   type UserSessionRow,
 } from './store.js'
 
-export const SCOPES = ['sessions:read', 'sessions:write', 'approve', 'proxy'] as const
-export type Scope = (typeof SCOPES)[number]
+import { type Scope } from './scope.js'
 
-export function isScope(value: string): value is Scope {
-  return (SCOPES as readonly string[]).includes(value)
-}
+export { SCOPES, isScope, type Scope } from './scope.js'
 
 export function sha256(value: string): string {
   return new Bun.CryptoHasher('sha256').update(value).digest('hex')

@@ -1,0 +1,24 @@
+{
+  "name": "skill-miora-brand-design",
+  "version": "${WORKBUDDY_BUILD_VERSION}",
+  "description": "WorkBuddy bundled skill resource: miora-brand-design.",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "category": "skill",
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "miora-brand-design"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "miora-brand-design",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "miora-brand-design"
+    ]
+  }
+}

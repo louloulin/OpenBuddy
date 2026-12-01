@@ -43,6 +43,8 @@ tools/            边界检查、搬家 codemod、IPC 审计、验证脚本
 
 各包自己的 README（`packages/*/README.md`）记录了搬迁阶段与端口细节；重构计划见 `docs/plan/20261115-md.md`。
 
+自动更新链路：发布流水线在 GitHub Release 生成 `latest.json`（`scripts/generate-update-manifest.mjs`，含各平台 sha256/size）→ 宿主 `update` 模块默认读取该清单（`packages/services/src/update/feed.ts`，正式通道走 `releases/latest`，测试通道经 Releases API 解析最新预发布）→ 渲染层 `update-store` 保存结果并在启动后后台检查。下载由 `update_download` 完成 HTTPS + sha256/size 校验，随后由用户手动打开安装包，不做静默替换。
+
 ## 环境与构建
 
 | 依赖 | 版本 |

@@ -1,5 +1,5 @@
 // §5.3 `skills` module: skills_list / add / remove / toggle, commands_list.
-import type { SkillExportResult, SkillInfo, SkillInstallResult, SlashCommand } from "@openbuddy/protocol/dto";
+import type { ClaudeSkillImportResult, SkillExportResult, SkillInfo, SkillInstallResult, SlashCommand } from "@openbuddy/protocol/dto";
 import { invoke } from "../ipc";
 
 // ---------- skills (x.ai/skills
@@ -30,6 +30,16 @@ export async function skillsInstallFromCatalog(dirs: string[], cwd?: string): Pr
 /** Export one installed skill as a portable ZIP to `target` (B1c). */
 export async function skillsExportZip(path: string, target: string, cwd?: string): Promise<SkillExportResult> {
   return invoke<SkillExportResult>("skills_export_zip", { path, target, cwd: cwd ?? null });
+}
+
+/** Choose which copy of a same-name skill the agent uses (B1-10); omit `path` to go back to the default order. */
+export async function skillsSetPreferred(name: string, path?: string, cwd?: string): Promise<SkillInfo[]> {
+  return invoke<SkillInfo[]>("skills_set_preferred", { name, ...(path ? { path } : {}), cwd: cwd ?? null });
+}
+
+/** Register `~/.claude/skills` and `<cwd>/.claude/skills` in place as single-skill plugins (B1-10). */
+export async function skillsImportClaude(cwd?: string): Promise<ClaudeSkillImportResult> {
+  return invoke<ClaudeSkillImportResult>("skills_import_claude", { cwd: cwd ?? null });
 }
 
 // ---------- slash commands + prompt history ----------

@@ -1,0 +1,24 @@
+{
+  "name": "skill-skill-creator",
+  "version": "5.11.3-wb.43806934.gecace0f7.h4094f2d5641e",
+  "description": "WorkBuddy bundled skill resource: skill-creator.",
+  "author": {
+    "name": "WorkBuddy"
+  },
+  "category": "skill",
+  "keywords": [
+    "workbuddy",
+    "builtin-skill",
+    "skill-creator"
+  ],
+  "workbuddy": {
+    "kind": "builtin-skill",
+    "legacyResourceName": "skill-creator",
+    "bundleSegments": [
+      "plugins",
+      "workbuddy-builtin",
+      "skills",
+      "skill-creator"
+    ]
+  }
+}

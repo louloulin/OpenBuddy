@@ -1,0 +1,9 @@
+{
+  "name": "fixture-marketplace",
+  "description": "Test fixture in the WorkBuddy marketplace.json layout (root index, ./relative sources).",
+  "owner": { "name": "OpenBuddy tests" },
+  "plugins": [
+    { "name": "demo-notes", "description": "Fixture plugin with one skill.", "source": "./plugins/demo-notes", "category": "work", "tags": ["fixture"] },
+    { "name": "escape", "source": "../../outside" }
+  ]
+}

@@ -21,6 +21,10 @@ import { ConnectorAuthModal } from "./ConnectorAuthModal";
 import { ConnectorQrModal } from "./ConnectorQrModal";
 import { McpModal } from "./McpModal";
 import { McpServersPanel } from "./McpServersPanel";
+import { McpImportWizard } from "./McpImportWizard";
+import { ProjectMcpList } from "./ProjectMcpList";
+import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { t } from "@/shared/i18n";
 import type { ConnectorAuthState } from "./shared";
 import { useMcpOauthFlow, type ConnectorAuthPhase } from "./use-mcp-oauth";
 
@@ -75,6 +79,9 @@ export function ConnectorsTab({ pills, onToast }: Props) {
   /** MCP 管理 modal. `editing` jumps straight into the JSON editor. */
   const [mcpOpen, setMcpOpen] = useState(false);
   const [mcpEditing, setMcpEditing] = useState(false);
+  /** 从其他应用导入 (B1-9). */
+  const [importOpen, setImportOpen] = useState(false);
+  const homeCwd = useSessionsStore((s) => s.homeCwd);
 
   // ---- authorization state ----
   
@@ -124,7 +131,7 @@ export function ConnectorsTab({ pills, onToast }: Props) {
       }
     })();
     return () => { disposed = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, []);
 
   
@@ -461,6 +468,9 @@ export function ConnectorsTab({ pills, onToast }: Props) {
           <button type="button" className="um-btn um-btn--grey" onClick={openMcpList}>
             <McpIcon size="sm" /><span>MCP 服务</span>
           </button>
+          <button type="button" className="um-btn um-btn--grey" onClick={() => setImportOpen(true)}>
+            <FolderOpenIcon size="sm" /><span>{t("mcpImport.open")}</span>
+          </button>
           <button type="button" className="um-btn um-btn--grey" onClick={openEditor}>
             <AddCircleIcon size="sm" /><span>自定义连接器</span>
           </button>
@@ -515,6 +525,8 @@ export function ConnectorsTab({ pills, onToast }: Props) {
         )}
         {/* 已配置的 MCP 服务 (W2.4): test connection, per-tool rules and deferred exposure. */}
         <McpServersPanel key={mcpVersion} onToast={onToast} />
+        {/* 项目 MCP (B1-9): servers from the open folder, gated on folder trust. */}
+        <ProjectMcpList key={`project:${mcpVersion}`} cwd={homeCwd} onToast={onToast} />
       </div>
 
       {modalConnector && (
@@ -557,6 +569,15 @@ export function ConnectorsTab({ pills, onToast }: Props) {
             connectorsCliAuthCancel(authPhase.connector.source).catch(() => {});
             setAuthPhase(null);
           }}
+          onToast={onToast}
+        />
+      )}
+
+      {importOpen && (
+        <McpImportWizard
+          cwd={homeCwd}
+          onClose={() => setImportOpen(false)}
+          onImported={() => { setMcpVersion((value) => value + 1); void refreshState(); }}
           onToast={onToast}
         />
       )}

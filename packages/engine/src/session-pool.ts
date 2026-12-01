@@ -4,8 +4,8 @@ import {
   DefaultResourceLoader,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { join, resolve } from "node:path";
 import type { EngineContext } from "./engine-context.js";
 import { validateThinkingLevel, type Slot, type ThinkingLevel } from "./types.js";
 import { builtinFactories, builtinToolNames, reserveBuiltinToolNames } from "./builtin/index.js";
@@ -23,6 +23,45 @@ export function mergeByName<T extends { name: string }>(primary: T[], secondary:
     merged.push(item);
   }
   return merged;
+}
+
+const realDir = (path: string) => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+};
+
+/**
+ * Skills 打通 (B1-10 运行时收尾)：去掉目录在 `shadowed` 里的技能（同名技能里输给另一份的副本），
+ * 让 Pi 实际加载的那份与技能列表标成「生效」的那份一致。
+ */
+export function withoutShadowed<T extends { baseDir?: string; path?: string }>(skills: T[], shadowed: readonly string[] = []): T[] {
+  if (!shadowed.length) return skills;
+  const blocked = new Set(shadowed.map(realDir));
+  return skills.filter((skill) => {
+    const dir = skill.baseDir ?? skill.path;
+    return !dir || !blocked.has(realDir(dir));
+  });
+}
+
+/** Shadowed skill directories for `cwd`; a failing host callback never breaks a session. */
+export function shadowedSkills(engine: Pick<EngineContext, "skillShadows">, cwd: string): readonly string[] {
+  try {
+    return engine.skillShadows?.(cwd) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** Trusted plugins' Pi extensions (B1-1a); a failing host callback contributes none. */
+export function pluginExtensions(engine: Pick<EngineContext, "pluginExtensionPaths">): string[] {
+  try {
+    return [...(engine.pluginExtensionPaths?.() ?? [])];
+  } catch {
+    return [];
+  }
 }
 
 /** Create a live session for `manager` without touching any other session. */
@@ -84,9 +123,13 @@ export async function open(
     settingsManager: sdkSettings,
     ...(appendedPrompts.length ? { appendSystemPrompt: appendedPrompts } : {}),
     noExtensions: !(config.extensionsEnabled && trusted),
-    additionalExtensionPaths: config.extensionsEnabled
-      ? (config.extensionPaths ?? []).filter((p) => !(config.extensionDisabled ?? []).includes(p))
-      : [],
+    // 统一插件 (B1-1a)：已启用且已信任插件的 extension 与用户扩展一起装载（插件信任是它们自己的门）。
+    additionalExtensionPaths: [
+      ...new Set([
+        ...(config.extensionsEnabled ? (config.extensionPaths ?? []).filter((p) => !(config.extensionDisabled ?? []).includes(p)) : []),
+        ...pluginExtensions(engine),
+      ]),
+    ],
     noContextFiles: !trusted,
     // 我的指令 (pii W2.7 / S8): the loader's own scan is replaced by the PromptsService view, so
     // the `/` menu sees exactly the global + trusted-project templates the settings panel edits.
@@ -109,8 +152,12 @@ export async function open(
     // Package / CLI skills must reach the session (S16): keep Pi's discovery, then merge the
     // app-managed list (which honours per-skill switches) over it.
     noSkills: false,
+    // Skills 打通 (B1-10)：同名技能只留生效的一份——先去掉被覆盖的副本再合并，否则旧加载器那份总排在前面。
     skillsOverride: (base) => ({
-      skills: mergeByName(engine.skills.active(cwd), base.skills, new Set(config.disabledSkills ?? [])),
+      skills: (() => {
+        const shadowed = shadowedSkills(engine, cwd);
+        return mergeByName(withoutShadowed(engine.skills.active(cwd), shadowed), withoutShadowed(base.skills, shadowed), new Set(config.disabledSkills ?? []));
+      })(),
       diagnostics: base.diagnostics,
     }),
     extensionFactories: [

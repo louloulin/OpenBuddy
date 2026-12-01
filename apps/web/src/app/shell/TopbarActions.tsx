@@ -25,6 +25,8 @@ import { appConfirm, appPrompt } from "@/shared/ui/AppDialog";
 import { buildSessionMarkdown, sanitizeFilename } from "@openbuddy/chat-core/export-markdown";
 import type { Automation } from "@openbuddy/protocol/dto";
 import { TaskOverview } from "./TaskOverview";
+import { buildMakePluginPrompt } from "@/features/chat/make-plugin-from-session";
+import { startCreateByChat } from "@/features/experts/shared/create-by-chat";
 
 interface TopbarActionsProps {
   sessionId: string;
@@ -41,6 +43,8 @@ interface TopbarActionsProps {
   onSessionsChanged?: (patch?: Record<string, unknown>) => void;
   /** 保存为自动化 (pii W4.3): hand a pre-filled draft to the automation panel. */
   onSaveAsAutomation?: (patch: Partial<Automation>) => void;
+  /** 做成插件 (20261130-buddy B2-5)：预填好插件需求后回首页。 */
+  onMakePlugin?: () => void;
 }
 
 export function TopbarActions({
@@ -54,6 +58,7 @@ export function TopbarActions({
   onClearContext,
   onHandoffed,
   onSaveAsAutomation,
+  onMakePlugin,
 }: TopbarActionsProps) {
   const streaming = useSessionStore(state => state.streaming);
   const [open, setOpen] = useState(false);
@@ -156,6 +161,15 @@ export function TopbarActions({
     onSaveAsAutomation({ name: title || "自动化任务", prompt, ...(cwd ? { cwds: cwd } : {}) });
   }, [onSaveAsAutomation, title, cwd]);
 
+  /** 做成插件 (B2-5)：会话摘要 + plugin-creator 胶囊预填到首页输入框，不自动发送。 */
+  const handleMakePlugin = useCallback(() => {
+    if (!onMakePlugin) return;
+    setOpen(false);
+    const prompt = buildMakePluginPrompt(title, useSessionStore.getState().messages);
+    if (!prompt) { onToast?.("会话为空，先完成一次任务再做成插件"); return; }
+    startCreateByChat("plugin", onMakePlugin, prompt);
+  }, [onMakePlugin, title, onToast]);
+
   const handleFork = async () => {
     if (streaming || busy || !onForked) return;
     setBusy(true); setOpen(false);
@@ -232,6 +246,11 @@ export function TopbarActions({
           {onSaveAsAutomation && (
             <button type="button" className="topbar-actions__item" onClick={handleSaveAsAutomation}>
               <span>保存为自动化</span>
+            </button>
+          )}
+          {onMakePlugin && (
+            <button type="button" className="topbar-actions__item" disabled={streaming} onClick={handleMakePlugin}>
+              <span>做成插件</span>
             </button>
           )}
           <button type="button" className="topbar-actions__item" onClick={handleExport}>

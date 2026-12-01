@@ -1,4 +1,4 @@
-import { Bot, Brain, Cpu, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone } from "lucide-react";
+import { Bot, Brain, Cpu, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "lucide-react";
 import {
   LibraryIcon, MoreMenuImaKnowledgeIcon, MoreMenuInspirationIcon, MoreMenuTencentDocsIcon, MoreMenuTencentLexiangIcon, MyFilesIconV2,
   WbAssistantNavIcon, WbAutomationNavIcon, WbExpertNavIcon, WbProjectNavIcon,
@@ -7,30 +7,53 @@ import type { AgentEntry } from "@openbuddy/protocol/dto";
 import { openPath } from "@openbuddy/client/api/files";
 import type { ModelOption } from "../../features/models/ModelSelector";
 import type { ProjectMeta } from "../../features/projects/state/projects-store";
-import { LocalAssistantView } from "../../features/assistant/LocalAssistantView";
-import { ProjectsPanel } from "../../features/projects/ProjectsPanel";
-import { AutomationPanel } from "../../features/automation/AutomationPanel";
-import { ResourcesPanel } from "../../features/library/ResourcesPanel";
-import { InspirationPanel } from "../../features/library/InspirationPanel";
-import { MyFilesPanel } from "../../features/library/MyFilesPanel";
-import { AppsPanel } from "../../features/apps/AppsPanel";
-import { KnowledgeBasePanel } from "../../features/library/KnowledgeBasePanel";
-import { CloudStoragePanel } from "../../features/library/CloudStoragePanel";
-import { DiscoverPanel } from "../../features/experts/DiscoverPanel";
-import { BrowserPreview } from "../../features/workbench/BrowserPreview";
-import { UsageQuotaPanel } from "../../features/settings/UsageQuotaPanel";
-import { NotifyChannelsPanel } from "../../features/settings/NotifyChannelsPanel";
-import { PolicySettingsPanel } from "../../features/settings/PolicySettingsPanel";
-import { ModelsSettingsPanel } from "../../features/models/settings/ModelsSettingsPanel";
-import {
-  AboutSettingsPanel, AgentMailSettingsPanel, AgentSettingsPanel, AssistantSettingsPanel, DataSettingsPanel,
-  GeneralPreferencesPanel, HelpSettingsPanel, MemorySettingsPanel, MobileAccessPanel, PersonalizeSettingsPanel, SecuritySettingsPanel,
-  ShortcutsSettingsPanel, ConversationFlowPanel,
-} from "../../features/settings/SettingsSections";
+import { createElement, lazy, Suspense, type ComponentType } from "react";
 import { ExpertsHub } from "./ExpertsHub";
-import { PluginsMarketTabs } from "./PluginsMarketTabs";
 import { CAPABILITY_FEATURES } from "./capability-features";
 import type { FeatureEntry } from "./registry";
+
+/**
+ * B0-6 性能预算：路由页与设置分区按需加载，各自成 chunk，不进入口 JS。
+ * 包一层 Suspense，调用方（PlaceholderPage / SettingsPanel）不必感知懒加载。
+ */
+function lazyPanel<P extends object>(load: () => Promise<ComponentType<P>>): ComponentType<P> {
+  const Lazy = lazy(async () => ({ default: await load() })) as unknown as ComponentType<P>;
+  return (props: P) => <Suspense fallback={null}>{createElement(Lazy, props)}</Suspense>;
+}
+const LocalAssistantView = lazyPanel(() => import("../../features/assistant/LocalAssistantView").then((m) => m.LocalAssistantView));
+const ProjectsPanel = lazyPanel(() => import("../../features/projects/ProjectsPanel").then((m) => m.ProjectsPanel));
+const AutomationPanel = lazyPanel(() => import("../../features/automation/AutomationPanel").then((m) => m.AutomationPanel));
+const ResourcesPanel = lazyPanel(() => import("../../features/library/ResourcesPanel").then((m) => m.ResourcesPanel));
+const InspirationPanel = lazyPanel(() => import("../../features/library/InspirationPanel").then((m) => m.InspirationPanel));
+const MyFilesPanel = lazyPanel(() => import("../../features/library/MyFilesPanel").then((m) => m.MyFilesPanel));
+const AppsPanel = lazyPanel(() => import("../../features/apps/AppsPanel").then((m) => m.AppsPanel));
+const KnowledgeBasePanel = lazyPanel(() => import("../../features/library/KnowledgeBasePanel").then((m) => m.KnowledgeBasePanel));
+const CloudStoragePanel = lazyPanel(() => import("../../features/library/CloudStoragePanel").then((m) => m.CloudStoragePanel));
+const DiscoverPanel = lazyPanel(() => import("../../features/experts/DiscoverPanel").then((m) => m.DiscoverPanel));
+const BrowserPreview = lazyPanel(() => import("../../features/workbench/BrowserPreview").then((m) => m.BrowserPreview));
+const UsageQuotaPanel = lazyPanel(() => import("../../features/settings/UsageQuotaPanel").then((m) => m.UsageQuotaPanel));
+const NotifyChannelsPanel = lazyPanel(() => import("../../features/settings/NotifyChannelsPanel").then((m) => m.NotifyChannelsPanel));
+const PolicySettingsPanel = lazyPanel(() => import("../../features/settings/PolicySettingsPanel").then((m) => m.PolicySettingsPanel));
+const ModelsSettingsPanel = lazyPanel(() => import("../../features/models/settings/ModelsSettingsPanel").then((m) => m.ModelsSettingsPanel));
+// 20261130-buddy B3-5：进化中心 + 设置 · 记忆与进化
+const EvolutionCenter = lazyPanel(() => import("../../features/evolution/index").then((m) => m.EvolutionCenter));
+const EvolutionSettingsPanel = lazyPanel(() => import("../../features/evolution/index").then((m) => m.EvolutionSettingsPanel));
+const openEvolutionSettings = () => window.dispatchEvent(new CustomEvent("openbuddy:open-settings", { detail: { section: "evolution" } }));
+const PluginsMarketTabs = lazyPanel(() => import("./PluginsMarketTabs").then((m) => m.PluginsMarketTabs));
+const sections = () => import("../../features/settings/SettingsSections");
+const AboutSettingsPanel = lazyPanel(() => sections().then((m) => m.AboutSettingsPanel));
+const AgentMailSettingsPanel = lazyPanel(() => sections().then((m) => m.AgentMailSettingsPanel));
+const AgentSettingsPanel = lazyPanel(() => sections().then((m) => m.AgentSettingsPanel));
+const AssistantSettingsPanel = lazyPanel(() => sections().then((m) => m.AssistantSettingsPanel));
+const DataSettingsPanel = lazyPanel(() => sections().then((m) => m.DataSettingsPanel));
+const GeneralPreferencesPanel = lazyPanel(() => sections().then((m) => m.GeneralPreferencesPanel));
+const HelpSettingsPanel = lazyPanel(() => sections().then((m) => m.HelpSettingsPanel));
+const MemorySettingsPanel = lazyPanel(() => sections().then((m) => m.MemorySettingsPanel));
+const MobileAccessPanel = lazyPanel(() => sections().then((m) => m.MobileAccessPanel));
+const PersonalizeSettingsPanel = lazyPanel(() => sections().then((m) => m.PersonalizeSettingsPanel));
+const SecuritySettingsPanel = lazyPanel(() => sections().then((m) => m.SecuritySettingsPanel));
+const ShortcutsSettingsPanel = lazyPanel(() => sections().then((m) => m.ShortcutsSettingsPanel));
+const ConversationFlowPanel = lazyPanel(() => sections().then((m) => m.ConversationFlowPanel));
 
 /** What PlaceholderPage hands to a feature's route (everything the App wires into panels). */
 export interface FeatureRouteProps {
@@ -148,6 +171,13 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     requires: [],
   },
   {
+    // 20261130-buddy B3-5：WorkBuddy 放在头像菜单；本仓库没有头像菜单，先放「更多」。
+    id: "evolution",
+    nav: { label: "进化中心", slot: "more", order: 35, icon: MoreMenuInspirationIcon },
+    route: { view: "进化中心", render: (p) => panel(<EvolutionCenter onToast={p.onToast} onOpenSettings={openEvolutionSettings} />) },
+    requires: ["evolution_signals_list"],
+  },
+  {
     id: "notify-channels",
     nav: { label: "通知渠道", slot: "more", order: 40, icon: MoreMenuInspirationIcon },
     route: { view: "通知渠道", render: (p) => panel(<NotifyChannelsPanel onToast={p.onToast} />) },
@@ -186,6 +216,8 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
   // ---- views without a nav item ----
   {
     id: "discover",
+    // 20261130-buddy B4-4：WorkBuddy 一级可达的「发现」，这里先放进「更多」。
+    nav: { label: "发现", slot: "more", order: 34, icon: MoreMenuInspirationIcon },
     route: { view: "发现", render: (p) => <DiscoverPanel sessionId={p.sessionId} onLaunch={p.onLaunch} onToast={p.onToast} /> },
     requires: ["agents_list", "mcp_list", "skills_list"],
   },
@@ -204,6 +236,7 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
   { id: "settings-security", settingsSections: [{ id: "security", label: "安全中心", icon: Shield, order: 50, render: () => <SecuritySettingsPanel /> }], requires: ["permission_list"] },
   { id: "settings-personalize", settingsSections: [{ id: "personalize", label: "个性化", icon: Palette, order: 60, render: () => <PersonalizeSettingsPanel /> }], requires: [] },
   { id: "settings-memory", settingsSections: [{ id: "memory", label: "记忆", icon: Brain, order: 70, render: () => <MemorySettingsPanel /> }], requires: ["memory_list", "memory_rewrite"] },
+  { id: "settings-evolution", settingsSections: [{ id: "evolution", label: "记忆与进化", icon: Sparkles, order: 72, render: () => <EvolutionSettingsPanel /> }], requires: ["memory_profile_get", "memory_profile_save"] },
   { id: "settings-shortcuts", settingsSections: [{ id: "shortcuts", label: "快捷键", icon: Keyboard, order: 80, render: () => <ShortcutsSettingsPanel /> }], requires: [] },
   { id: "settings-conversation", settingsSections: [{ id: "conversation", label: "对话流", icon: MessagesSquare, order: 82, render: () => <ConversationFlowPanel /> }], requires: [] },
   { id: "settings-agent-mail", settingsSections: [{ id: "agent-mail", label: "智能体邮箱", icon: Mail, order: 85, render: () => <AgentMailSettingsPanel /> }], requires: ["notification_list"] },

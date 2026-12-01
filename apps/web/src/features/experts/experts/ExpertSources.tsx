@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ExpertCenterCatalog, ExpertRootInfo } from "@openbuddy/protocol/experts";
 import { expertsDefaultRoot, expertsListRoots, expertsOpenDir, expertsSetRoots } from "@openbuddy/client/agent-client";
 import { DeleteIcon, FolderOpenIcon } from "@openbuddy/ui/icon/icons/index";
+import { useFocusTrap } from "@/shared/ui/use-focus-trap";
 import { errorText } from "./expert-model";
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
  */
 export function ExpertSources({ catalog, onPickDir, onChanged, onClose, onToast }: Props) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
   const [roots, setRoots] = useState<ExpertRootInfo[]>(catalog.roots);
   const [busy, setBusy] = useState(false);
 
@@ -51,7 +54,7 @@ export function ExpertSources({ catalog, onPickDir, onChanged, onClose, onToast 
 
   return (
     <div className="ec-modal-overlay" ref={overlayRef} onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}>
-      <div className="ec-modal ex-sources" role="dialog" aria-label="专家来源">
+      <div ref={dialogRef} className="ec-modal ex-sources" role="dialog" aria-label="专家来源">
         <button className="ec-modal-close" onClick={onClose} aria-label="关闭">×</button>
         <div className="ec-modal-title">专家来源</div>
         <p className="ex-hint">专家中心合并以下来源；同名（同 id）的专家按从上到下的顺序生效。</p>

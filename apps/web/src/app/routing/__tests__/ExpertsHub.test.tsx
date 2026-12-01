@@ -26,6 +26,10 @@ vi.mock("@openbuddy/client/agent-client", async (importOriginal) => {
     }),
     connectorsReadMcpConfig: record("connectors_read_mcp_config", "{\"mcpServers\":{}}"),
     promptsList: record("prompts_list", []),
+    pluginsList: record("plugins_list", { plugins: [
+      { name: "demo-plugin", id: "demo", enabled: true, skillCount: 1, origin: { kind: "dir" } },
+      { name: "旧扩展", id: "migrated-extensions", enabled: true, origin: { kind: "migrated", path: "/pi/openbuddy.json#extensionPaths" } },
+    ] }),
   };
 });
 vi.mock("@/features/experts/connectors/McpConfigEditor", () => ({ McpConfigEditor: () => <div>MCP 配置编辑器</div> }));
@@ -34,18 +38,23 @@ const desktop = (extra: string[] = []) => useCapabilitiesStore.getState().apply(
 beforeEach(() => { invoked.length = 0; });
 afterEach(() => useCapabilitiesStore.getState().apply(null));
 
-describe("专家·技能·连接器 hub (pii W0.3 / U7.6)", () => {
-  it("hides catalogs the host does not serve and shows skills / MCP / extensions management instead", async () => {
+describe("专家·技能·连接器·插件 hub (pii W0.3 / U7.6, 20261130-buddy B1-6)", () => {
+  it("hides catalogs the host does not serve and shows skills / MCP / plugins management instead", async () => {
     // A host without the catalog modules (W2.1–W2.3 experts, W2.7 skills catalog + prompts):
     // the 专家 / 我的指令 tabs are hidden too, and 技能 falls back to the management view.
     useCapabilitiesStore.getState().apply({ protocolVersion: 1, platform: "desktop", commands: COMMANDS.filter((c) => !/^(agents_|experts_|skills_catalog_|prompts_|connectors_)/.test(c)), events: [], features: [] });
     render(<ExpertsHub />);
     const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
-    expect(tabs).toEqual(["技能", "连接器", "扩展"]);
+    expect(tabs).toEqual(["技能", "连接器", "插件"]);
     expect(await screen.findByText("PDF 工具")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "连接器" }));
     expect(await screen.findByText("MCP 配置编辑器")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "扩展" }));
+    fireEvent.click(screen.getByRole("tab", { name: "插件" }));
+    // 插件页 (20261130-buddy B1-12)：已安装按来源分组；旧的可信扩展开关并入迁移来的插件详情「旧版管理」。
+    expect(await screen.findByText("demo-plugin")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "本地" })).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "启用可信扩展" })).toBeNull();
+    fireEvent.click(screen.getByText("旧扩展"));
     expect(await screen.findByRole("checkbox", { name: "启用可信扩展" })).toBeInTheDocument();
     expect(invoked.filter((name) => /^(experts_|agents_list|skills_catalog_|connectors_)/.test(name))).toEqual([]);
   });
@@ -53,7 +62,7 @@ describe("专家·技能·连接器 hub (pii W0.3 / U7.6)", () => {
   it("shows the 专家 tab once the host serves the experts commands", async () => {
     desktop(["agents_list", "experts_load"]);
     render(<ExpertsHub />);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["专家", "技能", "连接器", "我的指令", "扩展"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["专家", "技能", "连接器", "插件", "我的指令"]);
     expect(screen.getByRole("tab", { name: "专家" })).toHaveAttribute("aria-selected", "true");
   });
 

@@ -182,7 +182,8 @@ export function ModelSelector({ modelId, models, onModelChange, disabled = false
         <span className="model-selector__label">{label}</span>{current?.providerLabel && <small className="model-selector__selected-provider">{current.providerLabel}</small>}<ChevronDown size={14} />
       </button>
       {open && <div className="model-selector__menu">
-        <label className="model-selector__search"><Search size={14} /><input ref={search} type="search" aria-label="搜索模型或提供商" value={query} disabled={busy} onChange={event => { setQuery(event.target.value); setActive(-1); }} aria-controls={menuId} aria-activedescendant={active >= 0 ? `${menuId}-${active}` : undefined} onKeyDown={event => {
+        <div className="model-selector__heading">模型配置</div>
+        <label className="model-selector__search"><Search size={14} /><input ref={search} type="search" aria-label="搜索模型或提供商" placeholder="搜索模型" value={query} disabled={busy} onChange={event => { setQuery(event.target.value); setActive(-1); }} aria-controls={menuId} aria-activedescendant={active >= 0 ? `${menuId}-${active}` : undefined} onKeyDown={event => {
           if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             event.preventDefault();
             setActive(index => event.key === "ArrowDown" ? Math.min(index + 1, filtered.length - 1) : Math.max(index - 1, 0));
@@ -195,16 +196,27 @@ export function ModelSelector({ modelId, models, onModelChange, disabled = false
             const group = filtered.filter(model => (model.providerId ?? "unknown") === providerId);
             const providerLabel = group[0]?.providerLabel || providerId;
             return <div key={providerId} role="group" aria-label={providerLabel}>
-              <div className="model-selector__provider">{providerLabel}{providerLabel !== providerId && <small> {providerId}</small>}</div>
-              {group.map(model => { const favorite = favorites.includes(model.id), name = model.label || model.modelId || model.id; return <div key={model.id} className="model-selector__row">
-                <button id={`${menuId}-${filtered.indexOf(model)}`} type="button" role="option" aria-selected={model.id === modelId} disabled={busy || disabled} className={`model-selector__item${model.id === modelId ? " model-selector__item--active" : ""}${filtered[active]?.id === model.id ? " model-selector__item--focused" : ""}`} onClick={() => { void choose(model.id); }}>
-                  <span className="model-selector__item-label">{name}</span>
-                  <span className="model-selector__item-id">{model.modelId || model.id}</span>
-                  <span className="model-selector__capabilities">{model.input?.includes("image") ? "图片 " : ""}{model.reasoning ? "思考 " : ""}{model.contextWindow ? formatTokens(model.contextWindow) : ""}</span>
-                  {model.id === modelId && <Check size={14} />}
-                </button>
-                <button type="button" className={"model-selector__star" + (favorite ? " model-selector__star--on" : "")} aria-pressed={favorite} aria-label={`${favorite ? "取消收藏" : "收藏"} ${name}`} title={favorite ? "取消收藏" : "收藏：对话中按 Ctrl/⌘+P 在收藏的模型间切换"} onClick={() => { void star(model.id); }}><Star size={14} /></button>
-              </div>; })}
+              <div className="model-selector__provider">{providerLabel}</div>
+              {group.map(model => {
+                const favorite = favorites.includes(model.id);
+                const name = model.label || model.modelId || model.id;
+                const caps = [model.input?.includes("image") ? "图片" : "", model.reasoning ? "思考" : "", model.contextWindow ? formatTokens(model.contextWindow) : ""].filter(Boolean);
+                const subId = model.modelId && model.modelId !== name ? model.modelId : "";
+                return <div key={model.id} className="model-selector__row">
+                  <button id={`${menuId}-${filtered.indexOf(model)}`} type="button" role="option" aria-selected={model.id === modelId} disabled={busy || disabled} className={`model-selector__item${model.id === modelId ? " model-selector__item--active" : ""}${filtered[active]?.id === model.id ? " model-selector__item--focused" : ""}`} onClick={() => { void choose(model.id); }}>
+                    <span className="model-selector__item-main">
+                      <span className="model-selector__item-label" title={name}>{name}</span>
+                      {(subId || caps.length > 0) && <span className="model-selector__item-sub">
+                        {subId && <code className="model-selector__item-id">{subId}</code>}
+                        {subId && caps.length > 0 && <span className="model-selector__item-dot" aria-hidden>·</span>}
+                        {caps.length > 0 && <span className="model-selector__capabilities">{caps.join(" · ")}</span>}
+                      </span>}
+                    </span>
+                    {model.id === modelId && <Check size={14} className="model-selector__check" />}
+                  </button>
+                  <button type="button" className={"model-selector__star" + (favorite ? " model-selector__star--on" : "")} aria-pressed={favorite} aria-label={`${favorite ? "取消收藏" : "收藏"} ${name}`} title={favorite ? "取消收藏" : "收藏：对话中按 Ctrl/⌘+P 在收藏的模型间切换"} onClick={() => { void star(model.id); }}><Star size={14} /></button>
+                </div>;
+              })}
             </div>;
           })}
         </div>

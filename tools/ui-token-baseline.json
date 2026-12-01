@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "files": {
-    "apps/web/src/styles/app.css": 4544,
+    "apps/web/src/styles/app.css": 4478,
     "apps/web/src/styles/automation-wb.css": 479,
     "apps/web/src/styles/chat.css": 342,
-    "apps/web/src/styles/composer-wb-align.css": 20,
-    "apps/web/src/styles/grok.css": 150,
+    "apps/web/src/styles/composer-wb-align.css": 26,
+    "apps/web/src/styles/grok.css": 153,
     "apps/web/src/styles/polish.css": 976,
     "packages/ui/src/styles/global.css": 0,
     "packages/ui/src/styles/tokens.css": 70
   },
-  "total": 6581
+  "total": 6524
 }

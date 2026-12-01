@@ -4,11 +4,12 @@
  * fields (avatar, name, description, prompt, "从模板创建") — extended with what an expert file
  * holds: category, sample tasks, tags, model, thinking level, tools, skills and connectors.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ExpertCategoryInfo, ExpertDraft, ExpertEntry } from "@openbuddy/protocol/experts";
 import type { McpServerEntry, SkillInfo } from "@openbuddy/protocol/dto";
 import { agentsSave, agentsTemplate, flattenModels, mcpList, providersList, skillsList, type ModelOptionRow } from "@openbuddy/client/agent-client";
 import { XCloseIcon } from "@openbuddy/ui/icon/icons/index";
+import { useFocusTrap } from "@/shared/ui/use-focus-trap";
 import { ExpertAvatar } from "./ExpertAvatar";
 import { AVATAR_PRESETS, THINKING_OPTIONS, TOOL_OPTIONS, draftOf, errorText } from "./expert-model";
 
@@ -36,6 +37,8 @@ export function ExpertEditor({ draft: initial, categories, templates, onCancel, 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const isNew = !initial.id;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
   const set = <K extends keyof ExpertDraft>(key: K, value: ExpertDraft[K]) => setD((prev) => ({ ...prev, [key]: value }));
 
   useEffect(() => {
@@ -97,7 +100,7 @@ export function ExpertEditor({ draft: initial, categories, templates, onCancel, 
   const canSave = !!value.name.trim() && !!value.prompt.trim() && !saving;
   return (
     <div className="modal-overlay create-colleague-overlay" onClick={onCancel}>
-      <div className="create-colleague-dialog ex-editor" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={isNew ? "创建专家" : `编辑 ${initial.name}`}>
+      <div ref={dialogRef} className="create-colleague-dialog ex-editor" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={isNew ? "创建专家" : `编辑 ${initial.name}`}>
         <div className="create-colleague-header">
           <h3>{isNew ? (initial.name ? "复制专家" : "创建专家") : `编辑 ${initial.name}`}</h3>
           <button className="create-colleague-close" onClick={onCancel} aria-label="关闭"><XCloseIcon size="md" /></button>

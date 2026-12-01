@@ -1,0 +1,63 @@
+/* 20261130-buddy §8.2 / B0-2：SettingGroup / SettingRow，对齐 WorkBuddy 设置行实测值（§3）。
+   组件样式先于全局样式表注入，选择器重复类名以压过 polish.css / grok.css 的 .pref-card / .pref-row。
+   旧页面仍在用的 .pref-card / .pref-row / .settings-row 一并收口到同一组数值。 */
+.setting-group-wrap { display: flex; flex-direction: column; gap: 8px; }
+.setting-group__title { margin: 0; padding: 0 4px; font-size: 13px; font-weight: 500; color: var(--wb-text-tertiary); }
+
+.settings-section .pref-card.pref-card,
+.setting-group.setting-group {
+  border-radius: 12px;
+  padding: 0;
+  background: var(--wb-bg-primary, #fff);
+  border: var(--wb-hairline) solid var(--ob-card-border);
+  box-shadow: none;
+}
+.settings-section .pref-row.pref-row,
+.setting-row.setting-row,
+.settings-section .settings-row.settings-row {
+  padding: 12px 16px;
+}
+.settings-section .settings-row.settings-row { border-radius: 12px; background: var(--wb-bg-primary, #fff); border: var(--wb-hairline) solid var(--ob-card-border); }
+.setting-row.setting-row--stacked { flex-direction: column; align-items: stretch; }
+.setting-row__main { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.setting-row--stacked .setting-row__main { width: 100%; }
+.setting-row__text { min-width: 0; }
+.setting-row__control { flex: none; display: flex; align-items: center; gap: 8px; }
+.setting-row__body { margin-top: 10px; }
+
+.settings-section .pref-row__title.pref-row__title,
+.settings-section .settings-row__label.settings-row__label,
+.setting-row__title.setting-row__title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  letter-spacing: 0;
+  color: var(--wb-text-strong, #000);
+}
+:root:not([data-theme="dark"]) .setting-row__title.setting-row__title,
+:root:not([data-theme="dark"]) .settings-section .pref-row__title.pref-row__title { color: #000; }
+.settings-section .pref-row__hint.pref-row__hint,
+.settings-section .settings-row__hint.settings-row__hint,
+.setting-row__desc.setting-row__desc {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--wb-text-medium);
+}
+:root:not([data-theme="dark"]) .setting-row__desc.setting-row__desc,
+:root:not([data-theme="dark"]) .settings-section .pref-row__hint.pref-row__hint { color: rgba(0, 0, 0, 0.7); }
+
+/* 开关 34×20（WorkBuddy 实测）。 */
+.settings-section .ob-switch .ob-switch__track.ob-switch__track,
+.setting-switch .ob-switch__track.ob-switch__track { width: 34px; height: 20px; }
+.settings-section .ob-switch input:checked + .ob-switch__track .ob-switch__thumb,
+.setting-switch input:checked + .ob-switch__track .ob-switch__thumb { translate: 14px 0; }
+
+/* 「了解更多」折叠区（§8.1）：实现细节（文件路径等）默认收起。 */
+.settings-learn-more > summary { cursor: pointer; font-size: 13px; color: var(--wb-text-medium); list-style: revert; }
+.settings-learn-more[open] > summary { margin-bottom: 8px; }
+
+/* 个性化（B1-8）：行下方的多行输入占满整行。 */
+.setting-row__body .settings-textarea { width: 100%; min-height: 88px; resize: vertical; font: inherit; line-height: 22px; box-sizing: border-box; }
+.setting-row__control .settings-input { width: 200px; }
+.settings-section > .settings-section__body > .setting-row__error { margin: 0; color: var(--wb-danger, #d92d20); font-size: 13px; }

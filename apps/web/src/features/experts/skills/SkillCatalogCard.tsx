@@ -36,6 +36,13 @@ export function SkillCatalogCard({
         <span className="sk-card-name-text">{skill.name}</span>
       </div>
       <p className="sk-card-desc">{skill.desc || "（无描述）"}</p>
+      {(skill.origin || skill.version) && (
+        <div className="sk-card-meta">
+          {skill.origin === "builtin" && <span className="sk-badge sk-badge--builtin">内置</span>}
+          {skill.origin === "connector" && <span className="sk-badge sk-badge--connector">{skill.plugin || "连接器"}</span>}
+          {skill.version && <span className="sk-badge">v{skill.version}</span>}
+        </div>
+      )}
     </article>
   );
 }

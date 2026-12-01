@@ -7,6 +7,10 @@ files:
   - dist/**/*
   - dist-electron/**/*
   - package.json
+  # WorkBuddy 内置技能包：随安装包分发，运行时复制到 userData。
+  - packages/services/builtin-skills/**/*
+  # B0-6：调试用 source map 不进安装包。
+  - "!**/*.map"
 asar: true
 asarUnpack:
   - node_modules/@earendil-works/**/dist/**/*

@@ -36,6 +36,8 @@ function toDto(r: ResolvedPiSettings): AgentSettings {
     cacheWarming: r.cacheWarming,
     favoriteModels: r.favoriteRefs.map(refToKey).filter((key): key is string => !!key),
     builtins: BUILTIN_EXTENSIONS.map((b) => ({ id: b.id, label: b.label ?? b.id, description: b.description, enabled: r.builtins[b.id] !== false })),
+    personalization: r.personalization,
+    auxModel: r.auxModelRef ? refToKey(r.auxModelRef) ?? null : null,
   };
 }
 
@@ -46,6 +48,16 @@ export async function setAgentSettings(engine: EngineContext, patch: AgentSettin
     if (!entry) fail("model_not_found", "收藏的模型不存在，请刷新模型列表");
     return `${entry.providerId}/${entry.modelId}`;
   });
+  let auxModelRef: string | null | undefined;
+  if (patch.auxModel !== undefined) {
+    if (patch.auxModel === null) auxModelRef = null;
+    else {
+      let entry: ReturnType<EngineContext["providers"]["entry"]>;
+      try { entry = engine.providers.entry(patch.auxModel); } catch { entry = undefined; }
+      if (!entry) fail("model_not_found", "辅助任务模型不存在，请刷新模型列表");
+      auxModelRef = `${entry.providerId}/${entry.modelId}`;
+    }
+  }
   for (const id of Object.keys(patch.builtins ?? {}))
     if (!BUILTIN_EXTENSIONS.some((b) => b.id === id)) fail("invalid_payload", `未知的内置扩展：${id}`);
   const before = engine.settings.pi.resolved();
@@ -57,6 +69,8 @@ export async function setAgentSettings(engine: EngineContext, patch: AgentSettin
     cacheWarming: patch.cacheWarming,
     favoriteRefs,
     builtins: patch.builtins,
+    personalization: patch.personalization,
+    auxModelRef,
   });
   for (const slot of [...engine.slots.values()]) await applyToSession(engine, slot, before, after);
   const builtinsChanged = BUILTIN_EXTENSIONS.some((b) => (before.builtins[b.id] !== false) !== (after.builtins[b.id] !== false));
@@ -105,4 +119,23 @@ export function sessionCost(session: AgentSession): SessionCost {
   const total = session.getSessionStats().cost;
   const price = session.model?.cost;
   return { total, priced: total > 0 || !!price && (price.input > 0 || price.output > 0), currency: "USD" };
+}
+
+/**
+ * 辅助任务模型 (20261130-buddy B1-8, §8.5): the model for side jobs such as titles, summaries and
+ * nightly distillation. Returns the configured `auxModel` when it still resolves, otherwise the
+ * default model; `undefined` when no model is usable at all. `fallback` tells callers which one
+ * they got.
+ */
+export function auxModel(engine: EngineContext): { model: NonNullable<ReturnType<EngineContext["providers"]["model"]>>; key: string; fallback: boolean } | undefined {
+  const ref = engine.settings.pi.auxModelRef();
+  const at = ref ? ref.indexOf("/") : -1;
+  if (ref && at > 0) {
+    const model = engine.providers.runtime.getModel(ref.slice(0, at), ref.slice(at + 1));
+    if (model) return { model, key: modelKey(ref.slice(0, at), ref.slice(at + 1)), fallback: false };
+  }
+  let entry: ReturnType<EngineContext["providers"]["entry"]>;
+  try { entry = engine.providers.entry(); } catch { entry = undefined; }
+  const model = entry ? engine.providers.runtime.getModel(entry.providerId, entry.modelId) : undefined;
+  return entry && model ? { model, key: modelKey(entry.providerId, entry.modelId), fallback: true } : undefined;
 }

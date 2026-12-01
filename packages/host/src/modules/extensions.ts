@@ -1,5 +1,6 @@
 import { bool, text } from "@openbuddy/services/settings/settings";
 import { ExtensionRegistryService } from "@openbuddy/services/extensions/registry";
+import { resolve } from "node:path";
 import type { ExtensionPackageFilters } from "@openbuddy/protocol/extensions";
 import type { Handler, HostContext, HostModule } from "../module.js";
 /** Optional text payload (absent, null and "" all mean "not supplied"). */
@@ -10,8 +11,24 @@ export function extensionsModule(ctx: HostContext): HostModule {
   // Pi 包市场 (S15): the public npm registry, filtered by Pi's `pi-package` keyword.
   const registry = new ExtensionRegistryService({ ...(ctx.options.fetchImpl ? { fetchImpl: ctx.options.fetchImpl } : {}) });
   const commands: Record<string, Handler> = {
-    // 扩展中心 (W2.6): paths + what each registers + last load errors.
-    agent_extensions_list: (p) => engine.extensionsList(opt(p.cwd)),
+    /**
+     * 扩展中心 (W2.6 / B1-12 D-9a): configured paths + what each registers, each marked enabled or not.
+     * Enabled + trusted plugins' Pi extensions join the list (they are not in `openbuddy.json`), so the
+     * runtime view matches the registry's active extension paths.
+     */
+    agent_extensions_list: async (p) => {
+      const base = await engine.extensionsList(opt(p.cwd));
+      if (!base.enabled) return base;
+      let registryPaths: string[];
+      try {
+        registryPaths = ctx.plugins().resources().extensionPaths;
+      } catch {
+        return base;
+      }
+      const known = new Set(base.items.map((item) => resolve(item.path)));
+      const extra = registryPaths.filter((path) => !known.has(resolve(path))).map((path) => ({ path, enabled: true }));
+      return extra.length ? { ...base, items: [...base.items, ...extra] } : base;
+    },
     agent_extensions_inspect: (p) => engine.extensionsInspect(text(p.path), opt(p.cwd)),
     agent_extensions_add: (p) =>
       engine.configureExtensions("add", text(p.path)),

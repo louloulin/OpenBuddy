@@ -312,7 +312,7 @@ export interface SessionSummaryEvent {
 
 // ---------- skills (x.ai/skills) ----------
 // The DTOs live in ./skills.ts (B1c) and are re-exported here for existing importers.
-export type { SkillExportResult, SkillInfo, SkillInstallation, SkillInstallResult } from './skills.js';
+export type { ClaudeSkillImportResult, SkillExportResult, SkillInfo, SkillInstallation, SkillInstallResult, SkillTier } from './skills.js';
 
 // ---------- connectors / MCP (x.ai/mcp/*) ----------
 // The MCP wire types (server entries, upsert request, auth results, 测试连接 W2.4, 即时连接卡 W2.5)
@@ -327,6 +327,14 @@ export type {
   McpTestResult,
   McpUpsertRequest,
   SessionMcpState,
+  McpImportScan,
+  McpImportCandidate,
+  McpImportSelection,
+  McpImportResult,
+  McpProjectServers,
+  McpImportSourceId,
+  SessionToggleKind,
+  SessionTogglesState,
 } from './mcp.js';
 
 // ---------- CLI-type connector authorization (cli.json driven) ----------
@@ -406,6 +414,8 @@ export interface MemoryEntry {
   path: string;
   content: string;
   size: number;
+  /** Read from the pre-B3-2 location (`<appData>/pi/memory/`, `<cwd>/.pi/memory/`); edits are saved to the new one. */
+  legacy?: boolean;
 }
 
 // ---------- session search ----------
@@ -580,6 +590,40 @@ export interface PluginEntry {
   mcpStatus?: string;
   marketplaceSource?: string;
   conflict?: unknown;
+  // 插件详情页 (20261130-buddy B1-12)
+  author?: string;
+  /** Where it was installed from (`dir` / `zip` / `marketplace` / `migrated` / `user` / `import`). */
+  origin?: PluginOriginInfo;
+  /** Installed versions, oldest first (rollback targets). */
+  versions?: string[];
+  installedAt?: number;
+  updatedAt?: number;
+  /** 安装门禁结果 recorded at install. */
+  findings?: PluginFinding[];
+  commandNames?: string[];
+  mcpServerNames?: string[];
+  /** Hook event names (`SessionStart` / `PreToolUse` / …). */
+  hookEvents?: string[];
+  /** Components switched off inside the plugin (`skills/<name>` / `commands/<name>` / `mcp/<name>`). */
+  disabledComponents?: string[];
+}
+
+export interface PluginOriginInfo {
+  /** `dir` / `zip` / `marketplace` / `migrated` / `user` / `import` (renderers also accept future kinds). */
+  kind: string;
+  path: string;
+  importSource?: string;
+  marketplace?: string;
+  relativePath?: string;
+}
+
+/** One 安装门禁 finding (`plugins_inspect` / `plugins_list`). */
+export interface PluginFinding {
+  file: string;
+  line: number;
+  rule: string;
+  severity: 'block' | 'warn';
+  excerpt: string;
 }
 
 export interface PluginsListResponse {
@@ -612,6 +656,10 @@ export interface MarketplaceScanResult {
   sourceUrlOrPath: string;
   plugins: MarketplacePluginEntry[];
   error?: string;
+  /** 官方内置市场 (B4-3)：不可删除，默认置顶。 */
+  builtin?: boolean;
+  /** 可信来源 (B4-1)：其中已安装的插件可以自动更新。 */
+  trusted?: boolean;
 }
 
 export interface MarketplaceListResponse {

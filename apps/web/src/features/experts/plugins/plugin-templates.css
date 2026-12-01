@@ -1,0 +1,25 @@
+/* 插件模板选择 / 数字助理模板详情 (20261130-buddy B2-7)，沿用 pl-* 的 8px 圆角与细边框。 */
+.pt-picker, .pt-detail { display: flex; flex-direction: column; gap: 12px; margin: 0 0 20px; }
+.pt-picker-head { display: flex; align-items: center; justify-content: space-between; }
+.pt-detail-title { margin: 0; font-size: 14px; font-weight: 600; color: var(--wb-text-strong); }
+.pt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.pt-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px;
+  border: var(--wb-hairline) solid var(--wb-border-default); border-radius: 8px;
+  background: var(--wb-bg-primary); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.pt-card:hover { background: var(--wb-bg-tertiary); }
+.pt-card-name { font-size: 14px; font-weight: 600; color: var(--wb-text-strong); }
+.pt-card-desc { font-size: 12px; color: var(--wb-text-medium); }
+.pt-card-meta { font-size: 12px; color: var(--wb-text-weak); }
+.pt-detail > .um-btn { align-self: flex-start; }
+.pt-detail-head { display: flex; align-items: center; gap: 10px; }
+.pt-icon { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: var(--wb-bg-tertiary); color: var(--wb-text-medium); }
+.pt-muted { margin: 0; font-size: 12px; color: var(--wb-text-weak); }
+.pt-sub { margin: 4px 0 0; font-size: 13px; font-weight: 600; color: var(--wb-text-strong); }
+.pt-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--wb-text-medium); line-height: 1.7; }
+.pt-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
+.pt-tab { padding: 10px 12px; border: var(--wb-hairline) solid var(--wb-border-default); border-radius: 8px; }
+.pt-tab dt { font-size: 13px; font-weight: 600; color: var(--wb-text-strong); }
+.pt-tab dd { margin: 4px 0 0; font-size: 12px; color: var(--wb-text-weak); }
+.pt-actions { display: flex; justify-content: flex-end; }

@@ -10,6 +10,8 @@ export const NATIVE_COMMANDS = [
   // 窗口与唤起 (20261116-pii W7.1 / W7.2).
   'window_open_session', 'window_open_quick', 'quick_shortcut_get', 'quick_shortcut_set',
   'window_open_artifact',
+  // B0-3 设置独立窗口 (§8.3).
+  'window_open_settings',
   'dialog_open', 'dialog_save', 'dialog_ask',
   // 托盘常驻 (20261116-pii W4.4).
   'tray_get', 'tray_set',

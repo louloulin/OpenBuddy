@@ -107,5 +107,55 @@ describe("办公产物工具 (B2b)", () => {
     expect(cover).toContain("0F172A");
     expect(new TextDecoder().decode(files.get("ppt/slides/slide2.xml"))).toContain("目录");
   });
-});
 
+  it("writes a .deck.json sidecar next to a DeckSpec pptx under the same checkpoint (P0-4/D-1)", async () => {
+    const deck = JSON.parse(readFileSync(join(__dirname, "../../services/test/fixtures/industry-deck.json"), "utf8"));
+    const rubric = { reportType: "industry", checks: [], passed: 0, total: 0, passRate: 0 };
+    const f = await sdkFixture((request) => {
+      if (hasToolResult(request)) return { text: "报告已生成" };
+      if (!lastUser(request).includes("导出报告")) return { text: "ok" };
+      return {
+        toolCalls: [{
+          id: "office-4",
+          name: "ob_pptx",
+          arguments: { path: "reports/industry", ...deck, theme: "business", agenda: true, rubric, missingEvidence: ["市场规模 2025 缺来源"] },
+        }],
+      };
+    }, cleanups);
+
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "导出报告" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+
+    const pptx = join(f.root, "reports", "industry.pptx");
+    const sidecar = join(f.root, "reports", "industry.deck.json");
+    expect(existsSync(pptx)).toBe(true);
+    const spec = JSON.parse(readFileSync(sidecar, "utf8"));
+    expect(spec).toMatchObject({ schemaVersion: 1, generatedBy: "ob_pptx", pptx: "industry.pptx", title: deck.title, asOf: deck.asOf, theme: "business", agenda: true, rubric, missingEvidence: ["市场规模 2025 缺来源"] });
+    expect(spec.slides).toHaveLength(deck.slides.length);
+    expect(spec.sources).toEqual(deck.sources);
+    expect(spec.slides[1].blocks).toEqual(deck.slides[1].blocks);
+
+    // Both files belong to the one tool call, so a turn revert removes them together.
+    const all = (await f.call("checkpoint_list", { sessionId: f.sid })) as Array<{ toolCallId?: string; path: string }>;
+    const mine = all.filter((record) => record.toolCallId === "office-4").map((record) => record.path.split("/").pop());
+    expect(mine.sort()).toEqual(["industry.deck.json", "industry.pptx"]);
+  });
+
+  it("writes no sidecar for a plain bullet deck", async () => {
+    const f = await sdkFixture((request) => {
+      if (hasToolResult(request)) return { text: "演示已生成" };
+      if (!lastUser(request).includes("简单演示")) return { text: "ok" };
+      return { toolCalls: [{ id: "office-5", name: "ob_pptx", arguments: { path: "plain", slides: [{ title: "要点", bullets: ["a", "b"] }] } }] };
+    }, cleanups);
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "简单演示" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+    expect(existsSync(join(f.root, "plain.pptx"))).toBe(true);
+    expect(existsSync(join(f.root, "plain.deck.json"))).toBe(false);
+  });
+});

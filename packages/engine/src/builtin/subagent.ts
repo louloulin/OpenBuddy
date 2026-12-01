@@ -344,7 +344,7 @@ export function createSubagentExtension({ engine, sessionId, cwd }: SubagentCont
 export const subagentBuiltin = {
   id: "subagent",
   label: "子代理",
-  description: "让模型用 ob_subagent 并行或串行派出子代理（可选指定专家），结果汇总回父会话；父任务停止时级联取消",
+  description: "让助手并行或串行派出子代理（可选指定专家），结果汇总回父会话；父任务停止时级联取消",
   tools: [SUBAGENT_TOOL] as readonly string[],
   create: (ctx: SubagentContext) => createSubagentExtension(ctx),
 };

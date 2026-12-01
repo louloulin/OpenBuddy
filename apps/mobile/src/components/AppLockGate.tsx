@@ -34,7 +34,7 @@ export function AppLockGate({ theme, onUnlock }: { theme: Theme; onUnlock: () =>
   // One prompt as the gate appears; the button is the retry path.
   useEffect(() => {
     void attempt()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [])
 
   return (

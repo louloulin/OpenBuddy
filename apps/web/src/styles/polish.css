@@ -1396,6 +1396,10 @@ html[data-density="compact"] .pref-row { padding-top: 7px; padding-bottom: 7px; 
   padding: 1px 6px; border-radius: 6px; background: var(--wb-bg-tertiary, var(--ob-surface));
   font-family: var(--wb-font-code-family, ui-monospace, monospace); font-size: 11px; color: var(--wb-text-strong);
 }
+/* A3：更新通道与自动检查。 */
+.about-card__channels { display: inline-flex; gap: 0.375rem; }
+.about-card__pref { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--wb-text-medium); cursor: pointer; }
+.about-card__pref input { accent-color: var(--wb-text-brand, #00C29A); }
 
 /* W6.1：审批卡「查看拦截规则」定位到安全中心对应分组，短暂高亮后回落。 */
 .sec-card.is-focus,

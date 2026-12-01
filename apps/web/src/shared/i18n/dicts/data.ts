@@ -2,7 +2,7 @@
 export const dataZh = {
   "data.title": "数据管理",
   "data.desc": "本地数据目录、全量导出/恢复、自动快照与会话导入。",
-  "data.dir": "agent 数据目录",
+  "data.dir": "助手数据目录",
   "data.files": "全量数据 / 会话文件",
   "data.filesHint": "导出包含设置、模型、项目、自动化、MCP 与 Pi 设置；恢复前会自动快照。",
   "data.export": "导出全部数据",
@@ -27,7 +27,7 @@ export const dataZh = {
 export const dataEn = {
   "data.title": "Data",
   "data.desc": "Data directory, full export/restore, snapshots and session import.",
-  "data.dir": "Agent data directory",
+  "data.dir": "Assistant data directory",
   "data.files": "All data / session files",
   "data.filesHint": "The bundle covers settings, models, projects, automations, MCP and Pi settings; a snapshot is taken before restoring.",
   "data.export": "Export all data",

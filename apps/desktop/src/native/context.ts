@@ -14,6 +14,8 @@ export type NativeOptions = {
   openSessionWindow?: (sessionId: string) => void;
   /** G3-3: an artifact in its own window (side-by-side reading). */
   openArtifactWindow?: (sessionId: string, path: string) => void;
+  /** B0-3: 设置独立窗口 900×680, optional deep link to one section. */
+  openSettingsWindow?: (section?: string) => void;
   openQuickWindow?: () => void;
   quickShortcut?: { get(): string; set(accelerator: string): boolean };
 };

@@ -9,3 +9,4 @@ export { useToolContentRiskStore } from "./state/tool-content-risk-store";
 // §8 M2-7：AI2UI `ob:` 适配层复用现有硬编码卡片（只读导出，不改卡片逻辑）。
 export { FinanceDataCards } from "./FinanceDataCards";
 export { AppRecommendCard, recommendationOf } from "./AppRecommendCard";
+export { RecommendCard, recommendationsOf } from "./RecommendCard";

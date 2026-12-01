@@ -85,7 +85,8 @@
 .ms-provider__name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ms-provider__meta { font-size: 11.5px; color: var(--wb-text-medium); }
 .ms-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--wb-text-disable); }
-.ms-dot--ok, .ms-dot--saved { background: var(--wb-success); }
+.ms-dot--ok { background: var(--wb-success); }
+.ms-dot--saved { background: var(--wb-text-disable); }
 .ms-dot--fail { background: var(--wb-error); }
 .ms-dot--missing { background: transparent; box-shadow: inset 0 0 0 1.5px var(--wb-warning); }
 
@@ -105,7 +106,7 @@
 .ms-test--ok { color: var(--wb-color-text-success-active, var(--wb-success)); background: color-mix(in srgb, var(--wb-success) 10%, transparent); }
 .ms-test--fail { color: var(--wb-error); background: color-mix(in srgb, var(--wb-error) 9%, transparent); }
 
-.ms-models-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
+.ms-models-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; flex-wrap: wrap; }
 .ms-models-head__title { font-size: 13px; font-weight: 600; }
 .ms-models-head__actions { display: flex; gap: 6px; }
 .ms-count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--wb-bg-active); font-size: 11px; text-align: center; color: var(--wb-text-medium); }
@@ -203,3 +204,94 @@
 .ms-local__msg { margin: 0; font-size: 12px; }
 .ms-local__msg--ok { color: var(--wb-text-medium); }
 .ms-local__msg--err { color: var(--wb-danger, #d93f3f); }
+
+/* ---------- 扁平卡片列表（参考 Lumos 模型配置） ---------- */
+.ms__head--row { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ms__head-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ms__actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+.ms-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ms-toolbar__count { font-size: 12px; color: var(--wb-text-medium); }
+.ms-search { position: relative; display: flex; align-items: center; width: min(340px, 100%); }
+.ms-search__icon { position: absolute; left: 10px; color: var(--wb-text-weak); pointer-events: none; }
+.ms-search input {
+  width: 100%; height: 32px; padding: 0 10px 0 30px; box-sizing: border-box;
+  border: 1px solid var(--wb-border-default); border-radius: var(--wb-radius-md);
+  background: var(--wb-bg-primary); color: var(--wb-text-strong); font: inherit; font-size: 12.5px;
+}
+.ms-search input:focus { outline: none; border-color: var(--wb-border-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--wb-border-focus) 18%, transparent); }
+
+.ms-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ms-pcard { border: 1px solid var(--wb-border-default); border-radius: var(--wb-radius-lg); background: var(--wb-bg-primary); transition: border-color .12s, box-shadow .12s; }
+.ms-pcard:hover { border-color: var(--wb-border-strong); }
+.ms-pcard--default { border-color: color-mix(in srgb, var(--wb-warning) 55%, var(--wb-border-default)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--wb-warning) 22%, transparent); }
+.ms-pcard--open { box-shadow: 0 1px 3px rgba(0, 0, 0, .06); }
+
+.ms-pcard__head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 4px; flex-wrap: wrap; }
+.ms-pcard__toggle { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 10px; border: 0; border-radius: var(--wb-radius-md); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ms-pcard__toggle:hover { background: var(--wb-bg-hover); }
+.ms-pcard__toggle:focus-visible { outline: 2px solid var(--wb-border-focus); outline-offset: -2px; }
+.ms-pcard__text { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.ms-pcard__name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-width: 0; font-size: 15px; font-weight: 600; color: var(--wb-text-strong); }
+.ms-pcard__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-pcard__name .ms-badge { flex: none; }
+.ms-pcard__meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--wb-text-medium); }
+.ms-pcard__meta .ms-mono { color: var(--wb-text-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-pcard__meta > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-pcard__sep { color: var(--wb-text-weak); }
+.ms-pcard__primary { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; align-self: flex-start; padding: 2px 8px; border-radius: 6px; background: var(--wb-bg-secondary); font-size: 11.5px; color: var(--wb-text-medium); }
+.ms-pcard__primary code { font-family: var(--wb-font-mono); font-size: 11px; color: var(--wb-text-strong); }
+.ms-pcard__primary-label { color: var(--wb-text-weak); }
+.ms-pcard__chevron { flex: none; color: var(--wb-text-weak); transition: transform .15s; }
+.ms-pcard--open .ms-pcard__chevron { transform: rotate(180deg); }
+.ms-pcard__actions { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; padding-right: 4px; }
+.ms-pcard__body { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; border-top: 1px solid var(--wb-border-weak); margin-top: 2px; }
+
+.ms-text-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 8px; border: 0; border-radius: var(--wb-radius-md); background: transparent; color: var(--wb-text-medium); font: inherit; font-size: 12.5px; cursor: pointer; }
+.ms-text-btn:hover:not(:disabled) { background: var(--wb-bg-hover); color: var(--wb-text-strong); }
+.ms-text-btn:disabled { opacity: .45; cursor: default; }
+.ms-text-btn:focus-visible { outline: 2px solid var(--wb-border-focus); outline-offset: 1px; }
+
+/* 预设 chips（厂商编辑器） */
+.ms-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ms-chip-opt { height: 30px; padding: 0 12px; border: 1px solid var(--wb-border-default); border-radius: 15px; background: var(--wb-bg-primary); color: var(--wb-text-medium); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; transition: background .12s, border-color .12s, color .12s; }
+.ms-chip-opt:hover:not(:disabled) { border-color: var(--wb-border-strong); color: var(--wb-text-strong); }
+.ms-chip-opt--on { border-color: color-mix(in srgb, var(--wb-warning) 60%, var(--wb-border-default)); background: color-mix(in srgb, var(--wb-warning) 10%, transparent); color: var(--wb-text-strong); font-weight: 500; }
+.ms-chip-opt:disabled { opacity: .5; cursor: default; }
+.ms-chip-opt:focus-visible { outline: 2px solid var(--wb-border-focus); outline-offset: 1px; }
+
+/* 筛选 tab（参考 Lumos：浅灰底槽 + 白色选中块） */
+.ms-tabs { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: var(--wb-bg-secondary); }
+.ms-tab { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--wb-text-medium); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.ms-tab:hover:not(.ms-tab--on) { color: var(--wb-text-strong); }
+.ms-tab--on { background: var(--wb-bg-primary); color: var(--wb-text-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, .08), 0 0 0 1px var(--wb-border-default); }
+.ms-tab__count { font-size: 11px; color: var(--wb-text-weak); font-variant-numeric: tabular-nums; }
+.ms-tab--on .ms-tab__count { color: var(--wb-text-medium); }
+.ms-tab:focus-visible { outline: 2px solid var(--wb-border-focus); outline-offset: 1px; }
+
+/* 默认徽标用暖色（对齐 Lumos 的橙色“默认”） */
+.ms-badge--warm { border-color: color-mix(in srgb, var(--wb-warning) 45%, transparent); background: color-mix(in srgb, var(--wb-warning) 14%, transparent); color: color-mix(in srgb, var(--wb-warning) 78%, var(--wb-text-strong)); }
+/* 缺少密钥：轻量警示徽标，不抢默认徽标的主色 */
+.ms-badge--warn { border-color: color-mix(in srgb, var(--wb-warning) 38%, transparent); background: transparent; color: color-mix(in srgb, var(--wb-warning) 82%, var(--wb-text-strong)); }
+
+/* 删除是低频危险操作：鼠标设备上悬停/聚焦才出现 */
+@media (hover: hover) {
+  .ms-pcard__danger { opacity: 0; transition: opacity .12s; }
+  .ms-pcard:hover .ms-pcard__danger,
+  .ms-pcard:focus-within .ms-pcard__danger { opacity: 1; }
+}
+
+/* 必填标记 / 获取密钥链接 / 编辑器提示 */
+.ms-req { color: var(--wb-error); font-weight: 600; }
+.ms-key-link { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 2px; font-size: 12px; color: var(--wb-text-link); text-decoration: none; }
+.ms-key-link:hover { text-decoration: underline; }
+.ms-key-link:focus-visible { outline: 2px solid var(--wb-border-focus); outline-offset: 1px; border-radius: 4px; }
+.ms-editor-tip { font-size: 11.5px; line-height: 1.55; color: var(--wb-text-medium); }
+
+@media (max-width: 560px) {
+  .ms-fields { grid-template-columns: 1fr; }
+  .ms-pcard__toggle { gap: 8px; }
+  .ms-model { flex-wrap: wrap; }
+  .ms-model__actions { margin-left: auto; }
+}
+

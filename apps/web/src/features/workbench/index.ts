@@ -4,6 +4,9 @@ export { Workbench } from "./Workbench";
 export type { BenchTarget } from "./Workbench";
 export { ArtifactPreview, useFileContent } from "./ArtifactPreview";
 export { MermaidView } from "./MermaidView";
+export { deckSidecarFor, useDeckSidecar } from "./deck-sidecar";
+export { parseDeckSpec } from "./DeckPreview";
+export type { DeckSpec } from "./DeckPreview";
 export { DiffBlock } from "./DiffBlock";
 export { ChangesView } from "./ChangesView";
 export {

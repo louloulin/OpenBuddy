@@ -42,6 +42,10 @@ export const COMMANDS = [
   'connectors_default_root', 'connectors_list_roots', 'connectors_load', 'connectors_read_mcp_config', 'connectors_icon',
   // 本任务连接器开关 (pii W2.4 P2): session-scoped enable list.
   'session_mcp_get', 'session_mcp_set',
+  // MCP 打通 (20261130-buddy B1-9 §7.1.5): 外部客户端配置导入向导 + 项目级 MCP 来源。
+  'mcp_import_scan', 'mcp_import_apply', 'mcp_project_list',
+  // 通用会话开关表 (20261130-buddy B1-11): MCP / 技能 / 插件，按会话关闭。
+  'session_toggles_get', 'session_toggles_set',
   'skills_list', 'skills_add',
   'skills_remove', 'skills_toggle', 'commands_list', 'notification_list', 'notification_append',
   'notification_mark_read', 'notification_mark_all_read', 'notification_clear',
@@ -53,6 +57,8 @@ export const COMMANDS = [
   'window_open_session', 'window_open_quick', 'quick_shortcut_get', 'quick_shortcut_set',
   // G3-3 产物独立窗口: 双屏阅读，关闭不影响主窗口。
   'window_open_artifact',
+  // B0-3 设置独立窗口 (20261130-buddy §8.3): 900×680，不挡主窗口对话。
+  'window_open_settings',
   // 托盘常驻 (20261116-pii W4.4): desktop native, persisted in tray.json.
   'tray_get', 'tray_set',
   // 手机接入 (20261115-mobile.md §4.4): desktop-only pairing management.
@@ -77,7 +83,7 @@ export const COMMANDS = [
   'agent_quick_answer',
   // G2-7 工具内容注入审查: 用户明确放行被拦下的工具输出。
   'agent_allow_tool_content',
-  'artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save',
+  'artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'deck_export',
   // G3-5 任务成果聚合: 跨会话汇总磁盘上的产物（不要求会话已加载）。
   'artifacts_workspace_list',
   'agent_export_html', 'agent_export_jsonl', 'agent_import_jsonl', 'agent_set_mode', 'agent_abort_retry', 'clipboard_save_image',
@@ -123,7 +129,25 @@ export const COMMANDS = [
   'skills_catalog_default_root', 'skills_catalog_list_roots', 'skills_catalog_load', 'skills_catalog_read_skill',
   // 技能市场安装与导出 (B1c): copy into <pi>/skills, export a portable ZIP.
   'skills_install_from_catalog', 'skills_export_zip',
+  // Skills 打通 (20261130-buddy B1-10): 同名技能选用哪一份、原地导入 Claude Code 技能目录。
+  'skills_set_preferred', 'skills_import_claude',
   'prompts_list', 'prompts_get', 'prompts_save', 'prompts_delete',
+  // 统一插件体系 (20261130-buddy B1-1/B1-4): 一个注册表管理六种来源的插件 + 插件市场源。
+  'plugins_list', 'plugins_action', 'plugins_inspect', 'marketplace_list', 'marketplace_action',
+  // 使用遥测 (20261130-buddy B1-13): 本机 <plugins>/usage.json 里某插件的计数。
+  'plugins_usage_get',
+  // 插件分享 (20261130-buddy B4-2): 门禁通过后导出带 ed25519 签名的 zip。
+  'plugins_export',
+  // 自我进化 (20261130-buddy B3-1/B3-2): 信号落盘、画像 (evolution.ts).
+  'evolution_signal_record', 'evolution_signals_list', 'memory_profile_get', 'memory_profile_save',
+  // 进化中心 (20261130-buddy B3-4–B3-7): 候选、采纳/拒绝、历史与撤销、手动蒸馏 (evolution.ts).
+  'evolution_candidates_list', 'evolution_candidate_decide', 'evolution_history_list', 'evolution_revert', 'evolution_distill_run',
+  // 记忆导入与撤销 (20261130-buddy B3-8/B3-9, memory-import.ts).
+  'memory_import_prompt', 'memory_import_apply', 'memory_remember_undo',
+  // 插件工作室 (20261130-buddy B2-6, plugin-studio.ts): 只读写 plugins/drafts/<id>/。
+  'plugin_drafts_list', 'plugin_draft_get', 'plugin_draft_read', 'plugin_draft_write', 'plugin_draft_validate',
+  // 对话中推荐「不再推荐」(B2-8)、发现页 (B4-4)、MCP 反向暴露开关 (B4-6)，见 discover.ts。
+  'recommend_dismiss', 'discover_feed', 'mcp_expose_get', 'mcp_expose_set',
 ] as const;
 export type CommandName = typeof COMMANDS[number];
 export const isCommand = (value: unknown): value is CommandName => typeof value === 'string' && (COMMANDS as readonly string[]).includes(value);

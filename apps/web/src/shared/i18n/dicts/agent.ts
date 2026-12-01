@@ -33,14 +33,14 @@ export const agentZh: Record<string, string> = {
   // ---------- 运行时配置 ----------
   "agent.runtime.title": "运行时配置",
   "agent.runtime.depth.name": "子代理嵌套深度",
-  "agent.runtime.depth.hint": "最大子代理派发层级（当前 {depth}）。深度 1 = 仅顶层派发， 2 = 子代理可再派发子代理，以此类推。需重启 agent 生效。",
-  "agent.runtime.depth.saved": "子代理深度已保存为 {n}（重启 agent 后生效）",
+  "agent.runtime.depth.hint": "最大子代理派发层级（当前 {depth}）。深度 1 = 仅顶层派发， 2 = 子代理可再派发子代理，以此类推。需重启助手生效。",
+  "agent.runtime.depth.saved": "子代理深度已保存为 {n}（重启助手后生效）",
   "agent.runtime.save": "保存",
   "agent.runtime.save.saving": "保存中…",
   "agent.runtime.saveFailed": "保存失败：{error}",
   "agent.runtime.websearch.name": "Web 搜索",
-  "agent.runtime.websearch.hint.before": "启用后 agent 可调用 web_search 工具联网搜索。需指定搜索模型 ID （",
-  "agent.runtime.websearch.hint.after": "）。需重启 agent 生效。",
+  "agent.runtime.websearch.hint.before": "启用后助手可以联网搜索。需指定搜索模型 ID （",
+  "agent.runtime.websearch.hint.after": "）。需重启助手生效。",
   "agent.runtime.websearch.current": "当前：{model}",
   "agent.runtime.websearch.current.unset": "当前：未设置",
   "agent.runtime.websearch.current.off": "当前：关闭",
@@ -48,8 +48,8 @@ export const agentZh: Record<string, string> = {
   "agent.runtime.websearch.on": "启用",
   "agent.runtime.websearch.off": "关闭",
   "agent.runtime.websearch.needModel": "启用 Web 搜索需要指定一个模型 ID",
-  "agent.runtime.websearch.enabled": "Web 搜索已启用（模型 {model}，重启 agent 后生效）",
-  "agent.runtime.websearch.disabled": "Web 搜索已关闭（重启 agent 后生效）",
+  "agent.runtime.websearch.enabled": "Web 搜索已启用（模型 {model}，重启助手后生效）",
+  "agent.runtime.websearch.disabled": "Web 搜索已关闭（重启助手后生效）",
 
   // ---------- 运行行为 ----------
   "agent.behavior.loading": "正在读取智能体设置…",
@@ -101,6 +101,15 @@ export const agentZh: Record<string, string> = {
   "agent.behavior.favorites.removeAria": "取消收藏 {model}",
   "agent.behavior.favorites.empty": "还没有收藏的模型",
   "agent.behavior.builtins.note": "内置扩展是 OpenBuddy 自带的功能，不受“用户扩展”总开关影响；切换后已打开的任务会自动重新加载。",
+  // 20261130-buddy §8.1 内置扩展的用户可见名称与说明（引擎侧 id → 文案）。
+  "agent.builtin.persona.label": "专家人设",
+  "agent.builtin.persona.desc": "选中专家后，助手按这位专家的身份和专长工作，只用专家允许的工具",
+  "agent.builtin.todo.label": "任务计划",
+  "agent.builtin.todo.desc": "做复杂任务时先列计划，执行中实时更新",
+  "agent.builtin.office.label": "办公文档",
+  "agent.builtin.office.desc": "让助手直接生成 Word / Excel / PowerPoint 文件，产物进入工作台",
+  "agent.builtin.personalization.label": "个性化",
+  "agent.builtin.personalization.desc": "按「设置 · 个性化」里的称呼、回复风格和指令调整助手的回复",
 };
 
 export const agentEn: Record<string, string> = {
@@ -143,7 +152,7 @@ export const agentEn: Record<string, string> = {
   "agent.runtime.save.saving": "Saving…",
   "agent.runtime.saveFailed": "Save failed: {error}",
   "agent.runtime.websearch.name": "Web search",
-  "agent.runtime.websearch.hint.before": "When enabled, the agent can search online with the web_search tool. A search model ID is required (",
+  "agent.runtime.websearch.hint.before": "When enabled, the assistant can search online. A search model ID is required (",
   "agent.runtime.websearch.hint.after": "). Takes effect after restarting the agent.",
   "agent.runtime.websearch.current": "Current: {model}",
   "agent.runtime.websearch.current.unset": "Current: not set",
@@ -205,4 +214,12 @@ export const agentEn: Record<string, string> = {
   "agent.behavior.favorites.removeAria": "Remove favorite {model}",
   "agent.behavior.favorites.empty": "No favorite models yet",
   "agent.behavior.builtins.note": "Built-in extensions ship with OpenBuddy and are not affected by the “User extensions” master switch; open tasks reload automatically after a toggle.",
+  "agent.builtin.persona.label": "Expert persona",
+  "agent.builtin.persona.desc": "With an expert selected, the assistant works in that expert's role and expertise and only uses the tools the expert allows",
+  "agent.builtin.todo.label": "Task plan",
+  "agent.builtin.todo.desc": "For complex tasks, list a plan first and keep it updated while working",
+  "agent.builtin.office.label": "Office documents",
+  "agent.builtin.office.desc": "Let the assistant create Word / Excel / PowerPoint files directly; results go to the workbench",
+  "agent.builtin.personalization.label": "Personalization",
+  "agent.builtin.personalization.desc": "Apply the names, reply style and instructions from Settings · Personalization",
 };

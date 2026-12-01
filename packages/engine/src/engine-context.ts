@@ -60,6 +60,13 @@ export interface EngineContext {
   extensionErrors: Array<{ path: string; error: string }>;
   /** Set when the extension configuration changed; the next open reloads modules from disk (W2.6). */
   extensionsDirty: boolean;
+  /**
+   * Skills 打通 (B1-10 运行时收尾)：宿主注入。返回某个 cwd 下会话不得加载的技能目录（同名技能里
+   * 输给另一份的副本），让 Pi 实际加载的那份与技能列表的「生效」一致。未注入时不过滤。
+   */
+  skillShadows?: (cwd: string) => readonly string[];
+  /** 统一插件 (B1-1a)：宿主注入。已启用且已信任插件的 Pi extension 路径，会话打开时与用户扩展一起装载。 */
+  pluginExtensionPaths?: () => readonly string[];
   inbox: string;
   sessionDir: string;
   listCache?: { at: number; items: Promise<SessionInfo[]> };

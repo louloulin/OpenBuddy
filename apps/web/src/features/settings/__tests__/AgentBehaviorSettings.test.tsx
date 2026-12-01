@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { AgentSettings } from "@openbuddy/protocol/agent-settings";
+import { DEFAULT_PERSONALIZATION, type AgentSettings } from "@openbuddy/protocol/agent-settings";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
 vi.mock("@openbuddy/client/api/model", () => ({ settingsAgentGet: mocks.get, settingsAgentSet: mocks.set }));
@@ -15,6 +15,8 @@ const base: AgentSettings = {
   cacheWarming: "idle",
   favoriteModels: ["model:fixture/fixture-model", "model:other/a%2Fb"],
   builtins: [{ id: "mode", label: "模式记忆", description: "重新打开后自动恢复", enabled: true }],
+  personalization: { ...DEFAULT_PERSONALIZATION },
+  auxModel: null,
 };
 let saved: AgentSettings;
 

@@ -135,8 +135,14 @@ export class SecretStore {
     } else delete data[id];
     this.store.write(data);
   }
+  /** True only when the stored credential can actually be decrypted (stale keychain / corrupt blobs count as absent). */
   has(id: string) {
-    return !!this.store.read()[id];
+    if (!this.store.read()[id]) return false;
+    try {
+      return !!this.get(id);
+    } catch {
+      return false;
+    }
   }
   /** Decrypted secret values, cached until the next write (redact runs per streamed event). */
   private secretsCache?: string[];
@@ -256,6 +262,8 @@ export interface AppSettings {
   >;
   /** 本任务连接器开关 (pii W2.4 P2): MCP servers disabled for one session. */
   sessionMcpDisabled?: Record<string, string[]>;
+  /** 通用会话开关表 (20261130-buddy B1-11): skills / plugins switched off for one session (MCP stays in sessionMcpDisabled). */
+  sessionToggles?: Record<string, { skills?: string[]; plugins?: string[] }>;
   /** 本地模型 (pii W8): llama.cpp / OpenAI-compatible local server. */
   localModel?: {
     enabled: boolean;
@@ -275,6 +283,10 @@ export interface AppSettings {
   appInstalls?: Record<string, AppInstallHistory>;
   /** 会话内应用推荐 (U5 / UP-6.2)：用户点过「不用了」的应用 id，不再推荐。 */
   dismissedAppRecommendations?: string[];
+  /** 对话中推荐「不再推荐」(20261130-buddy B2-8)：`<kind>:<id>`，`ob_recommend` 之后不再推它。 */
+  dismissedRecommendations?: string[];
+  /** MCP 反向暴露 (B4-6)：把已装插件的技能与命令经 stdio MCP 给外部客户端；默认关闭。 */
+  mcpExposeEnabled?: boolean;
   /** 上次登记的内置应用目录 (§1.15)：OpenBuddy 换了安装位置/版本时，用来清掉旧目录的登记。 */
   bundledAppPaths?: string[];
   /** 默认打开方式 (G1-6): per file type, "embedded" (预览面板) or "system" (系统关联应用). */

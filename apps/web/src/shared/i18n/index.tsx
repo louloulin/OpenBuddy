@@ -22,16 +22,18 @@ import { mailZh, mailEn } from "./dicts/mail";
 import { assistantZh, assistantEn } from "./dicts/assistant";
 import { mobileZh, mobileEn } from "./dicts/mobile";
 import { miscZh, miscEn } from "./dicts/misc";
+import { pluginsZh, pluginsEn } from "./dicts/plugins";
+import { evolutionZh, evolutionEn } from "./dicts/evolution";
 
 /** zh-CN 是权威默认：任何缺失的 en-US 键都回落到这里。 */
 const ZH: Record<string, string> = {
   ...coreZh, ...generalZh, ...aboutZh, ...dataZh,
-  ...modelsZh, ...agentZh, ...securityZh, ...mailZh, ...assistantZh, ...mobileZh, ...miscZh,
+  ...modelsZh, ...agentZh, ...securityZh, ...mailZh, ...assistantZh, ...mobileZh, ...miscZh, ...pluginsZh, ...evolutionZh,
 };
 
 const EN: Record<string, string> = {
   ...coreEn, ...generalEn, ...aboutEn, ...dataEn,
-  ...modelsEn, ...agentEn, ...securityEn, ...mailEn, ...assistantEn, ...mobileEn, ...miscEn,
+  ...modelsEn, ...agentEn, ...securityEn, ...mailEn, ...assistantEn, ...mobileEn, ...miscEn, ...pluginsEn, ...evolutionEn,
 };
 
 const DICTS: Record<Locale, Record<string, string>> = { "zh-CN": ZH, "en-US": EN };

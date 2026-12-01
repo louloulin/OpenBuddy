@@ -1,5 +1,7 @@
 import { text } from "@openbuddy/services/settings/settings";
 import type { MemoryScope } from "@openbuddy/services/memory/memory";
+import { importPrompt } from "@openbuddy/services/memory/memory-import";
+import type { MemoryImportSource } from "@openbuddy/protocol/memory-import";
 import type { Handler, HostContext, HostModule } from "../module.js";
 
 /**
@@ -22,6 +24,12 @@ export function memoryModule(ctx: HostContext): HostModule {
       engine.memory.save(scope(p.scope), text(p.path), typeof p.content === "string" ? p.content : "", cwdOf(p, engine.currentCwd)),
     memory_delete: (p) => engine.memory.delete(scope(p.scope), text(p.path), cwdOf(p, engine.currentCwd)),
     memory_rewrite: () => engine.memory.rewrite(),
+    // 记忆导入 (20261130-buddy B3-8)；payload 已由 memoryImportPayload 校验。
+    memory_import_prompt: (p) => ({ source: p.source as MemoryImportSource, prompt: importPrompt(p.source as MemoryImportSource) }),
+    memory_import_apply: (p) =>
+      engine.memory.importProfile(p.source as MemoryImportSource, text(p.text), p.mode === "replace" ? "replace" : "merge"),
+    // 撤销一次「已记住」(B3-9)：按 ob_remember 写入的那一行精确删除。
+    memory_remember_undo: (p) => engine.memory.forget(text(p.line)),
   };
   return { id: "memory", commands };
 }

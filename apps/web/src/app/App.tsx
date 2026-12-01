@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { TitleBar } from "./shell/TitleBar";
 import { Sidebar } from "../features/sessions/Sidebar";
 import { HomePage } from "../features/home/HomePage";
@@ -7,7 +7,8 @@ import { PlaceholderPage } from "./routing/PlaceholderPage";
 import { Toast } from "@openbuddy/ui/Toast";
 // PermissionDialog is now inline in ChatView (PermissionInlineCard), not a global modal.
 import { ThemeProvider } from "@openbuddy/ui/ThemeProvider";
-import { SettingsPanel } from "../features/settings/SettingsPanel";
+// B0-6：设置面板只在打开时加载，单独成 chunk，不进入口 JS。
+const SettingsPanel = lazy(() => import("../features/settings/SettingsPanel").then((m) => ({ default: m.SettingsPanel })));
 import { AboutDialog } from "../features/settings/AboutDialog";
 import { FolderTrustDialog } from "../features/approvals/FolderTrustDialog";
 import { TopbarActions } from "./shell/TopbarActions";
@@ -24,6 +25,7 @@ import { useArtifactsStore } from "../features/workbench/state/artifacts-store";
 import { useConnectorNeededStore } from "../features/composer/state/connector-needed-store";
 import { useSubagentStore } from "../features/chat/state/subagent-store";
 import { useQuickQaStore } from "../features/chat/state/quick-qa-store";
+import { reportImplicitSignal } from "../features/chat/state/feedback-store";
 import { useSessionsStore, HOME_DRAFT_KEY } from "../features/sessions/state/sessions-store";
 import { usePermissionStore } from "../features/approvals/state/permission-store";
 import { useQuestionStore } from "../features/approvals/state/question-store";
@@ -58,6 +60,8 @@ import type { AgentEntry } from "@openbuddy/protocol/dto";
 import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
 import { ai2uiActionPrompt } from "@openbuddy/protocol/ai2ui";
 import { useProjectsStore, type ProjectMeta } from "../features/projects/state/projects-store";
+import { openSettingsWindow } from "@openbuddy/client/api/native";
+import { hasCommand, useCapabilitiesStore } from "./state/capabilities-store";
 import { usePiQueueStore } from "../features/composer/state/pi-queue-store";
 import { recordUsage, loadUsage, loadQuotaConfig } from "../features/settings/usage-quota";
 import {
@@ -69,11 +73,13 @@ import { IS_MACOS } from "@openbuddy/platform/platform";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { AppDialogHost } from "../shared/ui/AppDialog";
 import { ImageLightboxHost } from "@openbuddy/ui/ImageLightbox";
+import { PluginStudioHost } from "../features/plugin-studio";
 import { ShortcutsPanel } from "./palette/ShortcutsPanel";
 import { CommandPaletteMount } from "./palette/CommandPaletteMount";
 import { matchShortcut } from "../shared/lib/shortcuts";
 import { copyText } from "@openbuddy/platform/clipboard";
 import { useUnseenStore } from "./state/unseen-store";
+import { useAutoUpdateCheck } from "./state/use-auto-update-check";
 import { EXPERT_PERSONA_BEGIN, EXPERT_PERSONA_END } from "@openbuddy/chat-core/user-text";
 import { featureView, useFeatureNav } from "./routing/use-feature-nav";
 import { openHubAt } from "./routing/ExpertsHub";
@@ -103,6 +109,22 @@ function Shell() {
   /** Entry points the host can serve (pii W0.1/W0.2: host_capabilities + FeatureRegistry). */
   const features = useFeatureNav();
 
+  /**
+   * B0-3 设置窗口（§8.3）：桌面端有 `window_open_settings` 时开 900×680 独立窗口，
+   * 主窗口的对话仍可滚动、可输入；浏览器预览或旧宿主回退到遮罩。
+   */
+  const openSettings = useCallback((section?: string) => {
+    if (hasCommand(useCapabilitiesStore.getState(), "window_open_settings")) {
+      void openSettingsWindow(section).catch(() => {
+        setSettingsSection(section);
+        openSettings();
+      });
+      return;
+    }
+    setSettingsSection(section);
+    openSettings();
+  }, []);
+
   const [toast, setToast] = useState<string | null>(null);
   const focusedModelSession = useSessionStore(state => state.sessionId);
   const homeModelKey = useAgentModelStore(state => state.homeModelKey);
@@ -126,6 +148,7 @@ function Shell() {
 
   usePlanFeed(); // agent://plan → plan store (PlanPanel, 任务概览; pii W3.2)
   useToolContentRiskFeed(); // agent://tool-content-risk → 注入审查卡 (G2-7)
+  useAutoUpdateCheck(Boolean(init)); // 启动后后台检查更新（A3），不打扰首屏
   const sessionStore = useSessionStore;
   const sessionsStore = useSessionsStore;
   const permissionStore = usePermissionStore;
@@ -159,12 +182,11 @@ function Shell() {
   // Deep links into 设置 from inline cards (error card, approval card "查看拦截规则").
   useEffect(() => {
     const open = (event: Event) => {
-      setSettingsSection((event as CustomEvent<{ section?: string }>).detail?.section);
-      setSettingsOpen(true);
+      openSettings((event as CustomEvent<{ section?: string }>).detail?.section);
     };
     window.addEventListener("openbuddy:open-settings", open);
     return () => window.removeEventListener("openbuddy:open-settings", open);
-  }, []);
+  }, [openSettings]);
 
   useEffect(() => {
     let unlisten: (() => void) | null = null;
@@ -395,7 +417,7 @@ function Shell() {
   };
   showToastRef.current = showToast;
   // 用户中心 / 通知 open 设置. Other labels no longer fall back to a "即将上线" toast (pii W0.3: no toast-only entries).
-  const handlePlaceholder = (label: string) => { if (label === "用户中心" || label === "通知") setSettingsOpen(true); };
+  const handlePlaceholder = (label: string) => { if (label === "用户中心" || label === "通知") openSettings(); };
   const handleNavigate = (label: string) => {
     if (sessionStore.getState().sessionId) resourceSessionRef.current = sessionStore.getState().sessionId ?? undefined;
     // pii W0.2: the FeatureRegistry decides (was a hard-coded block list, now routing/features.tsx LEGACY_BLOCKED_VIEWS).
@@ -503,6 +525,7 @@ function Shell() {
   const handleCancel = async () => {
     const sessionId = currentSessionId;
     if (!sessionId) return;
+    reportImplicitSignal("abort", sessionId, undefined, { value: "user" });
     try {
       await agentCancel(sessionId);
     } catch (e) {
@@ -830,7 +853,7 @@ function Shell() {
     if (matchShortcut(e, "newTask")) run(() => { setPalette(null); handleNewSession(); });
     else if (matchShortcut(e, "search")) run(() => setPalette((p) => (p === "search" ? null : "search")));
     else if (matchShortcut(e, "shortcuts")) run(() => setPalette((p) => (p === "shortcuts" ? null : "shortcuts")));
-    else if (matchShortcut(e, "settings")) run(() => setSettingsOpen(true));
+    else if (matchShortcut(e, "settings")) run(() => openSettings());
     else if (matchShortcut(e, "toggleSidebar")) run(() => setSidebarCollapsed((v) => !v));
     else if (matchShortcut(e, "copyLast")) run(() => {
       const last = [...sessionStore.getState().messages].reverse().find((m) => m.role === "assistant" && (m.parts ?? []).some((p) => p.kind === "text" && p.text.trim()));
@@ -860,7 +883,7 @@ function Shell() {
           onNewSession={handleNewSession}
           onSelect={handleSelectSession}
           onNavigate={handleNavigate}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={() => openSettings()}
           onToggleCollapse={() => setSidebarCollapsed(true)}
           onToggleWorkspace={handleToggleWorkspace}
           onOpenSearch={() => setPalette("search")}
@@ -909,6 +932,7 @@ function Shell() {
                     pinned={currentEntry?.pinned}
                     cwd={currentEntry?.cwd ?? cwdRef.current}
                     onToast={showToast}
+                    onMakePlugin={handleGoHome}
                     onSaveAsAutomation={(patch) => {
                       setPendingAutomationDraft(patch);
                       handleNavigate("自动化");
@@ -967,7 +991,7 @@ function Shell() {
               onSend={handleSendNew}
               streaming={streaming}
               apiReady={init.auth.ready}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings()}
               modelId={currentModelId}
               models={models}
               onModelChange={handleModelChange}
@@ -1001,7 +1025,7 @@ function Shell() {
               onSend={handleSendNew}
               streaming={streaming}
               apiReady={init.auth.ready}
-              onOpenSettings={() => setSettingsOpen(true)}
+              onOpenSettings={() => openSettings()}
               onPlaceholder={handlePlaceholder}
               modelId={currentModelId}
               models={models}
@@ -1019,11 +1043,12 @@ function Shell() {
         </main>
       </div>
       <Toast message={toast} />
-      {palette === "search" && <CommandPaletteMount sessions={[...useSessionsStore.getState().independent, ...Object.values(useSessionsStore.getState().workspaceSessions).flat()]} onClose={() => setPalette(null)} onNewTask={handleNewSession} onOpen={(s) => { void handleSelectSession(s.sessionId, s.cwd); }} onOpenSettings={() => setSettingsOpen(true)} onShowShortcuts={() => setPalette("shortcuts")} onToggleSidebar={() => setSidebarCollapsed((v) => !v)} onGoHome={handleGoHome} onToast={showToast} />}
+      {palette === "search" && <CommandPaletteMount sessions={[...useSessionsStore.getState().independent, ...Object.values(useSessionsStore.getState().workspaceSessions).flat()]} onClose={() => setPalette(null)} onNewTask={handleNewSession} onOpen={(s) => { void handleSelectSession(s.sessionId, s.cwd); }} onOpenSettings={() => openSettings()} onShowShortcuts={() => setPalette("shortcuts")} onToggleSidebar={() => setSidebarCollapsed((v) => !v)} onGoHome={handleGoHome} onToast={showToast} />}
       {palette === "shortcuts" && <ShortcutsPanel onClose={() => setPalette(null)} />}
       <AppDialogHost />
       <ImageLightboxHost />
-      <SettingsPanel sections={features.sections} open={settingsOpen} initialSection={settingsSection} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} onModelsChanged={refreshModels} />
+      <PluginStudioHost />
+      {settingsOpen && <Suspense fallback={null}><SettingsPanel sections={features.sections} open={settingsOpen} initialSection={settingsSection} onClose={() => { setSettingsOpen(false); setSettingsSection(undefined); }} onModelsChanged={refreshModels} /></Suspense>}
       <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} init={init} />
       <FolderTrustDialog
         request={trustRequest}

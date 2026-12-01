@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ExpertCategoryInfo, ExpertEntry } from "@openbuddy/protocol/experts";
 import { expertsImageBytes } from "@openbuddy/client/agent-client";
+import { useFocusTrap } from "@/shared/ui/use-focus-trap";
 import { ExpertAvatar } from "./ExpertAvatar";
 import { capabilityChips, subtitle } from "./expert-model";
 
@@ -25,6 +26,8 @@ interface Props {
 
 export function ExpertDetailModal({ expert, categories, onClose, onSummon, onDuplicate, onEdit, onImport }: Props) {
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(dialogRef);
   const [showPersona, setShowPersona] = useState(false);
   const [hero, setHero] = useState<string>();
 
@@ -46,7 +49,7 @@ export function ExpertDetailModal({ expert, categories, onClose, onSummon, onDup
   const examples = expert.examples.filter(Boolean).slice(0, 5);
   return (
     <div className="ec-modal-overlay" ref={overlayRef} onClick={(e) => { if (e.target === overlayRef.current) onClose(); }}>
-      <div className="ec-modal ex-modal" role="dialog" aria-label={`专家：${expert.name}`}>
+      <div ref={dialogRef} className="ec-modal ex-modal" role="dialog" aria-label={`专家：${expert.name}`}>
         <button className="ec-modal-close" onClick={onClose} aria-label="关闭">×</button>
         <div className="ec-modal-header">
           {hero ? <img className="ex-hero" src={hero} alt="" /> : <ExpertAvatar name={expert.name} emoji={expert.emoji} image={expert.image} seed={expert.id} size={64} />}

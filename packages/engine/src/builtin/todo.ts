@@ -78,7 +78,7 @@ export function createTodoExtension({ engine, sessionId }: TodoBuiltinContext): 
 export const todoBuiltin = {
   id: "todo",
   label: "任务计划",
-  description: "提供 ob_todo 工具：想一想时把计划步骤记下来，执行中逐步更新，计划面板和任务概览实时显示",
+  description: "做复杂任务时先列计划，执行中实时更新步骤，计划面板和任务概览同步显示",
   tools: [PLAN_TOOL] as readonly string[],
   create: (ctx: TodoBuiltinContext): ExtensionFactory => createTodoExtension(ctx),
 };

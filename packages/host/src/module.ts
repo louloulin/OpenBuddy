@@ -1,5 +1,6 @@
 import type { createSettings } from "@openbuddy/services/settings/settings";
 import type { PiEngine } from "@openbuddy/engine/pi-engine";
+import type { PluginService } from "@openbuddy/services/plugins/service";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type { Emit, HostShell, SafeStorage } from "@openbuddy/kernel";
 export interface EngineOptions {
@@ -18,7 +19,12 @@ export interface EngineOptions {
   extensionFactories?: ExtensionFactory[];
   /** App version for the update check (desktop: `app.getVersion()`). */
   appVersion?: string;
-  /** Release manifest URL; when unset the renderer reports 未配置更新源 instead of guessing. */
+  /**
+   * Directory holding the bundled WorkBuddy skill pack (`packages/services/builtin-skills`).
+   * When set, the skills are copied to `<plugins>/builtin/` and registered as a builtin plugin.
+   */
+  builtinSkillsRoot?: string;
+  /** Release manifest URL; when unset the host reads this project's GitHub Releases (stable/beta). */
   updateFeed?: string;
   /**
    * The embedding app, for `host_capabilities`: its kind and the commands/events it serves
@@ -49,6 +55,8 @@ export interface HostContext {
   update: (fn: (c: ReturnType<Settings["config"]["read"]>) => void) => void;
   /** Names of the commands the assembled host serves (read lazily, after assembly). */
   servedCommands: () => readonly string[];
+  /** 统一插件注册表 (20261130-buddy B1)；首次调用时创建，运行时扩展与 `plugins` 模块共用同一实例。 */
+  plugins: () => PluginService;
 }
 /** One group of commands from the §5.3 module table. */
 export interface HostModule {

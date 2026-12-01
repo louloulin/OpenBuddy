@@ -54,6 +54,6 @@ export function useSessionRoute(ready: boolean, open: (sessionId: string) => voi
     if (artifact) { open(artifact.sessionId); return; }
     const match = window.location.hash.match(/^#\/session\/([^/?#]+)$/);
     if (match) open(decodeURIComponent(match[1]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [ready]);
 }

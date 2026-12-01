@@ -12,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
+import { closeSettings, openSettings } from './lib/settings-window.mjs';
 
 const require = createRequire(import.meta.url);
 const baseUrl = process.env.OPENBUDDY_REAL_BASE_URL, apiKey = process.env.OPENBUDDY_REAL_API_KEY, modelId = process.env.OPENBUDDY_REAL_MODEL_ID;
@@ -64,13 +65,14 @@ try {
   const call = (command, payload = {}) => page.evaluate(({ command, payload }) => window.openbuddy.invoke(command, payload), { command, payload });
   await call('providers_save_provider', { provider: { id: 'real', providerKind: 'custom_anthropic', label: 'Real', baseUrl, apiBackend: 'messages', authScheme: 'x_api_key', apiKey } });
   await call('providers_save_model', { model: { providerId: 'real', modelId, displayName: modelId } });
-  await page.getByRole('button', { name: '设置', exact: true }).first().click();
-  await page.getByText('帮助与反馈', { exact: true }).first().click();
-  await page.getByRole('button', { name: /运行自检/ }).click();
-  const list = page.getByRole('list', { name: '自检结果' });
+  // B0-3：设置开在独立窗口（900×680）；helper 兼容遮罩回退。
+  const settingsWindow = await openSettings({ app, page, section: '帮助与反馈' });
+  const settingsPage = settingsWindow.page;
+  await settingsPage.getByRole('button', { name: /运行自检/ }).click();
+  const list = settingsPage.getByRole('list', { name: '自检结果' });
   await list.waitFor({ timeout: 90_000 });
   const rows = await list.locator('li').evaluateAll(items => items.map(li => ({ id: li.dataset.check, status: li.querySelector('[data-status]')?.dataset.status, text: li.innerText.replace(/\s+/g, ' ') })));
-  out.ui = { status: await page.locator('.diag-status').first().innerText(), rows };
+  out.ui = { status: await settingsPage.locator('.diag-status').first().innerText(), rows };
   console.log('SELF_CHECK_UI rows', JSON.stringify(out.ui));
   const byId = Object.fromEntries(rows.map(r => [r.id, r]));
   assert.equal(byId['model.config'].status, 'pass');
@@ -78,14 +80,13 @@ try {
   assert.notEqual(byId['apps.packages']?.status, 'fail');
   assert.ok(!JSON.stringify(rows).includes(apiKey) && !JSON.stringify(rows).includes(profile));
   await list.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: 'release/ui-self-check.png' });
+  await settingsPage.screenshot({ path: 'release/ui-self-check.png' });
   const reports = (await readdir(join(profile, 'diagnostics'))).filter(f => f.startsWith('self-check-'));
   out.reports = reports.length;
   assert.ok(reports.length >= 2, 'startup + manual reports saved');
+  await closeSettings({ mainPage: page, settingsPage, separate: settingsWindow.separate });
 
   // 3) 真实模型一轮对话：自检之后应用照常工作。
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: '关闭' }).first().click().catch(() => {});
   await call('permission_mode_set', { mode: 'always-approve' });
   await page.getByRole('button', { name: /^选择模型：/ }).click();
   await page.getByRole('searchbox', { name: '搜索模型或提供商' }).fill(modelId);

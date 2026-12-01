@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { assertFeedUrl, compareVersions, parseManifest, UpdateService } from "../src/update/update";
+import { assertFeedUrl, compareVersions, parseManifest, selectDownload, UpdateService } from "../src/update/update";
 
 const manifest = (over: Record<string, unknown> = {}) => ({
   version: "1.2.0",
@@ -103,6 +103,42 @@ function serve(body: Buffer, status = 200) {
 }
 
 const sha = (buffer: Buffer) => createHash("sha256").update(buffer).digest("hex");
+
+const multiManifest = () =>
+  manifest({
+    download: { url: "https://example.com/OpenBuddy-generic.dmg" },
+    downloads: {
+      "darwin-arm64": { url: "https://example.com/OpenBuddy-arm64.dmg", sha256: "c".repeat(64), size: 11 },
+      "darwin-x64": { url: "https://example.com/OpenBuddy-x64.dmg", sha256: "d".repeat(64), size: 12 },
+      "win32-x64": { url: "https://example.com/OpenBuddy-win.exe", sha256: "e".repeat(64), size: 13 },
+    },
+  });
+
+describe("多平台清单 (A3)", () => {
+  it("parses per-platform downloads and picks the exact asset for the host", async () => {
+    const parsed = parseManifest(multiManifest());
+    expect(Object.keys(parsed.downloads ?? {})).toEqual(["darwin-arm64", "darwin-x64", "win32-x64"]);
+    expect(selectDownload(parsed, { os: "darwin", arch: "arm64" }).url).toContain("arm64");
+    expect(selectDownload(parsed, { os: "win32", arch: "x64" }).url).toContain("win.exe");
+
+    const result = await service({ platform: { os: "darwin", arch: "x64" }, fetchImpl: fetchJson(multiManifest()) }).check();
+    expect(result.download.url).toContain("OpenBuddy-x64.dmg");
+    expect(result.download.sha256).toBe("d".repeat(64));
+  });
+
+  it("falls back from an unknown arch to the same OS, then to the generic download", () => {
+    const parsed = parseManifest(multiManifest());
+    // Any asset for the same OS beats a cross-platform or generic fallback.
+    expect(selectDownload(parsed, { os: "darwin", arch: "ia32" }).url).toMatch(/OpenBuddy-(x64|arm64)\.dmg/);
+    expect(selectDownload(parsed, { os: "linux", arch: "x64" }).url).toContain("generic");
+  });
+
+  it("fails loudly when the feed has no installer for this platform and no fallback", () => {
+    const onlyWindows = parseManifest({ version: "1.2.0", downloads: { "win32-x64": { url: "https://example.com/w.exe" } } });
+    expect(selectDownload(onlyWindows, { os: "win32", arch: "x64" }).url).toContain("w.exe");
+    expect(() => selectDownload(onlyWindows, { os: "darwin", arch: "arm64" })).toThrow(/update_no_asset_for_platform/);
+  });
+});
 
 describe("下载并校验安装包 (A3)", () => {
   it("writes the verified installer into the app's updates directory", async () => {

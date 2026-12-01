@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, X, type LucideIcon } from "lucide-react";
+import { ArrowUp, type LucideIcon } from "lucide-react";
 import { ModelRuntimeContext, ModelSelector, type ModelOption } from "../models/ModelSelector";
 import { ThumbImg } from "../../shared/ui/ThumbImg";
 import { ContextUsagePill } from "./ContextUsagePill";
@@ -22,12 +22,14 @@ import {
 } from "@/shared/lib/files/drop-utils";
 import type { HomeModeId } from "../../shared/content/scenes";
 import { StatusChips } from "./StatusChips";
+import { ComposerAnnotationChips, ComposerAttachmentChips, ComposerSceneChips } from "./ComposerChips";
 import { mergeComposerText } from "./composer-insert";
 import { useComposerFiles } from "./use-composer-files";
 import { statusPrefix, useStatusStore } from "@/shared/state/status-store";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
 import mascotUrl from "@/assets/mascot-new.png";
+import { skillChipPrefix, type SkillChip } from "./skill-chip-store";
 
 /**
  * WorkBuddy 风格输入卡片(圆角16):左下 +,右下 Auto 下拉/麦克风/发送;
@@ -67,6 +69,10 @@ export function Composer({
   // 受控填充:externalTextNonce 变化时把 externalText 写入输入框(用于点击模板)。
   externalText,
   externalTextNonce,
+  externalSelection,
+  // 技能胶囊 (§7.2 入口 A)：显示在输入框首行，发送时变成 `/skill:<name> ` 前缀。
+  skillChip,
+  onClearSkillChip,
   // 按会话持久化的草稿:切换 sessionId 时按 draft 回填,每次输入回写 store。
   // 不传这三者时退化为纯组件内 state(向后兼容旧调用方/测试)。
   draft,
@@ -132,6 +138,12 @@ export function Composer({
   externalText?: string;
   /** 递增的 nonce;变化时把 externalText 写入输入框并聚焦。 */
   externalTextNonce?: number;
+  /** 受控填充后的选区 [start, end]（默认光标在末尾），用于把光标停在模板句的槽位。 */
+  externalSelection?: readonly [number, number];
+  /** 技能胶囊：发送时作为 `/skill:<name> ` 前缀。 */
+  skillChip?: SkillChip | null;
+  /** 点击胶囊 × / 发送后清空。 */
+  onClearSkillChip?: () => void;
   /**
    * 持久化草稿:切到某会话时(draftKey 变化)把 draft 回填到输入框。
    * 与 externalText 不同,这是"用户已经敲下的字",回填时不触发 onDraftChange。
@@ -224,7 +236,7 @@ export function Composer({
       onInitialTextConsumed?.();
       requestAnimationFrame(() => ref.current?.focus());
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [initialText]);
 
   // 受控填充:点击模板/切换标签时由父组件驱动,把内容写入输入框并聚焦。
@@ -233,14 +245,15 @@ export function Composer({
     if (externalTextNonce === undefined) return;
     const next = externalText ?? "";
     updateText(next); // 同步草稿:模板写入也算当前草稿内容。
-    setCursorPos(next.length);
+    const [selStart, selEnd] = externalSelection ?? [next.length, next.length];
+    setCursorPos(selStart);
     requestAnimationFrame(() => {
       const el = ref.current;
       if (!el) return;
       el.focus();
-      el.selectionStart = el.selectionEnd = next.length;
+      el.setSelectionRange(selStart, selEnd);
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [externalTextNonce]);
 
   // 持久化草稿回填:切到另一个会话(draftKey 变化)时,把该会话保存的草稿
@@ -253,7 +266,7 @@ export function Composer({
     const next = draft ?? "";
     setText(next);
     setCursorPos(next.length);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 依赖数组有意只列出触发条件（不随其余闭包值重跑）
   }, [draftKey]);
 
 
@@ -285,7 +298,7 @@ export function Composer({
     // 把"操作类型"标签与状态 chip(设计风格 / 补图方式)作为上下文前缀一并发出
     // (后端正文仍是可运行的 prompt)。状态 chip 只在首页设计场景可见，所以也只有
     // 在那里才带上它——聊天页不该偷偷沿用上一次首页的设置。
-    const prefix = [sceneTag ? `【${sceneTag.label}】` : "", inDesignScene ? statusPrefix(designStyle, imageMode) : ""].join("");
+    const prefix = [skillChipPrefix(skillChip), sceneTag ? `【${sceneTag.label}】` : "", inDesignScene ? statusPrefix(designStyle, imageMode) : ""].join("");
     if (prefix) body = body ? `${prefix}${body}` : prefix;
     const sentScope = draftKey;
     try {
@@ -302,17 +315,18 @@ export function Composer({
     updateText(""); // 发送后清空输入框,同时把草稿也清掉(否则切回还会带回来)。
     setAttachments([]);
     onClearSceneTag?.();
+    onClearSkillChip?.();
   };
 
   const enqueue = async (modeOverride?: "steer" | "followUp") => {
     const textToQueue = text.trim();
     if ((!textToQueue && attachments.length === 0) || disabled || !apiReady || queueBusy || !onEnqueue || bash.handle() || !validateAttachments()) return;
     setQueueBusy(true); setSendError("");
-    const prefix = [sceneTag ? `【${sceneTag.label}】` : "", inDesignScene ? statusPrefix(designStyle, imageMode) : ""].join("");
+    const prefix = [skillChipPrefix(skillChip), sceneTag ? `【${sceneTag.label}】` : "", inDesignScene ? statusPrefix(designStyle, imageMode) : ""].join("");
     const body = prefix ? `${prefix}${textToQueue}` : textToQueue;
     try {
       await onEnqueue(body || "请查看附件", attachments.map(path => ({ path })), modeOverride ?? queueMode);
-      updateText(""); setAttachments([]); onClearSceneTag?.();
+      updateText(""); setAttachments([]); onClearSceneTag?.(); onClearSkillChip?.();
     } catch { setSendError("入队失败，输入和附件已保留，可重试。"); }
     finally { setQueueBusy(false); }
   };
@@ -393,72 +407,11 @@ export function Composer({
         )}
 
         {/* Attachment chips */}
-        {attachments.length > 0 && (
-          <div className="composer-attachments">
-            {attachments.map((path) => (
-              <span key={path} className="composer-attachments__chip" title={path}>
-                <span className="composer-attachments__chip-name">
-                  {path.replace(/\\/g, "/").split("/").pop()}
-                </span>
-                <button
-                  type="button"
-                  className="composer-attachments__chip-remove"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setAttachments((prev) => prev.filter((p) => p !== path));
-                  }}
-                  aria-label="移除附件"
-                >
-                  <X size={12} strokeWidth={2} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
+        <ComposerAttachmentChips attachments={attachments} onRemove={(path) => setAttachments((prev) => prev.filter((p) => p !== path))} />
         {/* 批注托盘 (pii W1.9) */}
-        {annotations.length > 0 && (
-          <div className="composer-annotations" role="group" aria-label={`批注 ${annotations.length}`}>
-            <span className="composer-annotations__title">批注（{annotations.length}）</span>
-            {annotations.map((item) => (
-              <span key={item.id} className="composer-annotations__chip" title={item.text}>
-                <span className="composer-annotations__chip-name">{item.path.split("/").pop()}</span>
-                <button
-                  type="button"
-                  className="composer-annotations__chip-remove"
-                  aria-label={`移除批注 ${item.path}`}
-                  onClick={(e) => { e.stopPropagation(); if (usageSessionId) useAnnotationStore.getState().remove(usageSessionId, item.id); }}
-                >×</button>
-              </span>
-            ))}
-            <button
-              type="button"
-              className="composer-annotations__clear"
-              onClick={() => { if (usageSessionId) useAnnotationStore.getState().clear(usageSessionId); }}
-            >清空</button>
-          </div>
-        )}
-
-        {/* "操作类型"黑色标签(首页选中能力分类后插入,× 可删除) */}
-        {sceneTag && (
-          <div className="wb-composer__scene-tag" role="group" aria-label={`操作类型 ${sceneTag.label}`}>
-            <span className="wb-composer__scene-tag-icon" aria-hidden="true">
-              <sceneTag.icon size={14} />
-            </span>
-            <span className="wb-composer__scene-tag-text">{sceneTag.label}</span>
-            <button
-              type="button"
-              className="wb-composer__scene-tag-remove"
-              aria-label={`移除 ${sceneTag.label}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                onClearSceneTag?.();
-              }}
-            >
-              <X size={12} strokeWidth={2} />
-            </button>
-          </div>
-        )}
+        <ComposerAnnotationChips annotations={annotations} sessionId={usageSessionId} />
+        {/* "操作类型"黑色标签 + 技能胶囊(§7.2 入口 A) */}
+        <ComposerSceneChips sceneTag={sceneTag} onClearSceneTag={onClearSceneTag} skillChip={skillChip} onClearSkillChip={onClearSkillChip} />
 
         <ConnectorNeededBar sessionId={usageSessionId} onToast={onToast} />
         <BangHint bang={bash.bang} risk={bash.risk} available={bash.available} />
@@ -679,7 +632,7 @@ export function Composer({
               onSelectWorkspace={onSelectWorkspace!}
             />
           ) : null /* pii W0.3: no toast-only workspace fallback without a workspace list */}
-          <PermissionPicker onToast={onToast} />
+          <PermissionPicker onToast={onToast} compactWhenDefault />
         </div>
       )}
       {/* 聊天页：权限行放在卡片下方，卡片内只留 + / 模型 / 麦克风 / 发送（对齐 WorkBuddy）。 */}
