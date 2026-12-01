@@ -180,16 +180,18 @@ export function PluginsTab({ pills, onToast, sessionId, onGoHome, initialView = 
     );
   };
 
-  const legacyPanel = (p: PluginRow) => {
+  /** 旧面板拆进语义对应的页签 (B1-12)：能力包 → 组成部分；可信扩展 → 权限与信任。 */
+  const legacyPanels = (p: PluginRow): { parts?: React.ReactNode; trust?: React.ReactNode } => {
     const kind = legacyKind(p);
-    if (kind === "packs") return <CapabilityPacksPanel onToast={onToast} />;
-    if (kind === "extensions") return <TrustedExtensionsPanel sessionId={sessionId} />;
-    return undefined;
+    if (kind === "packs") return { parts: <CapabilityPacksPanel onToast={onToast} /> };
+    if (kind === "extensions") return { trust: <TrustedExtensionsPanel sessionId={sessionId} /> };
+    return {};
   };
 
   const body = () => {
     if (current) {
-      return <PluginDetail plugin={current} onBack={() => setSelected(null)} onChanged={reload} onToast={onToast} legacy={legacyPanel(current)} />;
+      const legacy = legacyPanels(current);
+      return <PluginDetail plugin={current} onBack={() => setSelected(null)} onChanged={reload} onToast={onToast} legacyParts={legacy.parts} legacyTrust={legacy.trust} />;
     }
     if (picking) return <PluginTemplatePicker onClose={() => setPicking(false)} onGoHome={onGoHome} />;
     if (view === "market") return <MarketplacePanel sessionId={sessionId} onToast={onToast} />;

@@ -244,6 +244,11 @@ try {
   checkpoint('an external conversation imports as workspace markdown', { file: importedFile, separateWindow: importSettings.separate });
   await closeSettings({ mainPage: page, settingsPage: importPage, separate: importSettings.separate });
 
+  // B0-3：先把主窗口切回一个带输入框的对话视图，否则前置的自动化面板没有 composer，
+  // 会让「设置独立窗打开后主窗口输入框仍可见」的断言误判。
+  await page.getByRole('button', { name: '新建任务', exact: true }).first().click();
+  await page.locator('.wb-composer__input').first().waitFor({ state: 'visible', timeout: 15000 });
+
   // G2-4: the security centre lists the installed skills and can review them statically.
   const securitySettings = await openSettings({ app, page, section: '安全中心' });
   const settingsPage = securitySettings.page;

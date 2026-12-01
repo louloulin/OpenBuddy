@@ -1,5 +1,6 @@
 import { bool, text } from "@openbuddy/services/settings/settings";
 import { ExtensionRegistryService } from "@openbuddy/services/extensions/registry";
+import { MIGRATED_EXTENSIONS_ID } from "@openbuddy/services/plugins/migrate";
 import { resolve } from "node:path";
 import type { ExtensionPackageFilters } from "@openbuddy/protocol/extensions";
 import type { Handler, HostContext, HostModule } from "../module.js";
@@ -10,6 +11,41 @@ export function extensionsModule(ctx: HostContext): HostModule {
   const { engine } = ctx;
   // Pi 包市场 (S15): the public npm registry, filtered by Pi's `pi-package` keyword.
   const registry = new ExtensionRegistryService({ ...(ctx.options.fetchImpl ? { fetchImpl: ctx.options.fetchImpl } : {}) });
+  /**
+   * 扩展旧命令的薄适配层 (B1-12 D-9a)：`openbuddy.json` 仍是权威，写完把活动路径镜像进
+   * `migrated-extensions` 插件，使 `plugins_list` / 插件详情与扩展中心一致。`legacyActive` 时旧加载器
+   * 仍服务这些路径，注册表只用于展示；B4-5 删除适配层时一并移除。
+   */
+  const mirrorExtensions = async (cwd?: string) => {
+    let service: ReturnType<HostContext["plugins"]>;
+    try {
+      service = ctx.plugins();
+    } catch {
+      return; // registry unavailable: openbuddy.json remains the only source
+    }
+    try {
+      const list = await engine.extensionsList(cwd);
+      const active = list.items.filter((item) => item.enabled).map((item) => resolve(item.path));
+      const existing = service.get(MIGRATED_EXTENSIONS_ID);
+      if (!existing && active.length === 0) return;
+      service.link({
+        id: MIGRATED_EXTENSIONS_ID,
+        name: "我的扩展",
+        source: "openbuddy",
+        origin: { kind: "migrated", path: "openbuddy.json#extensionPaths" },
+        extensions: active,
+        enabled: list.enabled,
+        trusted: true,
+      });
+      // `link()` keeps the previous whole switch; mirror the master switch explicitly.
+      if (service.get(MIGRATED_EXTENSIONS_ID)?.enabled !== list.enabled) service.setEnabled(MIGRATED_EXTENSIONS_ID, list.enabled);
+      // The engine reload for the old config ran before this mirror; reload again so the runtime
+      // extension sees the registry's new path list (otherwise a disabled path lingers loaded).
+      await engine.reload();
+    } catch {
+      // best effort: a broken mirror must not fail the user's extension edit
+    }
+  };
   const commands: Record<string, Handler> = {
     /**
      * 扩展中心 (W2.6 / B1-12 D-9a): configured paths + what each registers, each marked enabled or not.
@@ -30,15 +66,27 @@ export function extensionsModule(ctx: HostContext): HostModule {
       return extra.length ? { ...base, items: [...base.items, ...extra] } : base;
     },
     agent_extensions_inspect: (p) => engine.extensionsInspect(text(p.path), opt(p.cwd)),
-    agent_extensions_add: (p) =>
-      engine.configureExtensions("add", text(p.path)),
-    agent_extensions_remove: (p) =>
-      engine.configureExtensions("remove", text(p.path)),
-    agent_extensions_set_enabled: (p) =>
-      engine.configureExtensions("enabled", bool(p.enabled)),
+    agent_extensions_add: async (p) => {
+      const result = await engine.configureExtensions("add", text(p.path));
+      await mirrorExtensions(opt(p.cwd));
+      return result;
+    },
+    agent_extensions_remove: async (p) => {
+      const result = await engine.configureExtensions("remove", text(p.path));
+      await mirrorExtensions(opt(p.cwd));
+      return result;
+    },
+    agent_extensions_set_enabled: async (p) => {
+      const result = await engine.configureExtensions("enabled", bool(p.enabled));
+      await mirrorExtensions(opt(p.cwd));
+      return result;
+    },
     /** Per-extension switch (W2.6): disabled paths stay configured but are not loaded. */
-    agent_extensions_set_path_enabled: (p) =>
-      engine.setExtensionPathEnabled(text(p.path), bool(p.enabled)),
+    agent_extensions_set_path_enabled: async (p) => {
+      const result = await engine.setExtensionPathEnabled(text(p.path), bool(p.enabled));
+      await mirrorExtensions(opt(p.cwd));
+      return result;
+    },
     // 扩展包 (W2.6 P2 / S14): npm / git sources through Pi's DefaultPackageManager.
     agent_extensions_packages: (p) => engine.extensionPackages(opt(p.cwd)),
     agent_extensions_install_package: (p) =>

@@ -108,7 +108,8 @@ describe("办公产物工具 (B2b)", () => {
     expect(new TextDecoder().decode(files.get("ppt/slides/slide2.xml"))).toContain("目录");
   });
 
-  it("writes a .deck.json sidecar next to a DeckSpec pptx under the same checkpoint (P0-4/D-1)", async () => {
+  // The industry DeckSpec grew to ~39 pages with many native charts; the export takes longer than the default 5s.
+  it("writes a .deck.json sidecar next to a DeckSpec pptx under the same checkpoint (P0-4/D-1)", { timeout: 30_000 }, async () => {
     const deck = JSON.parse(readFileSync(join(__dirname, "../../services/test/fixtures/industry-deck.json"), "utf8"));
     const rubric = { reportType: "industry", checks: [], passed: 0, total: 0, passRate: 0 };
     const f = await sdkFixture((request) => {
@@ -124,7 +125,12 @@ describe("办公产物工具 (B2b)", () => {
     }, cleanups);
 
     const turn = f.call("agent_send", { sessionId: f.sid, text: "导出报告" });
-    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx"));
+    try {
+      await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx"), 8_000);
+    } catch (error) {
+      console.error("EVENTS", JSON.stringify(f.events.filter((e) => e.name === "agent://event").map((e) => e.payload), null, 1).slice(0, 4000));
+      throw error;
+    }
     const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx")!.payload;
     await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
     await turn;
@@ -137,6 +143,12 @@ describe("办公产物工具 (B2b)", () => {
     expect(spec.slides).toHaveLength(deck.slides.length);
     expect(spec.sources).toEqual(deck.sources);
     expect(spec.slides[1].blocks).toEqual(deck.slides[1].blocks);
+    // 质检与导航字段透传到旁路规格：工作台预览据此画导航、证据清单与内容块覆盖。
+    const navSlide = spec.slides.find((slide) => slide.kicker === "导航");
+    expect(navSlide?.nav?.acts?.length).toBeGreaterThan(0);
+    const dataSlide = spec.slides.find((slide) => Array.isArray(slide.evidence) && slide.evidence.length > 0);
+    expect(dataSlide?.caliber?.length).toBeGreaterThan(0);
+    expect(spec.slides.some((slide) => Array.isArray(slide.contentBlocks) && slide.contentBlocks.length > 0)).toBe(true);
 
     // Both files belong to the one tool call, so a turn revert removes them together.
     const all = (await f.call("checkpoint_list", { sessionId: f.sid })) as Array<{ toolCallId?: string; path: string }>;

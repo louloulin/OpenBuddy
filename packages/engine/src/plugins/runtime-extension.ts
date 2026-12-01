@@ -84,7 +84,7 @@ export function pluginRuntimeExtension(sources: PluginRuntimeSources | (() => Pl
         const signature = JSON.stringify(server.config);
         if (mcpRegistered.get(server.name) === signature) continue;
         try {
-          pi.registerMcpServer(server.name, server.config as Parameters<typeof pi.registerMcpServer>[1]);
+          pi.registerMcpServer(server.name, server.config as unknown as Parameters<typeof pi.registerMcpServer>[1]);
           mcpRegistered.set(server.name, signature);
         } catch {
           // Invalid config or a name clash with another extension: skip it, keep the session usable.

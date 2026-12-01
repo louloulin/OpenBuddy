@@ -16,7 +16,7 @@ export const pluginTemplateFiles = (template: PluginTemplate, id: string, descri
 export function templateFiles(template: PluginTemplate, id: string, description?: string): Record<string, string> {
   const desc = description?.trim() || "（用一句话写清这个插件做什么）";
   const manifest = (extra: Record<string, unknown> = {}) =>
-    `${JSON.stringify({ name: id, version: "0.1.0", description: desc, ...extra }, null, 2)}\n`;
+    `${JSON.stringify({ name: id, version: "0.1.0", description: desc, template, ...extra }, null, 2)}\n`;
   const skill = (name: string) =>
     skillFile(
       name,

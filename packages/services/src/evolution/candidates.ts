@@ -313,6 +313,7 @@ function project(record: CandidateRecord): EvolutionCandidate {
     createdAt: record.createdAt,
     status: record.status,
     ...(record.skillId ? { skillId: record.skillId } : {}),
+    ...(record.data.kind === "lesson" ? { scope: record.data.scope } : {}),
   };
 }
 

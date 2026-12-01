@@ -78,11 +78,12 @@ describe("planDeckPages 与 buildPptx 同口径 (D-3)", () => {
   it("industry fixture: same page count, tables and charts per page", async () => {
     const plan = planDeckPages(industryDeck, { imageAvailable: () => false });
     compare(plan.pages, await slidesOf(industryDeck));
-    expect(plan.styled).toBe(false);
+    // The industry DeckSpec carries theme + agenda itself, so the preview is styled out of the box.
+    expect(plan.styled).toBe(true);
   });
 
-  it("themed industry fixture with agenda", async () => {
-    const spec = { ...industryDeck, theme: "tech", agenda: true } as PptxSpec;
+  it("themed industry fixture in another preset", async () => {
+    const spec = { ...industryDeck, theme: "tech" } as PptxSpec;
     const plan = planDeckPages(spec, { imageAvailable: () => false });
     compare(plan.pages, await slidesOf(spec));
     expect(plan.styled).toBe(true);

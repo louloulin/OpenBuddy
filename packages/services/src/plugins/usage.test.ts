@@ -48,4 +48,13 @@ describe("PluginUsageStore (B1-13)", () => {
     s.forget("gh");
     expect(s.get("gh")).toBeUndefined();
   });
+
+  it("keeps a per-day count for the 活跃热力图 (§7.6)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "usage-"));
+    const at = Date.UTC(2026, 11, 1, 10, 0, 0);
+    const s = new PluginUsageStore(join(dir, "plugins", "usage.json"), () => owners, () => at);
+    s.record({ kind: "command", name: "/pr" });
+    s.record({ kind: "command", name: "/pr" });
+    expect(s.get("gh")!.days).toEqual({ "2026-12-01": 2 });
+  });
 });

@@ -604,6 +604,8 @@ export interface PluginEntry {
   mcpServerNames?: string[];
   /** Hook event names (`SessionStart` / `PreToolUse` / …). */
   hookEvents?: string[];
+  /** 创建时用的模板（`assistant` / `expert` / …）；`assistant` 走数字助理详情页 (§7.6)。 */
+  template?: string;
   /** Components switched off inside the plugin (`skills/<name>` / `commands/<name>` / `mcp/<name>`). */
   disabledComponents?: string[];
 }

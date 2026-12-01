@@ -8,19 +8,33 @@ import {
   memorySave,
   type MemoryImportSource,
 } from "@openbuddy/client/agent-client";
-import { PROFILE_MAX_CHARS, USER_RULES_MAX_CHARS } from "@openbuddy/protocol/evolution";
+import {
+  PROFILE_MAX_CHARS,
+  PROFILE_SECTIONS,
+  USER_RULES_MAX_CHARS,
+  parseProfile,
+  serializeProfile,
+  type ProfileSection,
+} from "@openbuddy/protocol/evolution";
 import { MEMORY_IMPORT_SOURCES } from "@openbuddy/protocol/memory-import";
 import { useLocale } from "@/shared/i18n";
+import { appConfirm } from "@/shared/ui/AppDialog";
 import { SectionShell, SettingGroup, SettingRow, SettingSwitch } from "@/features/settings";
 import "./evolution.css";
 
 /** 用户规则存在全局记忆的 MEMORY.md（模型 ob_remember 也写这里，撤销按行删）。 */
 const RULES_PATH = "MEMORY.md";
 const SOURCE_LABEL: Record<MemoryImportSource, string> = { chatgpt: "ChatGPT", claude: "Claude", workbuddy: "WorkBuddy" };
+/** 四段固定中文标题，测试与 DOM 用稳定的英文 slug，不随界面语言变化。 */
+const SECTION_SLUG: Record<ProfileSection, string> = { 工作背景: "background", 偏好与习惯: "preferences", 当前关注: "focus", 近期动态: "recent" };
 const errText = (e: unknown) => String(e).replace(/^Error:\s*/, "");
+const emptySections = (): Record<ProfileSection, string> =>
+  Object.fromEntries(PROFILE_SECTIONS.map((name) => [name, ""])) as Record<ProfileSection, string>;
 
 /**
  * 设置 →「记忆与进化」(20261130-buddy B3-5)：进化开关、画像、用户规则、从其他应用导入记忆。
+ * 画像按四段编辑（工作背景 / 偏好与习惯 / 当前关注 / 近期动态，对标 WorkBuddy 画像结构），
+ * 也可切到原始 Markdown 直接改；两处的改动都保存为同一份 `profile.md`。
  */
 export function EvolutionSettingsPanel({
   onOpenCenter,
@@ -32,10 +46,16 @@ export function EvolutionSettingsPanel({
   const { t } = useLocale();
   const [loaded, setLoaded] = useState(false);
   const [enabled, setEnabled] = useState(true);
-  const [profile, setProfile] = useState("");
+  const [sections, setSections] = useState<Record<ProfileSection, string>>(emptySections);
+  const [raw, setRaw] = useState("");
+  const [mode, setMode] = useState<"structured" | "raw">("structured");
   const [rules, setRules] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [savingRules, setSavingRules] = useState(false);
+  /** 最近一次持久化的内容：用来判断「有没有改动」，只在有改动时才允许保存。 */
+  const [savedProfile, setSavedProfile] = useState("");
+  const [savedRawContent, setSavedRawContent] = useState("");
+  const [savedRules, setSavedRules] = useState("");
 
   useEffect(() => {
     let alive = true;
@@ -45,10 +65,17 @@ export function EvolutionSettingsPanel({
     ]).then(([p, r]) => {
       if (!alive) return;
       if (p) {
+        const content = p.content;
+        const next = { ...emptySections(), ...(p.sections ?? parseProfile(content)) };
         setEnabled(p.enabled);
-        setProfile(p.content);
+        setRaw(content);
+        setSections(next);
+        setSavedRawContent(content);
+        setSavedProfile(serializeProfile(next));
       }
-      setRules(typeof r === "string" ? r : "");
+      const nextRules = typeof r === "string" ? r : "";
+      setRules(nextRules);
+      setSavedRules(nextRules);
       setLoaded(true);
     });
     return () => {
@@ -67,12 +94,41 @@ export function EvolutionSettingsPanel({
     }
   };
 
+  const applySaved = (saved: { content?: string; sections?: Record<ProfileSection, string> }) => {
+    const content = saved.content ?? "";
+    const next = { ...emptySections(), ...(saved.sections ?? parseProfile(content)) };
+    setRaw(content);
+    setSections(next);
+    setSavedRawContent(content);
+    setSavedProfile(serializeProfile(next));
+  };
+
   const saveProfile = async () => {
     setSavingProfile(true);
     try {
-      const saved = await memoryProfileSave({ content: profile });
-      setProfile(saved.content);
+      const content = mode === "structured" ? serializeProfile(sections) : raw;
+      const saved = await memoryProfileSave({ content });
+      applySaved(saved);
       onToast?.(t("evoSettings.saved"));
+    } catch (e) {
+      onToast?.(t("evoSettings.saveFailed", { error: errText(e) }));
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const resetProfile = async () => {
+    const ok = await appConfirm({
+      title: t("evoSettings.reset"),
+      message: t("evoSettings.resetConfirm"),
+      confirmLabel: t("evoSettings.reset"),
+    });
+    if (!ok) return;
+    setSavingProfile(true);
+    try {
+      const saved = await memoryProfileSave({ content: "" });
+      applySaved(saved);
+      onToast?.(t("evoSettings.resetDone"));
     } catch (e) {
       onToast?.(t("evoSettings.saveFailed", { error: errText(e) }));
     } finally {
@@ -84,6 +140,7 @@ export function EvolutionSettingsPanel({
     setSavingRules(true);
     try {
       await memorySave("global", RULES_PATH, rules);
+      setSavedRules(rules);
       onToast?.(t("evoSettings.saved"));
     } catch (e) {
       onToast?.(t("evoSettings.saveFailed", { error: errText(e) }));
@@ -92,8 +149,11 @@ export function EvolutionSettingsPanel({
     }
   };
 
-  const profileTooLong = profile.length > PROFILE_MAX_CHARS;
+  const profileContent = mode === "structured" ? serializeProfile(sections) : raw;
+  const profileTooLong = profileContent.length > PROFILE_MAX_CHARS;
   const rulesTooLong = rules.length > USER_RULES_MAX_CHARS;
+  const profileDirty = mode === "structured" ? profileContent !== savedProfile : raw !== savedRawContent;
+  const rulesDirty = rules !== savedRules;
 
   return (
     <SectionShell title={t("evoSettings.title")} desc={t("evoSettings.desc")}>
@@ -119,26 +179,72 @@ export function EvolutionSettingsPanel({
         </SettingGroup>
 
         <SettingGroup>
-          <SettingRow title={t("evoSettings.profile")} desc={t("evoSettings.profileDesc", { n: PROFILE_MAX_CHARS })}>
-            <textarea
-              className="evo-settings__textarea"
-              value={profile}
-              disabled={!loaded}
-              aria-label={t("evoSettings.profile")}
-              data-testid="evolution-settings-profile"
-              onChange={(e) => setProfile(e.target.value)}
-            />
+          <SettingRow title={t("evoSettings.profile")} desc={t("evoSettings.profileDesc", { n: PROFILE_MAX_CHARS })} testId="evolution-settings-profile-row">
+            {mode === "structured" ? (
+              <div className="evo-settings__sections" data-testid="evolution-settings-sections">
+                {PROFILE_SECTIONS.map((name) => (
+                  <label key={name} className="evo-settings__section">
+                    <span className="evo-settings__section-name">{name}</span>
+                    <textarea
+                      className="evo-settings__textarea evo-settings__textarea--section"
+                      value={sections[name]}
+                      disabled={!loaded}
+                      aria-label={name}
+                      placeholder={t("evoSettings.sectionPlaceholder")}
+                      data-testid={`evolution-settings-profile-${SECTION_SLUG[name]}`}
+                      onChange={(e) => setSections((prev) => ({ ...prev, [name]: e.target.value }))}
+                    />
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <textarea
+                className="evo-settings__textarea"
+                value={raw}
+                disabled={!loaded}
+                aria-label={t("evoSettings.profile")}
+                data-testid="evolution-settings-profile"
+                onChange={(e) => setRaw(e.target.value)}
+              />
+            )}
             <div className="evo-settings__row-actions">
               <button
                 type="button"
                 className="settings-btn settings-btn--primary"
-                disabled={!loaded || savingProfile || profileTooLong}
+                disabled={!loaded || savingProfile || profileTooLong || !profileDirty}
                 onClick={() => void saveProfile()}
                 data-testid="evolution-settings-profile-save"
               >
                 {t("evoSettings.save")}
               </button>
-              <span>{profileTooLong ? t("evoSettings.tooLong", { n: PROFILE_MAX_CHARS }) : `${profile.length} / ${PROFILE_MAX_CHARS}`}</span>
+              <button
+                type="button"
+                className="settings-btn"
+                disabled={!loaded || savingProfile || !profileContent.trim()}
+                onClick={() => void resetProfile()}
+                data-testid="evolution-settings-profile-reset"
+              >
+                {t("evoSettings.reset")}
+              </button>
+              <button
+                type="button"
+                className="evo-settings__toggle-mode"
+                disabled={!loaded || savingProfile}
+                onClick={() => setMode((m) => (m === "structured" ? "raw" : "structured"))}
+                data-testid="evolution-settings-profile-mode"
+              >
+                {mode === "structured" ? t("evoSettings.editRaw") : t("evoSettings.editSections")}
+              </button>
+              {profileDirty && (
+                <span className="evo-settings__dirty" data-testid="evolution-settings-profile-dirty">{t("evoSettings.unsaved")}</span>
+              )}
+              <span>
+                {!loaded
+                  ? t("evo.loading")
+                  : profileTooLong
+                    ? t("evoSettings.tooLong", { n: PROFILE_MAX_CHARS })
+                    : `${profileContent.length} / ${PROFILE_MAX_CHARS}`}
+              </span>
             </div>
           </SettingRow>
           <SettingRow title={t("evoSettings.rules")} desc={t("evoSettings.rulesDesc", { n: USER_RULES_MAX_CHARS })}>
@@ -154,19 +260,29 @@ export function EvolutionSettingsPanel({
               <button
                 type="button"
                 className="settings-btn settings-btn--primary"
-                disabled={!loaded || savingRules || rulesTooLong}
+                disabled={!loaded || savingRules || rulesTooLong || !rulesDirty}
                 onClick={() => void saveRules()}
                 data-testid="evolution-settings-rules-save"
               >
                 {t("evoSettings.save")}
               </button>
+              {rulesDirty && (
+                <span className="evo-settings__dirty" data-testid="evolution-settings-rules-dirty">{t("evoSettings.unsaved")}</span>
+              )}
               <span>{rulesTooLong ? t("evoSettings.tooLong", { n: USER_RULES_MAX_CHARS }) : `${rules.length} / ${USER_RULES_MAX_CHARS}`}</span>
             </div>
           </SettingRow>
+          <p className="evo-settings__note" data-testid="evolution-settings-privacy">{t("evoSettings.privacy")}</p>
         </SettingGroup>
 
         <SettingGroup>
-          <MemoryImport onImported={setProfile} onToast={onToast} />
+          <MemoryImport
+            onImported={(content) => {
+              setRaw(content);
+              setSections({ ...emptySections(), ...parseProfile(content) });
+            }}
+            onToast={onToast}
+          />
         </SettingGroup>
       </div>
     </SectionShell>

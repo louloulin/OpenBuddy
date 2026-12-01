@@ -9,6 +9,7 @@ import { DiffBlock, useFileContent, MermaidView, KIND_GLYPH, KIND_LABEL, benchKi
 import { useSessionStore } from "./state/session-store";
 import { ArtifactFullscreen, ArtifactMoreMenu, ArtifactThumbnail } from "./InlineArtifactChrome";
 import { InlineDeckCard, useInlineDeck } from "./InlineDeckCard";
+import { ReferenceLearningCard, isLearningArtifact } from "./ReferenceLearningCard";
 import type { ArtifactsApi } from "./artifact-api";
 import "./inline-artifact.css";
 
@@ -90,6 +91,7 @@ export function InlineArtifact({ item, api, onAskFix }: { item: ArtifactInfo; ap
   }, [diffOpen, sessionId, records]);
 
   const body = useMemo(() => {
+    if (isLearningArtifact(item.path)) return <ReferenceLearningCard path={item.path} version={item.lastAt} onDecide={onAskFix} />;
     if (isThumb && deck.spec && deck.deckPath) return <InlineDeckCard path={item.path} spec={deck.spec} deckPath={deck.deckPath} sessionId={sessionId} onOpen={api.open} />;
     if (isThumb) return <ArtifactThumbnail kind={kind} glyph={KIND_GLYPH[kind]} label={KIND_LABEL[kind]} fileName={fileName} />;
     if (kind === "html" && !source) return null; // the sandbox loads the file itself

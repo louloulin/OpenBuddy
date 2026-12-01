@@ -23,6 +23,8 @@ export interface PluginManifest {
   description?: string;
   author?: string;
   source: PluginSourceKind;
+  /** 创建时用的模板（`assistant` / `expert` / …，§7.2 / §7.6）；决定插件详情的呈现方式。 */
+  template?: string;
   /** Skill directories relative to the plugin root ("." for a bare skill). */
   skills: string[];
   skillNames: string[];
@@ -255,6 +257,7 @@ export function readPluginManifest(root: string): PluginManifest {
     version: typeof meta.version === "string" && meta.version.trim() ? meta.version.trim() : "0.0.0",
     ...(typeof meta.description === "string" && meta.description.trim() ? { description: meta.description.trim() } : {}),
     ...(authorOf(meta.author) ? { author: authorOf(meta.author) } : {}),
+    ...(typeof meta.template === "string" && meta.template.trim() ? { template: meta.template.trim() } : {}),
     source,
     skills: found.map((skill) => skill.rel),
     skillNames: found.map((skill) => skill.name),

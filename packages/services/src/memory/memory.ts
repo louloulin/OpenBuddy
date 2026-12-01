@@ -3,7 +3,7 @@ import type { Dirent } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { MemoryEntry } from "@openbuddy/protocol/dto";
-import { PROFILE_MAX_CHARS, PROFILE_SECTIONS, USER_RULES_MAX_CHARS, WORKSPACE_MEMORY_MAX_CHARS, type MemoryProfile } from "@openbuddy/protocol/evolution";
+import { PROFILE_MAX_CHARS, USER_RULES_MAX_CHARS, WORKSPACE_MEMORY_MAX_CHARS, parseProfile, type MemoryProfile } from "@openbuddy/protocol/evolution";
 import type { Settings } from "../settings/settings.js";
 import { recallLessons } from "../evolution/lessons-recall.js";
 import type { MemoryImportResult, MemoryImportSource } from "@openbuddy/protocol/memory-import";
@@ -509,21 +509,6 @@ function bounded(body: string, max: number, tail = false): string {
   if (body.length <= max) return body;
   if (max <= 2) return "…";
   return tail ? `…\n${body.slice(body.length - max + 2)}` : `${body.slice(0, max - 2)}\n…`;
-}
-
-/** Split `profile.md` into the four sections (`## 工作背景` …); unknown headings are ignored. */
-export function parseProfile(content: string): MemoryProfile["sections"] {
-  const lines: Partial<Record<(typeof PROFILE_SECTIONS)[number], string[]>> = {};
-  let current: (typeof PROFILE_SECTIONS)[number] | undefined;
-  for (const raw of content.split(/\r?\n/)) {
-    const heading = /^#{1,3}\s+(.+?)\s*$/.exec(raw);
-    if (heading) {
-      current = PROFILE_SECTIONS.find((name) => heading[1].startsWith(name));
-      continue;
-    }
-    if (current) (lines[current] ??= []).push(raw);
-  }
-  return Object.fromEntries(PROFILE_SECTIONS.map((name) => [name, (lines[name] ?? []).join("\n").trim()])) as MemoryProfile["sections"];
 }
 
 async function writeAtomic(file: string, content: string) {

@@ -328,7 +328,8 @@ describe("PPTX 版式块 (P2-1)", () => {
    * timeline axis (a full-width horizontal line) runs through its markers by design.
    */
   const layoutProblems = (xml: string): string[] => {
-    const items = drawn(xml);
+    // 封面 accent 条整幅贴边（0,0 起、满宽），是刻意的出血装饰，不算越界。
+    const items = drawn(xml).filter((item) => !(item.prst === "rect" && item.x === 0 && item.y === 0 && item.cx === 12_192_000));
     const problems: string[] = [];
     for (const item of items) {
       if (item.x < 457_200 || item.x + item.cx > 12_192_000 - 457_200 || item.y < 228_600 || item.y + item.cy > 6_858_000 - 137_160) problems.push(`outside margins: ${item.prst} ${item.text} ${JSON.stringify([item.x, item.y, item.cx, item.cy])}`);
@@ -540,6 +541,16 @@ describe("PPTX 版式块 (P2-1)", () => {
   /** Slide XML without decorative objects (accent bars, page numbers), which sit on the edges by design. */
   const content = (xml: string) => xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?name="ob-deco"[\s\S]*?<\/p:sp>/g, "");
 
+  /** The printed page number: the numeric text inside a decorative (ob-deco) text box. */
+  const pageNumber = (xml: string): number | null => {
+    const shapes = [...xml.matchAll(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?name="ob-deco"[\s\S]*?<\/p:sp>/g)].map((match) => match[0]);
+    for (const shape of shapes) {
+      const text = [...shape.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((match) => match[1]).join("");
+      if (/^\d+$/.test(text)) return Number(text);
+    }
+    return null;
+  };
+
   it("leaves an untheme'd deck free of decorations, page numbers and slide backgrounds", async () => {
     const files = readWorkBuddyZip(Buffer.from(await buildPptx({ title: "封面", slides: [{ title: "要点", bullets: ["一"] }, { title: "指标", blocks: [{ kind: "kpi", items: [{ label: "收入", value: "12 亿" }] }] }] })));
     const all = slideXml(files).join("\n");
@@ -622,15 +633,20 @@ describe("PPTX 版式块 (P2-1)", () => {
   it("themes the industry DeckSpec in every preset without pushing content off the slide or into other objects", async () => {
     const plain = slideXml(readWorkBuddyZip(Buffer.from(await buildPptx(industryDeck)))).map((xml) => layoutProblems(xml));
     for (const theme of PPTX_THEMES) {
-      const files = readWorkBuddyZip(Buffer.from(await buildPptx({ ...industryDeck, theme, agenda: true })));
+      const files = readWorkBuddyZip(Buffer.from(await buildPptx({ ...industryDeck, theme })));
       wellFormed(files);
       const xml = slideXml(files);
-      // Agenda slide added after the cover; page numbers match the physical slide position.
-      expect(xml).toHaveLength(plain.length + 1);
+      // The industry DeckSpec already carries agenda=true, so the agenda slide is part of the plain deck too.
+      expect(xml).toHaveLength(plain.length);
       expect(xml[1]).toContain("目录");
-      expect(xml[5]).toMatch(/<a:t>6<\/a:t>/);
-      // Theming adds no layout problems: content slides map one-to-one onto the plain deck (shifted by the agenda).
-      xml.slice(2).forEach((slide, index) => expect(layoutProblems(content(slide)), `${theme} slide ${index + 3}`).toEqual(plain[index + 1]));
+      // The printed page number lives in the footer box; check it explicitly instead of matching any "<a:t>6</a:t>".
+      // Every page that carries a footer number shows its physical position (cover, agenda and section pages have none).
+      xml.forEach((slide, index) => {
+        const printed = pageNumber(slide);
+        if (printed !== null) expect(printed, `${theme} slide ${index + 1}`).toBe(index + 1);
+      });
+      // Theming adds no layout problems: every slide maps one-to-one onto the plain deck.
+      xml.forEach((slide, index) => expect(layoutProblems(content(slide)), `${theme} slide ${index + 1}`).toEqual(plain[index]));
       expect(layoutProblems(content(xml[1]!)), `${theme} agenda`).toEqual([]);
     }
   });

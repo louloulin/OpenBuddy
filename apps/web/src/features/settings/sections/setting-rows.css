@@ -18,8 +18,31 @@
   padding: 12px 16px;
 }
 .settings-section .settings-row.settings-row { border-radius: 12px; background: var(--wb-bg-primary, #fff); border: var(--wb-hairline) solid var(--ob-card-border); }
+/* 行方向统一为纵向：`.pref-row` 默认是横向 flex，会把 `.setting-row__main` 压成内容宽度，
+   导致不同行右侧控件右边参差不齐。改成纵向 + stretch 后，main 撑满整行，控件统一贴右。 */
+.setting-row.setting-row {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+}
 .setting-row.setting-row--stacked { flex-direction: column; align-items: stretch; }
-.setting-row__main { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; }
+.setting-row__main { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; flex: 1 1 auto; min-width: 0; }
+/* 图标占位固定 16px：没有图标也留空槽，保证所有标题左边缘对齐。
+   行带描述时图标必须跟标题首行对齐（标题行高 22px、图标 16px，差 3px），
+   否则图标会掉到描述那一行上，看起来像错位。 */
+.setting-row__label.setting-row__label { align-items: flex-start; }
+.setting-row__icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--wb-text-tertiary);
+}
+.setting-row__icon:empty { visibility: hidden; }
 .setting-row--stacked .setting-row__main { width: 100%; }
 .setting-row__text { min-width: 0; }
 .setting-row__control { flex: none; display: flex; align-items: center; gap: 8px; }

@@ -3011,18 +3011,29 @@ button.diff__path {
   background: var(--wb-bg-secondary, var(--wb-bg-tertiary));
   display: flex;
   flex-direction: column;
-  padding: 0;
+  /* 顶部 34px 留白只出现一次（遮罩模式给红绿灯让位）；横向 8px 统一给搜索框和分组。
+     导航列是唯一的纵向滚动容器，避免各分组 <ul> 互相撑高后把整窗顶出可滚动区。 */
+  padding: 34px 8px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* 导航列是唯一滚动容器：滚动条收窄成细条，避免在分隔线旁形成一根突兀的灰柱。 */
+  scrollbar-width: thin;
 }
+.settings-modal__nav::-webkit-scrollbar { width: 6px; }
+.settings-modal__nav::-webkit-scrollbar-thumb {
+  background: rgba(23, 22, 20, 0.16);
+  border-radius: 3px;
+}
+:root[data-theme="dark"] .settings-modal__nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); }
 .settings-navigation {
   list-style: none;
   margin: 0;
-  /* WB: 34px 8px 12px */
-  padding: 34px 8px 12px;
+  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  overflow-y: auto;
-  flex: 1;
+  flex: 0 0 auto;
 }
 .settings-navigation__item {
   display: flex;
@@ -3071,6 +3082,8 @@ button.diff__path {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 .settings-modal__close {
   position: absolute;
@@ -3100,6 +3113,8 @@ button.diff__path {
   padding: 20px 16px;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 .settings-modal__panel > * {
   flex: 1;
@@ -13236,7 +13251,8 @@ button.diff__path {
 /* 通用 · 快速输入快捷键 */
 .pref-shortcut { display: flex; align-items: center; gap: 6px; }
 .pref-shortcut__input {
-  width: 190px; padding: 6px 10px; border-radius: 8px;
+  /* 组合键形如 CommandOrControl+Shift+Space，需要 ~200px 才不被裁切。 */
+  width: 220px; min-width: 0; padding: 6px 10px; border-radius: 8px;
   border: var(--wb-hairline) solid var(--wb-border-default);
   background: var(--wb-bg-primary); color: inherit; font-size: 12px;
 }
@@ -13619,9 +13635,8 @@ button.diff__path {
 }
 /* 原生标题栏已经有关闭按钮，隐藏浮动的关闭键，避免重复。 */
 .settings-window-root .settings-modal__close { display: none; }
-/* 原生标题栏占位后，左侧导航不必再给红绿灯留 34px。 */
-.settings-window-root .settings-navigation { padding-top: 12px; }
-.settings-window-root .settings-nav-search { padding-top: 12px; }
+/* 原生标题栏占位后，整列顶部留白改为 12px（只作用一次，落在导航容器上）。 */
+.settings-window-root .settings-modal__nav { padding-top: 12px; }
 .settings-window-loading {
   position: fixed;
   inset: 0;

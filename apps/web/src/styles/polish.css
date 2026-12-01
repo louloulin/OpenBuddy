@@ -1181,11 +1181,30 @@ body.bench-resizing iframe { pointer-events: none; }
 }
 .data-card { padding: 6px 0 0; }
 .data-card__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px; }
-.data-card__label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--wb-text-strong); }
-.data-card__label svg { color: var(--wb-text-tertiary); }
+/* 左侧标题不参与收缩：否则右侧长说明会把标题挤成两行（「导入外部会 / 话」）。 */
+.data-card__label { display: flex; align-items: center; gap: 8px; flex: none; font-size: 13px; color: var(--wb-text-strong); }
+.data-card__label span { white-space: nowrap; }
+.data-card__label svg { color: var(--wb-text-tertiary); flex: none; }
 .data-card__value,
 .data-card__hint { font-size: 12px; color: var(--wb-text-tertiary); }
-.data-card__value { font-family: var(--wb-font-code-family, ui-monospace, monospace); }
+/* 行内说明靠右、可换行；独占一行的说明（如空态）靠左并跟卡片内边距对齐。 */
+.data-card__row .data-card__hint { min-width: 0; text-align: right; }
+.data-card > p.data-card__hint { margin: 0; padding: 0 1.125rem 0.625rem; text-align: left; }
+.data-card__hint--block { margin: 0; text-align: left; }
+.data-card__value { font-family: var(--wb-font-code-family, ui-monospace, monospace); flex: none; }
+/* 快照列表：名称靠左、时间居中、按钮靠右，三列对齐。 */
+.data-snapshot-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.data-snapshot {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border: var(--wb-hairline) solid var(--ob-card-border);
+  border-radius: 0.625rem;
+}
+.data-snapshot__name { flex: none; font-size: 0.8125rem; color: var(--wb-text-strong); }
+.data-snapshot .data-card__hint { flex: 1 1 auto; min-width: 0; text-align: right; }
+.data-snapshot .sec-btn { flex: none; }
 .data-card__actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 18px 12px; }
 .data-card__status { margin: 0; padding: 0 18px 8px; font-size: 12px; color: var(--wb-text-medium); }
 .data-card .sec-footnote { padding-top: 8px; }

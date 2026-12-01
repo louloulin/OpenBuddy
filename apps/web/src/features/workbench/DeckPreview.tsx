@@ -5,6 +5,7 @@ import { flowChain, flowGraph, layoutFlowGraph, layoutSankey, mermaidTable, sank
 import { NOTE_LABEL, planDeckPages, type DeckPlan, type NoteTone, type PlannedPage } from "@openbuddy/services/office/pages";
 import { DeckSlide, type SlideSource } from "./DeckSlide";
 import { MermaidView } from "./MermaidView";
+import { ReferenceCompare } from "./ReferenceCompare";
 
 /**
  * 报告规格预览 (P2-2, D-3/D-4/D-5): renders an UpUp `DeckSpec` (schemaVersion 1, `*.deck.json`) page by page
@@ -22,6 +23,11 @@ export type DeckBlock = PptxBlock;
 export interface DeckSlideSpec extends PptxSlideSpec {
   title: string; layout: PptxLayout; blocks: DeckBlock[]; evidenceIds?: string[];
   /**
+   * 本页承载的内容块 id（B1–B28）：upup 的 `buildIndustryDeck` 写入，用于 D-7「报告 × 参考资料」覆盖对比。
+   * 缺失时该页不参与覆盖统计，不猜测内容块。
+   */
+  contentBlocks?: string[];
+  /**
    * D-13P 口径脚注（方法 / 口径 / 范围说明），显示在每页质检条里。
    * TODO(upup-analysis): 该字段由 upup 补齐（可能叫 footnote / basis）；未就绪时留空并显示占位，字段到了自动透传显示。
    */
@@ -38,6 +44,18 @@ export interface DeckRubric {
   evidenceDensity?: number;
 }
 export interface DeckGap { field: string; reason: string }
+/**
+ * D-7 参考资料画像（upup `industry_reference_profile` 的结构化 fixture）：
+ * 每份资料只记内容块标签与版式计数，不含正文、不含数值、不含个人信息。
+ */
+export interface DeckReferenceProfile {
+  docId: string;
+  reportType?: string;
+  /** 该资料覆盖的内容块 id。 */
+  blocks: string[];
+  /** 资料页数，用于覆盖率口径。 */
+  pageCount?: number;
+}
 export interface DeckSpec {
   schemaVersion: 1; title: string; subtitle?: string; asOf: string; sources: DeckSource[]; slides: DeckSlideSpec[];
   theme?: PptxTheme; agenda?: boolean;
@@ -45,6 +63,8 @@ export interface DeckSpec {
   rubric?: DeckRubric;
   /** Evidence gaps (`field` like `hogCycle:warningLines`) from run_industry_analysis. */
   missingEvidence?: DeckGap[];
+  /** D-7 参考资料画像；与本报告的覆盖对比在工作台展示。 */
+  references?: DeckReferenceProfile[];
 }
 
 const MAX_SLIDES = 100;
@@ -104,6 +124,7 @@ export function parseDeckSpec(text: string): { spec: DeckSpec | null; error?: st
   const slides = arr(value.slides).slice(0, MAX_SLIDES).map((s): DeckSlideSpec => {
     const slide = rec(s);
     const evidenceIds = arr(slide.evidenceIds).map((id) => str(id, 200)).filter(Boolean).slice(0, 100);
+    const contentBlocks = arr(slide.contentBlocks).map((id) => str(id, 8)).filter((id) => /^B\d{1,2}$/.test(id)).slice(0, 28);
     return {
       title: str(slide.title, 200) || "（无标题）",
       ...opt("kicker", str(slide.kicker, 60)),
@@ -114,6 +135,7 @@ export function parseDeckSpec(text: string): { spec: DeckSpec | null; error?: st
       layout: oneOf(LAYOUTS, slide.layout) ?? "content",
       blocks: arr(slide.blocks).slice(0, MAX_BLOCKS).map(parseBlock).filter((block): block is DeckBlock => block !== null),
       ...(evidenceIds.length ? { evidenceIds } : {}),
+      ...(contentBlocks.length ? { contentBlocks } : {}),
     };
   });
   if (!slides.length) return { spec: null, error: "报告规格里没有幻灯片" };
@@ -126,13 +148,44 @@ export function parseDeckSpec(text: string): { spec: DeckSpec | null; error?: st
       : { field: str(rec(entry).field, 300), reason: str(rec(entry).reason, 600) || str(rec(entry).claim, 600) }).filter((entry) => entry.field || entry.reason)
     : undefined;
   const theme = str(value.theme, 20);
+  const references = parseReferences(value.references);
   return {
     spec: {
       schemaVersion: 1, title: str(value.title, 200), ...opt("subtitle", str(value.subtitle, 200)), asOf: str(value.asOf, 20), sources, slides,
       ...(theme ? { theme: theme as PptxTheme } : {}), ...(value.agenda === true ? { agenda: true } : {}),
       ...(rubric ? { rubric } : {}), ...(missing ? { missingEvidence: missing } : {}),
+      ...(references.length ? { references } : {}),
     },
   };
+}
+
+/**
+ * D-7 参考资料画像：只接受块标签与页数，不接受正文或数值。
+ * 形状兼容两种来源：`{docId, blocks, pageCount}` 与 upup 的 `{docId, pages:[{blocks,primary}]}`。
+ */
+export function parseReferences(raw: unknown): DeckReferenceProfile[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 40).map((entry): DeckReferenceProfile | null => {
+    const value = rec(entry);
+    const docId = str(value.docId, 80);
+    if (!docId) return null;
+    const blocks = new Set<string>();
+    for (const id of arr(value.blocks)) {
+      const block = str(id, 8);
+      if (/^B\d{1,2}$/.test(block)) blocks.add(block);
+    }
+    for (const page of arr(value.pages)) {
+      const p = rec(page);
+      for (const id of arr(p.blocks)) {
+        const block = str(id, 8);
+        if (/^B\d{1,2}$/.test(block)) blocks.add(block);
+      }
+      const primary = str(p.primary, 8);
+      if (/^B\d{1,2}$/.test(primary)) blocks.add(primary);
+    }
+    const pageCount = typeof value.pageCount === "number" && Number.isFinite(value.pageCount) ? value.pageCount : arr(value.pages).length;
+    return { docId, ...(str(value.reportType, 40) ? { reportType: str(value.reportType, 40) } : {}), blocks: [...blocks].sort(), pageCount };
+  }).filter((entry): entry is DeckReferenceProfile => entry !== null);
 }
 
 /**
@@ -278,6 +331,12 @@ function QualityPanel({ spec, pages, current, onJump }: { spec: DeckSpec; pages:
           </ul>
         ) : <div className="deck-quality__empty">本页没有登记证据</div>}
       </section>
+      {spec.references && spec.references.length > 0 && (
+        <section className="deck-quality__group">
+          <h3 className="deck-quality__head">参考资料对比</h3>
+          <ReferenceCompare slides={spec.slides} references={spec.references} onJump={onJump} />
+        </section>
+      )}
     </aside>
   );
 }

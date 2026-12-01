@@ -1,9 +1,9 @@
 {
-  "entryJs": 1600000,
-  "largestJs": 1600000,
-  "totalJs": 6200000,
-  "css": 720000,
-  "distElectron": 3050000,
+  "entryJs": 1450000,
+  "largestJs": 1450000,
+  "totalJs": 6100000,
+  "css": 740000,
+  "distElectron": 1500000,
   "lazyChunks": ["mermaid", "katex", "cytoscape"],
   "runtime": {
     "coldStartMs": 30000,

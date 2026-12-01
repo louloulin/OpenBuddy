@@ -79,6 +79,8 @@ export interface PluginUsageCounter {
 /** A plugin's usage: total plus one counter per component (`skills/x` / `commands/x` / `mcp/x` / `hooks/x`). */
 export interface PluginUsage extends PluginUsageCounter {
   components: Record<string, PluginUsageCounter>;
+  /** `YYYY-MM-DD` → 当天使用次数，用于数字助理的活跃热力图 (§7.6)。 */
+  days?: Record<string, number>;
 }
 
 /** 使用遥测 (B1-13): `plugins_usage_get {pluginId}`. Counts only live on this machine. */

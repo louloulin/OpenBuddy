@@ -6,7 +6,8 @@ export { ArtifactPreview, useFileContent } from "./ArtifactPreview";
 export { MermaidView } from "./MermaidView";
 export { deckSidecarFor, useDeckSidecar } from "./deck-sidecar";
 export { parseDeckSpec } from "./DeckPreview";
-export type { DeckSpec } from "./DeckPreview";
+export type { DeckReferenceProfile, DeckSpec } from "./DeckPreview";
+export { BLOCK_NAMES, ReferenceCompare, reportBlocks } from "./ReferenceCompare";
 export { DiffBlock } from "./DiffBlock";
 export { ChangesView } from "./ChangesView";
 export {

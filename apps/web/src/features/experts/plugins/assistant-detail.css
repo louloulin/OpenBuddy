@@ -1,0 +1,75 @@
+/* 数字助理详情 (§7.6)：首页统计 / 活跃热力图 / 记忆沉淀。与 plugins.css 共用 token。 */
+
+.ad { display: block; }
+
+.ad-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ad-stat {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 14px 16px; border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: 12px; background: var(--wb-bg-primary);
+}
+.ad-stat-value { font-size: 22px; font-weight: 700; line-height: 1.2; color: var(--wb-text-strong); font-variant-numeric: tabular-nums; }
+.ad-stat-label { font-size: 12px; color: var(--wb-text-medium); }
+.ad-stat-hint { font-size: 11px; color: var(--wb-text-weak); }
+
+.ad-card {
+  margin-top: 12px; padding: 14px 16px 16px;
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: 12px; background: var(--wb-bg-primary);
+}
+.ad-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.ad-card-head .pl-section-title { margin: 0; }
+
+.ad-heat { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 2px; }
+.ad-heat-col { display: flex; flex-direction: column; gap: 3px; }
+.ad-heat-cell {
+  width: 12px; height: 12px; border-radius: 2px;
+  background: var(--wb-bg-tertiary);
+  transition: transform 0.12s ease;
+}
+.ad-heat-cell:hover { transform: scale(1.18); }
+.ad-heat-cell--l0 { background: var(--wb-bg-tertiary); }
+.ad-heat-cell--l1 { background: rgba(16, 163, 127, 0.28); }
+.ad-heat-cell--l2 { background: rgba(16, 163, 127, 0.5); }
+.ad-heat-cell--l3 { background: rgba(16, 163, 127, 0.72); }
+.ad-heat-cell--l4 { background: rgba(16, 163, 127, 0.95); }
+.ad-heat-legend { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.ad-heat-legend .ad-heat-cell { width: 10px; height: 10px; }
+.ad-heat-legend .pl-muted { font-size: 11px; }
+
+.ad-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ad-chip {
+  font-size: 12px; line-height: 1; padding: 6px 10px; border-radius: 999px;
+  background: var(--wb-bg-tertiary); color: var(--wb-text-medium);
+}
+.ad-chip--expert { background: rgba(59, 130, 246, 0.14); color: #1d4ed8; }
+
+.ad-empty {
+  margin-top: 8px; padding: 22px 16px; text-align: center;
+  border: 1px dashed var(--wb-border-default); border-radius: 12px;
+}
+.ad-memory-hint { margin-bottom: 12px; }
+
+.ad-grown { display: flex; flex-direction: column; gap: 16px; }
+.ad-grown-group .pl-section-title { margin: 0 0 8px; }
+.ad-grown-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ad-grown-item {
+  padding: 10px 12px; border-radius: 10px;
+  border: var(--wb-hairline) solid var(--wb-border-default); background: var(--wb-bg-primary);
+}
+.ad-grown-head { display: flex; align-items: center; gap: 8px; }
+.ad-grown-title { flex: 1; font-size: 13px; font-weight: 600; color: var(--wb-text-strong); }
+.ad-grown-body { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--wb-text-medium); white-space: pre-wrap; }
+.ad-grown-status--pending { background: rgba(245, 158, 11, 0.14); color: #b45309; }
+.ad-grown-status--accepted { background: rgba(16, 163, 127, 0.14); color: #0f7a5f; }
+.ad-grown-status--rejected { color: var(--wb-text-weak); }
+
+@media (max-width: 560px) {
+  .ad-stats { grid-template-columns: 1fr; }
+}
+
+@media (prefers-color-scheme: dark) {
+  .ad-chip--expert { color: #93c5fd; }
+  .ad-grown-status--pending { color: #fcd34d; }
+  .ad-grown-status--accepted { color: #6ee7b7; }
+}

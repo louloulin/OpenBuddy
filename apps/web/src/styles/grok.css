@@ -631,8 +631,10 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
   overflow: hidden;
 }
 .settings-navigation { background: var(--wb-bg-secondary); border-right: var(--wb-hairline) solid var(--grok-line); }
-.settings-navigation__label { height: 36px; border-radius: var(--wb-radius-xl); font-size: 13px; color: var(--wb-text-medium); }
-.settings-navigation__label:hover { background: var(--grok-hover); color: var(--wb-text-strong); }
+/* 标签只是文字：高度与背景交给整行按钮，否则行内会出现一个只包住文字的悬停药丸，
+   并把行内文字盒挤得和图标错位。字号沿用 app.css 的标签字号。 */
+.settings-navigation__label { color: var(--wb-text-medium); }
+.settings-navigation__label:hover { color: var(--wb-text-strong); }
 .settings-navigation__item { border-radius: var(--wb-radius-xl); }
 .settings-navigation__item:hover { background: var(--grok-hover); }
 .settings-navigation__item--active,

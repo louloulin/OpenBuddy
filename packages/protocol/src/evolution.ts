@@ -72,13 +72,39 @@ export const PROFILE_MAX_CHARS = 1_500;
 export const USER_RULES_MAX_CHARS = 4_000;
 export const WORKSPACE_MEMORY_MAX_CHARS = 3_000;
 
+export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
+
 export interface MemoryProfile {
   /** Raw Markdown of `profile.md` ("" when absent). */
   content: string;
-  sections: Record<(typeof PROFILE_SECTIONS)[number], string>;
+  sections: Record<ProfileSection, string>;
   /** Whether the profile is injected into tasks (D-4: on by default). */
   enabled: boolean;
   updatedAt?: string;
+}
+
+/** Split `profile.md` into the four sections (`## 工作背景` …); unknown headings are ignored. */
+export function parseProfile(content: string): MemoryProfile["sections"] {
+  const lines: Partial<Record<ProfileSection, string[]>> = {};
+  let current: ProfileSection | undefined;
+  for (const raw of content.split(/\r?\n/)) {
+    const heading = /^#{1,3}\s+(.+?)\s*$/.exec(raw);
+    if (heading) {
+      current = PROFILE_SECTIONS.find((name) => heading[1].startsWith(name));
+      continue;
+    }
+    if (current) (lines[current] ??= []).push(raw);
+  }
+  return Object.fromEntries(PROFILE_SECTIONS.map((name) => [name, (lines[name] ?? []).join("\n").trim()])) as MemoryProfile["sections"];
+}
+
+/** Inverse of {@link parseProfile}: rebuild `profile.md` from the four sections, skipping empty ones. */
+export function serializeProfile(sections: Partial<Record<ProfileSection, string>>): string {
+  const blocks = PROFILE_SECTIONS.flatMap((name) => {
+    const body = (sections[name] ?? "").trim();
+    return body ? [`## ${name}\n${body}`] : [];
+  });
+  return blocks.length ? `${blocks.join("\n\n")}\n` : "";
 }
 
 /** 进化中心 (B3-5)：候选的三种产物。 */
@@ -101,6 +127,8 @@ export interface EvolutionCandidate {
   status: EvolutionCandidateStatus;
   /** Owning plugin id for `kind: "skill"`. */
   skillId?: string;
+  /** `kind: "lesson"` 的适用范围（`global` / `workspace` / `expert:<id>` / `skill:<name>`）；数字助理记忆页据此过滤 (§7.6)。 */
+  scope?: string;
 }
 
 /** One row of the 日志 tab. */

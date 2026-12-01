@@ -6,7 +6,7 @@ import { readTextFile } from "@openbuddy/client/api/files";
 import { saveTextAs } from "@openbuddy/client/api/native";
 import { dataExport, dataRestore, dataSnapshots, dataSnapshotRestore, type DataBundle, type DataSnapshot } from "@openbuddy/client/api/data";
 import { useLocale } from "../../../shared/i18n";
-import { SectionShell } from "./shared";
+import { SectionShell, SettingGroup, SettingRow } from "./shared";
 import { ImportConversationsCard } from "./ImportConversationsCard";
 
 // ---------- 数据管理 ----------
@@ -146,65 +146,51 @@ export function DataSettingsPanel() {
 
   return (
     <SectionShell title={t("data.title")} desc={t("data.desc")}>
-      <div className="data-card">
-        <div className="data-card__row">
-          <div className="data-card__label">
-            <Folder size={16} />
-            <span>{t("data.dir")}</span>
+      <SettingGroup>
+        <SettingRow icon={<Folder size={16} />} title={t("data.dir")} control={<code className="data-card__value">应用数据目录/pi</code>} />
+        <SettingRow icon={<FileJson size={16} />} title={t("data.files")} desc={t("data.filesHint")}>
+          <div className="data-card__actions">
+            <button type="button" className="sec-btn sec-btn--ink" onClick={() => void handleExport()} disabled={busy !== null}>
+              <FileJson size={14} /> {busy === "export" ? busyLabel : t("data.export")}
+            </button>
+            <button type="button" className="sec-btn" onClick={() => void handleRestore()} disabled={busy !== null}>
+              <Upload size={14} /> {busy === "restore" ? busyLabel : t("data.restore")}
+            </button>
+            <button type="button" className="sec-btn sec-btn--ink" onClick={() => void handleImport()} disabled={importing || busy !== null}>
+              <Upload size={14} /> {importing ? t("data.importing") : t("data.import")}
+            </button>
+            <button type="button" className="sec-btn" onClick={() => void handleClearSessions()} disabled={busy !== null}>
+              <Trash2 size={14} /> {t("data.clear")}
+            </button>
           </div>
-          <code className="data-card__value">应用数据目录/pi</code>
-        </div>
-        <div className="data-card__row">
-          <div className="data-card__label">
-            <FileJson size={16} />
-            <span>{t("data.files")}</span>
-          </div>
-          <span className="data-card__hint">{t("data.filesHint")}</span>
-        </div>
-        <div className="data-card__actions">
-          <button type="button" className="sec-btn sec-btn--ink" onClick={() => void handleExport()} disabled={busy !== null}>
-            <FileJson size={14} /> {busy === "export" ? busyLabel : t("data.export")}
-          </button>
-          <button type="button" className="sec-btn" onClick={() => void handleRestore()} disabled={busy !== null}>
-            <Upload size={14} /> {busy === "restore" ? busyLabel : t("data.restore")}
-          </button>
-          <button type="button" className="sec-btn sec-btn--ink" onClick={() => void handleImport()} disabled={importing || busy !== null}>
-            <Upload size={14} /> {importing ? t("data.importing") : t("data.import")}
-          </button>
-          <button type="button" className="sec-btn" onClick={() => void handleClearSessions()} disabled={busy !== null}>
-            <Trash2 size={14} /> {t("data.clear")}
-          </button>
-        </div>
-        {status && <p className="data-card__status" role="status">{status}</p>}
-        <p className="sec-footnote">{t("data.secretNote")}</p>
-      </div>
+          {status && <p className="data-card__status" role="status">{status}</p>}
+          <p className="sec-footnote">{t("data.secretNote")}</p>
+        </SettingRow>
+      </SettingGroup>
 
-      <div className="data-card">
-        <div className="data-card__row">
-          <div className="data-card__label">
-            <History size={16} />
-            <span>{t("data.snapshots")}</span>
-          </div>
-          <span className="data-card__hint">{t("data.snapshotsHint")}</span>
-        </div>
-        {snapshots.length === 0 ? (
-          <p className="data-card__hint">{t("data.noSnapshots")}</p>
-        ) : (
-          snapshots.map((snapshot) => (
-            <div className="data-card__row" key={snapshot.id}>
-              <div className="data-card__label">
-                <span>{snapshot.label === "startup" ? t("data.snapshotStartup") : snapshot.label === "pre-restore" ? t("data.snapshotRestore") : snapshot.label}</span>
-              </div>
-              <span className="data-card__hint">
-                {formatAt(snapshot.at)} · {t("data.filesCount", { count: snapshot.files.length })}
-              </span>
-              <button type="button" className="sec-btn" onClick={() => void handleSnapshotRestore(snapshot)} disabled={busy !== null}>
-                <RotateCcw size={14} /> {busy === "snapshot" ? busyLabel : t("data.rollback")}
-              </button>
-            </div>
-          ))
-        )}
-      </div>
+      <SettingGroup>
+        <SettingRow icon={<History size={16} />} title={t("data.snapshots")} desc={t("data.snapshotsHint")}>
+          {snapshots.length === 0 ? (
+            <p className="data-card__hint data-card__hint--block">{t("data.noSnapshots")}</p>
+          ) : (
+            <ul className="data-snapshot-list">
+              {snapshots.map((snapshot) => (
+                <li className="data-snapshot" key={snapshot.id}>
+                  <span className="data-snapshot__name">
+                    {snapshot.label === "startup" ? t("data.snapshotStartup") : snapshot.label === "pre-restore" ? t("data.snapshotRestore") : snapshot.label}
+                  </span>
+                  <span className="data-card__hint">
+                    {formatAt(snapshot.at)} · {t("data.filesCount", { count: snapshot.files.length })}
+                  </span>
+                  <button type="button" className="sec-btn" onClick={() => void handleSnapshotRestore(snapshot)} disabled={busy !== null}>
+                    <RotateCcw size={14} /> {busy === "snapshot" ? busyLabel : t("data.rollback")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingRow>
+      </SettingGroup>
 
       <ImportConversationsCard onToast={(message) => setStatus(message)} />
 

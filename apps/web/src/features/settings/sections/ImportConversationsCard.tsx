@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { invoke, open as openDialog } from "@openbuddy/client/ipc";
 import { agentInit } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
+import { SettingGroup, SettingRow } from "./shared";
 
 /**
  * 外部会话导入向导 (G4-3)：WorkBuddy / ChatGPT / Claude 导出的会话 → 工作区 Markdown。
@@ -88,67 +89,64 @@ export function ImportConversationsCard({ onToast }: { onToast?: (message: strin
   };
 
   return (
-    <div className="data-card">
-      <div className="data-card__row">
-        <div className="data-card__label">
-          <Download size={16} />
-          <span>导入外部会话</span>
-        </div>
-        <span className="data-card__hint">
-          把 WorkBuddy / ChatGPT / Claude 导出的会话转成工作区 Markdown；只读源文件，重复导入会跳过。
-        </span>
-      </div>
-      <div className="data-card__actions">
-        <button type="button" className="sec-btn" onClick={() => void pick()} disabled={busy}>
-          <Download size={14} /> {busy && !scan ? "读取中…" : "选择导出文件"}
-        </button>
-        <input
-          type="text"
-          className="sec-input"
-          aria-label="会话导出文件路径"
-          placeholder="或粘贴导出文件路径"
-          value={pathInput}
-          onChange={(event) => setPathInput(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") void scanPath(pathInput); }}
-        />
-        <button type="button" className="sec-btn" onClick={() => void scanPath(pathInput)} disabled={busy || !pathInput.trim()}>
-          读取
-        </button>
-        {scan && (
-          <button
-            type="button"
-            className="sec-btn sec-btn--ink"
-            onClick={() => void apply()}
-            disabled={busy || selected.size === 0}
-          >
-            {busy ? "导入中…" : `导入 ${selected.size} 个会话`}
+    <SettingGroup>
+      <SettingRow
+        icon={<Download size={16} />}
+        title="导入外部会话"
+        desc="把 WorkBuddy / ChatGPT / Claude 导出的会话转成工作区 Markdown；只读源文件，重复导入会跳过。"
+      >
+        <div className="data-card__actions">
+          <button type="button" className="sec-btn" onClick={() => void pick()} disabled={busy}>
+            <Download size={14} /> {busy && !scan ? "读取中…" : "选择导出文件"}
           </button>
-        )}
-      </div>
-      {scan && (
-        <div className="import-conv">
-          <div className="import-conv__head">
-            <span className="sec-badge">{FORMAT_LABEL[scan.format]}</span>
-            <span className="data-card__hint">共 {scan.conversations.length} 个会话</span>
-          </div>
-          <ul className="import-conv__list">
-            {scan.conversations.map((conversation) => (
-              <li className="import-conv__item" key={conversation.id}>
-                <label className="import-conv__label">
-                  <input
-                    type="checkbox"
-                    checked={selected.has(conversation.id)}
-                    onChange={() => toggle(conversation.id)}
-                  />
-                  <span className="import-conv__title">{conversation.title}</span>
-                </label>
-                <span className="data-card__hint">{conversation.messageCount} 条消息</span>
-              </li>
-            ))}
-          </ul>
+          <input
+            type="text"
+            className="sec-input"
+            aria-label="会话导出文件路径"
+            placeholder="或粘贴导出文件路径"
+            value={pathInput}
+            onChange={(event) => setPathInput(event.target.value)}
+            onKeyDown={(event) => { if (event.key === "Enter") void scanPath(pathInput); }}
+          />
+          <button type="button" className="sec-btn" onClick={() => void scanPath(pathInput)} disabled={busy || !pathInput.trim()}>
+            读取
+          </button>
+          {scan && (
+            <button
+              type="button"
+              className="sec-btn sec-btn--ink"
+              onClick={() => void apply()}
+              disabled={busy || selected.size === 0}
+            >
+              {busy ? "导入中…" : `导入 ${selected.size} 个会话`}
+            </button>
+          )}
         </div>
-      )}
+        {scan && (
+          <div className="import-conv">
+            <div className="import-conv__head">
+              <span className="sec-badge">{FORMAT_LABEL[scan.format]}</span>
+              <span className="data-card__hint">共 {scan.conversations.length} 个会话</span>
+            </div>
+            <ul className="import-conv__list">
+              {scan.conversations.map((conversation) => (
+                <li className="import-conv__item" key={conversation.id}>
+                  <label className="import-conv__label">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(conversation.id)}
+                      onChange={() => toggle(conversation.id)}
+                    />
+                    <span className="import-conv__title">{conversation.title}</span>
+                  </label>
+                  <span className="data-card__hint">{conversation.messageCount} 条消息</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       {status && <p className="data-card__status" role="status">{status}</p>}
-    </div>
+      </SettingRow>
+    </SettingGroup>
   );
 }

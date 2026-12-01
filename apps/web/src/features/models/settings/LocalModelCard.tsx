@@ -81,7 +81,7 @@ export function LocalModelCard({ onSaved }: { onSaved?: () => void }) {
         </button>
       </div>
       <div className="ms-local__row">
-        <label className="ms-local__field">
+        <label className="ms-local__field ms-local__field--wide">
           <span>模型</span>
           {choices.length > 0 ? (
             <select value={draft.model} onChange={(event) => update({ model: event.target.value })} aria-label="本地模型">

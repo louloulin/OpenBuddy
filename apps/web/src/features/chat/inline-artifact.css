@@ -216,3 +216,27 @@
   .inline-deck { flex-direction: column; }
   .inline-deck__thumb { width: 100%; }
 }
+
+/* P2-7 学习资料卡：报告类型、内容块覆盖、候选逐条接受 / 拒绝 */
+.inline-learning { display: flex; flex-direction: column; gap: 0.5rem; padding: 0.75rem; border: var(--wb-hairline) solid var(--ob-card-border); border-radius: var(--wb-radius-md); background: var(--wb-bg-primary); font-size: 0.75rem; }
+.inline-learning--empty { color: var(--wb-text-tertiary); }
+.inline-learning__head { display: flex; align-items: baseline; gap: 0.5rem; flex-wrap: wrap; }
+.inline-learning__title { font-size: 0.8125rem; font-weight: 600; color: var(--wb-text-strong); }
+.inline-learning__type { padding: 0 0.375rem; border-radius: var(--wb-radius-pill); background: var(--wb-bg-tertiary); color: var(--wb-text-medium); }
+.inline-learning__stats { display: flex; flex-wrap: wrap; gap: 0.375rem; color: var(--wb-text-tertiary); }
+.inline-learning__blocks { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.inline-learning__block { padding: 0 0.3125rem; border: var(--wb-hairline) solid var(--ob-card-border); border-radius: var(--wb-radius-pill); color: var(--wb-text-medium); font-variant-numeric: tabular-nums; }
+.inline-learning__proposals { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.375rem; }
+.inline-learning__proposal { display: flex; flex-direction: column; gap: 0.25rem; padding: 0.5rem; border: var(--wb-hairline) solid var(--ob-card-border); border-radius: var(--wb-radius-md); }
+.inline-learning__proposal--accepted { border-color: var(--wb-success); }
+.inline-learning__proposal--rejected { opacity: 0.6; }
+.inline-learning__proposal-head { display: flex; align-items: baseline; gap: 0.375rem; flex-wrap: wrap; }
+.inline-learning__kind { padding: 0 0.3125rem; border-radius: var(--wb-radius-pill); background: var(--wb-bg-tertiary); color: var(--wb-text-medium); }
+.inline-learning__summary { color: var(--wb-text-strong); font-weight: 600; }
+.inline-learning__check, .inline-learning__evidence, .inline-learning__note { color: var(--wb-text-tertiary); line-height: 1.5; }
+.inline-learning__note { margin: 0; }
+.inline-learning__actions { display: flex; gap: 0.375rem; }
+.inline-learning__btn { border: var(--wb-hairline) solid var(--ob-card-border); border-radius: var(--wb-radius-pill); padding: 0.125rem 0.625rem; background: var(--wb-bg-primary); color: inherit; font: inherit; cursor: pointer; }
+.inline-learning__btn:hover { background: var(--ob-hover); }
+.inline-learning__btn:focus-visible { outline: 0.125rem solid var(--wb-border-focus); outline-offset: 0.0625rem; }
+.inline-learning__btn[aria-pressed="true"] { background: var(--wb-bg-tertiary); color: var(--wb-text-strong); font-weight: 600; }

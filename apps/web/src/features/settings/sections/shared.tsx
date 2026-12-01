@@ -76,7 +76,7 @@ export function SettingRow({
     >
       <div className="setting-row__main">
         <div className="setting-row__label pref-row__label">
-          {icon}
+          <span className="setting-row__icon" aria-hidden="true">{icon}</span>
           <div className="setting-row__text">
             <div className="setting-row__title pref-row__title">{title}</div>
             {desc && <div className="setting-row__desc pref-row__hint">{desc}</div>}

@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   zipInstalls: [] as unknown[][],
   usage: {} as Record<string, unknown>,
   migration: undefined as unknown,
+  candidates: [] as unknown[],
 }));
 
 vi.mock("@openbuddy/client/agent-client", async (importOriginal) => {
@@ -32,6 +33,7 @@ vi.mock("@openbuddy/client/agent-client", async (importOriginal) => {
     pluginsInspectZip: vi.fn(async () => ({ manifest: {}, findings: state.zipInspect })),
     pluginsInstallZip: vi.fn(async (zipPath: string, allowRisky: boolean) => { state.zipInstalls.push([zipPath, allowRisky]); return {}; }),
     marketplaceList: vi.fn(async () => ({ sources: [] })),
+    evolutionCandidatesList: vi.fn(async () => state.candidates),
   };
 });
 vi.mock("@openbuddy/client/api/native", async (importOriginal) => ({
@@ -55,6 +57,7 @@ beforeEach(() => {
   state.zipInstalls = [];
   state.usage = {};
   state.migration = undefined;
+  state.candidates = [];
   state.plugins = [
     { name: "office-kit", id: "office", enabled: true, version: "1.2.0", skillCount: 2, skillNames: ["写周报", "做表格"], origin: { kind: "builtin" } },
     { name: "deploy-helper", id: "deploy", enabled: true, trusted: false, mcpServerCount: 1, mcpServerNames: ["deployer"], hookCount: 1, hookEvents: ["PreToolUse"], commandNames: ["ship"], disabledComponents: ["commands/ship"], author: "ops", origin: { kind: "marketplace", path: "/m/deploy", marketplace: "官方市场" }, versions: ["1.0.0", "1.1.0"], version: "1.1.0", installedAt: 1, updatedAt: 2 },
@@ -85,6 +88,7 @@ describe("插件页 (20261130-buddy B1-12)", () => {
     expect(screen.queryByText("可信扩展面板")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "返回插件列表" }));
     fireEvent.click(await screen.findByText("pi-ext"));
+    fireEvent.click(screen.getByRole("tab", { name: "权限与信任" }));
     expect(within(screen.getByRole("region", { name: "旧版管理" })).getByText("可信扩展面板")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "返回插件列表" }));
     fireEvent.click(await screen.findByText("deploy-helper"));
@@ -200,5 +204,23 @@ describe("插件页 (20261130-buddy B1-12)", () => {
     fireEvent.click(within(card).getByRole("button", { name: "仍然安装" }));
     await waitFor(() => expect(state.zipInstalls).toEqual([["/tmp/kit.zip", true]]));
     expect(state.actions.some((a) => a.type === "install")).toBe(false);
+  });
+
+  it("数字助理插件走三页签详情，记忆页展示沉淀 (§7.6)", async () => {
+    state.candidates = [
+      { id: "l1", kind: "lesson", title: "周报先列要点", detail: "先收集本周产出再落笔", createdAt: "2026-11-30T00:00:00Z", status: "accepted", scope: "expert:assistant-x" },
+      { id: "s1", kind: "skill", title: "更会挑重点", summary: "改进了摘要步骤", createdAt: "2026-11-30T00:00:00Z", status: "pending", skillId: "assistant-x" },
+      { id: "l2", kind: "lesson", title: "无关经验", createdAt: "2026-11-30T00:00:00Z", status: "accepted", scope: "global" },
+    ];
+    state.plugins.push({ name: "小助理", id: "assistant-x", enabled: true, template: "assistant", installedAt: Date.now() - 8 * 86_400_000, skillNames: ["写周报"], agentNames: ["小助理"], origin: { kind: "user" } });
+    render(<PluginsTab pills={null} />);
+    fireEvent.click(await screen.findByText("小助理"));
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["首页", "对话任务", "记忆"]);
+    expect(screen.getByText("上岗天数")).toBeInTheDocument();
+    expect(screen.getByText("9 天")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "记忆" }));
+    expect(await screen.findByText("周报先列要点")).toBeInTheDocument();
+    expect(screen.getByText("更会挑重点")).toBeInTheDocument();
+    expect(screen.queryByText("无关经验")).toBeNull();
   });
 });

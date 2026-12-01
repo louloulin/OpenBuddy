@@ -13,10 +13,17 @@ export interface PluginUsageCounter {
   lastUsedAt: number;
 }
 
+/** One plugin's counters: a total, one per component, plus a per-day count for the 活跃热力图 (§7.6). */
+export interface PluginUsageEntry extends PluginUsageCounter {
+  components: Record<string, PluginUsageCounter>;
+  /** `YYYY-MM-DD` → 当天使用次数；旧文件没有这一项，读取时按空热力图处理。 */
+  days?: Record<string, number>;
+}
+
 /** `<plugins>/usage.json`: per plugin a total plus one counter per component (`skills/x` / `commands/x` / `mcp/x` / `hooks/x`). */
 export interface PluginUsageFile {
   version: 1;
-  plugins: Record<string, PluginUsageCounter & { components: Record<string, PluginUsageCounter> }>;
+  plugins: Record<string, PluginUsageEntry>;
 }
 
 /** The parts of a plugin the attribution index needs (built from `PluginService.list()` + manifests). */
@@ -31,6 +38,11 @@ export interface PluginUsageOwner {
 const mcpKey = (name: string) => name.replace(/[^A-Za-z0-9_]/g, "_");
 
 const INDEX_TTL_MS = 2_000;
+
+/** Heatmap retention: keep the last N calendar-day buckets (a year + margin). */
+const DAYS_KEPT = 400;
+
+const dayKey = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 /**
  * 使用遥测 (20261130-buddy B1-13)：运行时扩展上报"用到了什么"，这里归到插件与组成部分并计数。
@@ -109,6 +121,13 @@ export class PluginUsageStore {
       const entry = (file.plugins[hit.pluginId] ??= { count: 0, lastUsedAt: at, components: {} });
       entry.count++;
       entry.lastUsedAt = at;
+      const day = dayKey(at);
+      const days = (entry.days ??= {});
+      days[day] = (days[day] ?? 0) + 1;
+      const keys = Object.keys(days);
+      if (keys.length > DAYS_KEPT) {
+        for (const stale of keys.sort().slice(0, keys.length - DAYS_KEPT)) delete days[stale];
+      }
       const component = (entry.components[hit.component] ??= { count: 0, lastUsedAt: at });
       component.count++;
       component.lastUsedAt = at;

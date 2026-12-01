@@ -107,23 +107,40 @@ function setup() {
   };
   // What the current 扩展中心 command reports for this config; a thin adapter may instead read the
   // registry. Either way the contract below compares it to the migrated plugin.
+  const listed = (): ExtConfig => ({
+    enabled: config.extensionsEnabled,
+    paths: [...config.extensionPaths],
+    disabled: [...config.extensionDisabled],
+    items: config.extensionPaths.map((path) => ({ path, enabled: !config.extensionDisabled.includes(path) })),
+    errors: [],
+  });
   const engine = {
     reload: async () => {},
     extensionPackages: () => [],
     mcp,
-    extensionsList: (): ExtConfig => ({
-      enabled: config.extensionsEnabled,
-      paths: [...config.extensionPaths],
-      disabled: [...config.extensionDisabled],
-      items: config.extensionPaths.map((path) => ({ path, enabled: !config.extensionDisabled.includes(path) })),
-      errors: [],
-    }),
+    extensionsList: listed,
+    configureExtensions: (op: "add" | "remove" | "enabled", value: string | boolean) => {
+      if (op === "add" && typeof value === "string" && !config.extensionPaths.includes(value)) config.extensionPaths.push(value);
+      if (op === "remove" && typeof value === "string") {
+        config.extensionPaths = config.extensionPaths.filter((path) => path !== value);
+        config.extensionDisabled = config.extensionDisabled.filter((path) => path !== value);
+      }
+      if (op === "enabled") config.extensionsEnabled = !!value;
+      return listed();
+    },
+    setExtensionPathEnabled: (path: string, enabled: boolean) => {
+      config.extensionDisabled = enabled
+        ? config.extensionDisabled.filter((p) => p !== path)
+        : [...new Set([...config.extensionDisabled, path])];
+      return listed();
+    },
   };
   const service = new PluginService(join(dir, "plugins"), mcp);
   const ctx = {
     engine,
     options: {},
     settings: { dir: piDir, config: { read: () => ({ ...config }), write: (value: Partial<typeof config>) => Object.assign(config, value) } },
+    update: (fn: (value: typeof config) => void) => fn(config),
     plugins: () => service,
   } as unknown as HostContext;
   return { piDir, service, ctx, mcp, config, extActive: [resolve(extA)], extDisabled: [resolve(extB)] };
@@ -173,6 +190,26 @@ describe("B1-12 新旧命令一致契约：能力包", () => {
     expect([...entry.mcpServerNames].sort()).toEqual(before.mcp);
     expect(mcp.servers).toEqual({ scholar: { enabled: true } });
   });
+
+  it("经旧命令改开关后，plugins_list 与 capability_packs_list 同步 (写回一致)", async () => {
+    const { ctx } = setup();
+    const plugins = pluginsModule(ctx).commands;
+    const experts = expertsModule(ctx).commands;
+
+    await experts[LEGACY.capabilityPacksList]({});
+    await experts.capability_packs_set_enabled({ id: "research", enabled: false });
+    let plugin = ((await plugins[LEGACY.pluginsList]({})) as Listed).plugins.find((p) => p.id === "migrated-pack-research")!;
+    expect(plugin.enabled).toBe(false);
+    expect(((await experts[LEGACY.capabilityPacksList]({})) as CapabilityPack[]).find((p) => p.id === "research")!.enabled).toBe(false);
+
+    await experts.capability_packs_set_contribution({ id: "research", kind: "skill", name: "deep-read", enabled: false });
+    plugin = ((await plugins[LEGACY.pluginsList]({})) as Listed).plugins.find((p) => p.id === "migrated-pack-research")!;
+    expect(new Set(plugin.disabledComponents as string[])).toContain("skills/deep-read");
+    const contribution = ((await experts[LEGACY.capabilityPacksList]({})) as CapabilityPack[])
+      .find((p) => p.id === "research")!
+      .contributions.find((c) => c.kind === "skill" && c.name === "deep-read")!;
+    expect(contribution.enabled).toBe(false);
+  });
 });
 
 describe("B1-12 新旧命令一致契约：扩展", () => {
@@ -194,5 +231,34 @@ describe("B1-12 新旧命令一致契约：扩展", () => {
     const registryActive = [...service.manifest(LEGACY.migratedExtensionsId).extensions].sort();
     expect(oldActive).toEqual(registryActive);
     expect(registryActive).toEqual(extActive);
+  });
+
+  it("经旧命令改路径开关后，注册表扩展清单与扩展中心一致 (写回一致)", async () => {
+    const { ctx, service, extActive, extDisabled } = setup();
+    const plugins = pluginsModule(ctx).commands;
+    const extensions = extensionsModule(ctx).commands;
+
+    await plugins[LEGACY.pluginsList]({});
+    const registryActive = () => [...service.manifest(LEGACY.migratedExtensionsId).extensions].map((path) => resolve(path)).sort();
+    const oldActive = async () =>
+      ((await extensions[LEGACY.agentExtensionsList]({})) as ExtConfig).items.filter((item) => item.enabled).map((item) => resolve(item.path)).sort();
+
+    // Starts with only the enabled path; the disabled one is not part of the plugin.
+    expect(registryActive()).toEqual(extActive);
+
+    // Old command switches the disabled path on → registry sees it too.
+    await extensions.agent_extensions_set_path_enabled({ path: extDisabled[0], enabled: true });
+    const both = [...extActive, ...extDisabled].sort();
+    expect(registryActive()).toEqual(both);
+    expect(await oldActive()).toEqual(both);
+
+    // And back off → registry drops it again.
+    await extensions.agent_extensions_set_path_enabled({ path: extDisabled[0], enabled: false });
+    expect(registryActive()).toEqual(extActive);
+
+    // Master switch mirrors too.
+    await extensions.agent_extensions_set_enabled({ enabled: false });
+    const migrated = ((await plugins[LEGACY.pluginsList]({})) as Listed).plugins.find((p) => p.id === LEGACY.migratedExtensionsId)!;
+    expect(migrated.enabled).toBe(false);
   });
 });

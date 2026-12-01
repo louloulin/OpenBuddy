@@ -158,6 +158,44 @@
   font-size: 12px;
   color: var(--wb-text-medium);
 }
+.evo-settings__sections {
+  display: grid;
+  gap: 10px;
+}
+.evo-settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.evo-settings__section-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--wb-text-strong);
+}
+.evo-settings__textarea--section {
+  min-height: 64px;
+}
+.evo-settings__toggle-mode {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--wb-brand, #3b82f6);
+  font-size: 12px;
+  cursor: pointer;
+}
+.evo-settings__toggle-mode:disabled {
+  color: var(--wb-text-medium);
+  cursor: default;
+}
+.evo-settings__note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--wb-text-medium);
+}
+.evo-settings__dirty {
+  font-size: 12px;
+  color: var(--wb-warning, #b26a00);
+}
 .evo-settings__import {
   display: flex;
   flex-direction: column;

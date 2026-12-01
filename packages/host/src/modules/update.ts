@@ -28,11 +28,18 @@ export const updateModule: HostModuleFactory = (ctx) => {
           throw new Error("invalid_payload: channel");
         }
         const requested = typeof payload.feedUrl === "string" && payload.feedUrl.trim() ? payload.feedUrl.trim() : undefined;
-        const feedUrl =
-          requested ??
-          ctx.options.updateFeed ??
-          (channel === "beta" ? await resolveBetaFeed(DEFAULT_UPDATE_REPO, fetchImpl) : stableFeedUrl(DEFAULT_UPDATE_REPO));
-        return service.check({ feedUrl, channel });
+        const override = requested ?? ctx.options.updateFeed;
+        if (override) return service.check({ feedUrl: override, channel });
+        if (channel === "beta") {
+          try {
+            const betaUrl = await resolveBetaFeed(DEFAULT_UPDATE_REPO, fetchImpl);
+            return await service.check({ feedUrl: betaUrl, channel: "beta" });
+          } catch (error) {
+            // 没有任何带 latest.json 的预发布时退回正式通道，避免「检查更新」变成死路。
+            if ((error as Error)?.message !== "update_beta_feed_unavailable") throw error;
+          }
+        }
+        return service.check({ feedUrl: stableFeedUrl(DEFAULT_UPDATE_REPO), channel: "stable" });
       },
       update_download: (payload) =>
         service.download({

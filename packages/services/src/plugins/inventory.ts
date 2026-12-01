@@ -57,6 +57,7 @@ export function pluginList(host: InventoryHost): PluginEntry[] {
         enabled: record.enabled,
         version: record.version,
         ...(record.description ? { description: record.description } : {}),
+        ...(manifest?.template ? { template: manifest.template } : {}),
         skillCount: manifest?.skillNames.length ?? 0,
         skillNames: manifest?.skillNames ?? [],
         agentCount: manifest?.agentNames.length ?? 0,

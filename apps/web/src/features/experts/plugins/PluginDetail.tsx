@@ -4,6 +4,7 @@ import { pluginsAction, pluginsSetComponent } from "@openbuddy/client/agent-clie
 import { t } from "@/shared/i18n";
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import { formatTime, hasExecutable, isBuiltinPlugin, sourceText, type PluginRow } from "./plugin-model";
+import { AssistantDetail } from "./AssistantDetail";
 import { PluginUsageTab } from "./PluginUsageTab";
 import { PluginShareButton } from "./PluginShareButton";
 import "./plugins.css";
@@ -19,11 +20,14 @@ const TABS: { key: DetailTab; label: string }[] = [
 
 const errText = (e: unknown) => String(e).replace(/^Error:\s*/, "");
 
-/** 插件详情 (20261130-buddy B1-12 / §7.1.11)：五个页签 + 全局开关 + 信任开关 + 卸载。 */
-export function PluginDetail({ plugin, onBack, onChanged, onToast, legacy }: {
+/** 插件详情 (20261130-buddy B1-12 / §7.1.11)：五个页签 + 全局开关 + 信任开关 + 卸载。
+ *  `template: "assistant"` 的数字助理改用三页签详情 (§7.6)；迁移来的旧面板按语义拆进对应页签。 */
+export function PluginDetail({ plugin, onBack, onChanged, onToast, legacyParts, legacyTrust }: {
   plugin: PluginRow;
-  /** 旧版管理 (B1-12)：迁移来的插件把原来的管理面板（能力包 / 可信扩展）放在详情里。 */
-  legacy?: ReactNode;
+  /** 旧版管理 (B1-12)：能力包放进「组成部分」页签。 */
+  legacyParts?: ReactNode;
+  /** 旧版管理 (B1-12)：可信扩展路径放进「权限与信任」页签。 */
+  legacyTrust?: ReactNode;
   onBack: () => void;
   /** Called after an action so the list (and this detail) reloads. */
   onChanged: () => void | Promise<void>;
@@ -110,117 +114,129 @@ export function PluginDetail({ plugin, onBack, onChanged, onToast, legacy }: {
       </div>
       {plugin.description && <p className="pl-muted" style={{ marginBottom: 12 }}>{plugin.description}</p>}
 
-      <div className="pl-detail-tabs" role="tablist" aria-label="插件详情">
-        {TABS.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className="pl-detail-tab" onClick={() => setTab(t.key)}>
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {plugin.template === "assistant" ? (
+        <AssistantDetail plugin={plugin} />
+      ) : (
+        <>
+          <div className="pl-detail-tabs" role="tablist" aria-label="插件详情">
+            {TABS.map((t) => (
+              <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className="pl-detail-tab" onClick={() => setTab(t.key)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-      {tab === "parts" && (
-        <section className="pl-section" aria-label="组成部分">
-          {parts.every((p) => !p.names.length && !p.count) ? <p className="pl-muted">这个插件没有可用的组成部分。</p> : (
-            <ul className="pl-items">
-              {parts.filter((p) => p.names.length || p.count).flatMap((p) =>
-                p.names.length
-                  ? p.names.map((n) => {
-                      const key = p.prefix ? `${p.prefix}/${n}` : undefined;
-                      const off = !!key && disabled.has(key);
-                      return (
-                        <li key={`${p.kind}:${n}`} className="pl-item">
-                          <span className="pl-item-kind">{p.kind}</span><span style={{ flex: 1 }}>{n}</span>
-                          {off && <span className="pl-tag">{t("pluginPart.disabled")}</span>}
-                          {key && plugin.id && (
-                            <input type="checkbox" role="switch" aria-label={`${p.kind} ${n}`} checked={!off} disabled={busy || !plugin.enabled}
-                              title={off ? t("pluginPart.enable") : t("pluginPart.disable")} onChange={() => void toggle(key, off)} />
-                          )}
-                        </li>
-                      );
-                    })
-                  : [<li key={p.kind} className="pl-item"><span className="pl-item-kind">{p.kind}</span><span>{p.count} 个</span></li>])}
-            </ul>
+          {tab === "parts" && (
+            <section className="pl-section" aria-label="组成部分">
+              {parts.every((p) => !p.names.length && !p.count) ? <p className="pl-muted">这个插件没有可用的组成部分。</p> : (
+                <ul className="pl-items">
+                  {parts.filter((p) => p.names.length || p.count).flatMap((p) =>
+                    p.names.length
+                      ? p.names.map((n) => {
+                          const key = p.prefix ? `${p.prefix}/${n}` : undefined;
+                          const off = !!key && disabled.has(key);
+                          return (
+                            <li key={`${p.kind}:${n}`} className="pl-item">
+                              <span className="pl-item-kind">{p.kind}</span><span style={{ flex: 1 }}>{n}</span>
+                              {off && <span className="pl-tag">{t("pluginPart.disabled")}</span>}
+                              {key && plugin.id && (
+                                <input type="checkbox" role="switch" aria-label={`${p.kind} ${n}`} checked={!off} disabled={busy || !plugin.enabled}
+                                  title={off ? t("pluginPart.enable") : t("pluginPart.disable")} onChange={() => void toggle(key, off)} />
+                              )}
+                            </li>
+                          );
+                        })
+                      : [<li key={p.kind} className="pl-item"><span className="pl-item-kind">{p.kind}</span><span>{p.count} 个</span></li>])}
+                </ul>
+              )}
+              {legacyParts && (
+                <section className="pl-legacy" aria-label={t("pluginLegacy.title")}>
+                  <h3 className="pl-section-title" style={{ marginTop: 16 }}>{t("pluginLegacy.title")}</h3>
+                  <p className="pl-muted">{t("pluginLegacy.hint")}</p>
+                  {legacyParts}
+                </section>
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      {tab === "trust" && (
-        <section className="pl-section" aria-label="权限与信任">
-          {hasExecutable(plugin) ? (
-            <div className="pl-trust-row">
-              <div className="pl-trust-text">
-                <span>{plugin.trusted ? <ShieldCheckIcon size="sm" /> : <ShieldAlertIcon size="sm" />} 信任这个插件</span>
-                <span className="pl-muted">插件里的连接器和钩子会在本机运行程序，只有信任后才会启动。</span>
-              </div>
-              <input type="checkbox" role="switch" aria-label="信任插件" checked={!!plugin.trusted} disabled={busy}
-                onChange={() => void run(plugin.trusted ? "untrust" : "trust", plugin.trusted ? "已取消信任" : "已信任")} />
-            </div>
-          ) : <p className="pl-muted">这个插件只包含技能、专家或命令，不会在本机运行程序，无需信任。</p>}
-          <h3 className="pl-section-title" style={{ marginTop: 16 }}>安全检测</h3>
-          {findings.length === 0 ? <p className="pl-muted">未发现风险。</p> : (
-            <ul className="pl-items">
-              {findings.map((f, i) => (
-                <li key={`${f.file}:${f.line}:${i}`} className="pl-item">
-                  <span className={`pl-tag ${f.severity === "block" ? "pl-tag--danger" : "pl-tag--warn"}`}>{f.severity === "block" ? "高风险" : "提示"}</span>
-                  <span>{f.rule}</span>
-                  {f.file && <span className="pl-muted">{f.file}:{f.line}</span>}
-                </li>
-              ))}
-            </ul>
+          {tab === "trust" && (
+            <section className="pl-section" aria-label="权限与信任">
+              {hasExecutable(plugin) ? (
+                <div className="pl-trust-row">
+                  <div className="pl-trust-text">
+                    <span>{plugin.trusted ? <ShieldCheckIcon size="sm" /> : <ShieldAlertIcon size="sm" />} 信任这个插件</span>
+                    <span className="pl-muted">插件里的连接器和钩子会在本机运行程序，只有信任后才会启动。</span>
+                  </div>
+                  <input type="checkbox" role="switch" aria-label="信任插件" checked={!!plugin.trusted} disabled={busy}
+                    onChange={() => void run(plugin.trusted ? "untrust" : "trust", plugin.trusted ? "已取消信任" : "已信任")} />
+                </div>
+              ) : <p className="pl-muted">这个插件只包含技能、专家或命令，不会在本机运行程序，无需信任。</p>}
+              <h3 className="pl-section-title" style={{ marginTop: 16 }}>安全检测</h3>
+              {findings.length === 0 ? <p className="pl-muted">未发现风险。</p> : (
+                <ul className="pl-items">
+                  {findings.map((f, i) => (
+                    <li key={`${f.file}:${f.line}:${i}`} className="pl-item">
+                      <span className={`pl-tag ${f.severity === "block" ? "pl-tag--danger" : "pl-tag--warn"}`}>{f.severity === "block" ? "高风险" : "提示"}</span>
+                      <span>{f.rule}</span>
+                      {f.file && <span className="pl-muted">{f.file}:{f.line}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {legacyTrust && (
+                <section className="pl-legacy" aria-label={t("pluginLegacy.title")}>
+                  <h3 className="pl-section-title" style={{ marginTop: 16 }}>{t("pluginLegacy.title")}</h3>
+                  <p className="pl-muted">{t("pluginLegacy.hint")}</p>
+                  {legacyTrust}
+                </section>
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      {tab === "usage" && (
-        <section className="pl-section" aria-label="使用">
-          <PluginUsageTab pluginId={plugin.id} />
-        </section>
-      )}
-
-      {tab === "versions" && (
-        <section className="pl-section" aria-label="版本">
-          <dl className="pl-kv">
-            <dt>当前版本</dt><dd>{plugin.version ?? "—"}</dd>
-            <dt>安装时间</dt><dd>{formatTime(plugin.installedAt)}</dd>
-            <dt>更新时间</dt><dd>{formatTime(plugin.updatedAt)}</dd>
-          </dl>
-          {(plugin.versions?.length ?? 0) > 1 && (
-            <>
-              <h3 className="pl-section-title" style={{ marginTop: 16 }}>历史版本</h3>
-              <ul className="pl-items">
-                {plugin.versions!.filter((v) => v !== plugin.version).map((v) => (
-                  <li key={v} className="pl-item">
-                    <span style={{ flex: 1 }}>v{v}</span>
-                    <button type="button" className="um-btn um-btn--grey" disabled={busy}
-                      onClick={() => void run("rollback", `已回退到 v${v}`, { version: v })}>回退到此版本</button>
-                  </li>
-                ))}
-              </ul>
-            </>
+          {tab === "usage" && (
+            <section className="pl-section" aria-label="使用">
+              <PluginUsageTab pluginId={plugin.id} />
+            </section>
           )}
-          {plugin.origin?.kind === "marketplace" && (
-            <div className="pl-actions" style={{ marginTop: 12 }}>
-              <button type="button" className="um-btn um-btn--grey" disabled={busy} onClick={() => void run("update", "已检查并更新")}>检查更新</button>
-            </div>
+
+          {tab === "versions" && (
+            <section className="pl-section" aria-label="版本">
+              <dl className="pl-kv">
+                <dt>当前版本</dt><dd>{plugin.version ?? "—"}</dd>
+                <dt>安装时间</dt><dd>{formatTime(plugin.installedAt)}</dd>
+                <dt>更新时间</dt><dd>{formatTime(plugin.updatedAt)}</dd>
+              </dl>
+              {(plugin.versions?.length ?? 0) > 1 && (
+                <>
+                  <h3 className="pl-section-title" style={{ marginTop: 16 }}>历史版本</h3>
+                  <ul className="pl-items">
+                    {plugin.versions!.filter((v) => v !== plugin.version).map((v) => (
+                      <li key={v} className="pl-item">
+                        <span style={{ flex: 1 }}>v{v}</span>
+                        <button type="button" className="um-btn um-btn--grey" disabled={busy}
+                          onClick={() => void run("rollback", `已回退到 v${v}`, { version: v })}>回退到此版本</button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {plugin.origin?.kind === "marketplace" && (
+                <div className="pl-actions" style={{ marginTop: 12 }}>
+                  <button type="button" className="um-btn um-btn--grey" disabled={busy} onClick={() => void run("update", "已检查并更新")}>检查更新</button>
+                </div>
+              )}
+            </section>
           )}
-        </section>
-      )}
 
-      {tab === "files" && (
-        <section className="pl-section" aria-label="文件">
-          <dl className="pl-kv">
-            <dt>安装位置</dt><dd>{plugin.root ?? "—"}</dd>
-            {plugin.origin?.path && <><dt>来源路径</dt><dd>{plugin.origin.path}</dd></>}
-          </dl>
-        </section>
-      )}
-
-      {legacy && (
-        <section className="pl-section pl-legacy" aria-label={t("pluginLegacy.title")}>
-          <h3 className="pl-section-title">{t("pluginLegacy.title")}</h3>
-          <p className="pl-muted">{t("pluginLegacy.hint")}</p>
-          {legacy}
-        </section>
+          {tab === "files" && (
+            <section className="pl-section" aria-label="文件">
+              <dl className="pl-kv">
+                <dt>安装位置</dt><dd>{plugin.root ?? "—"}</dd>
+                {plugin.origin?.path && <><dt>来源路径</dt><dd>{plugin.origin.path}</dd></>}
+              </dl>
+            </section>
+          )}
+        </>
       )}
 
       <div className="pl-actions">

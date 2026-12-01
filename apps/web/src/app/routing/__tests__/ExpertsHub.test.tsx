@@ -50,11 +50,12 @@ describe("专家·技能·连接器·插件 hub (pii W0.3 / U7.6, 20261130-buddy
     fireEvent.click(screen.getByRole("tab", { name: "连接器" }));
     expect(await screen.findByText("MCP 配置编辑器")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "插件" }));
-    // 插件页 (20261130-buddy B1-12)：已安装按来源分组；旧的可信扩展开关并入迁移来的插件详情「旧版管理」。
+    // 插件页 (20261130-buddy B1-12)：已安装按来源分组；旧的可信扩展开关并入迁移来插件详情的「权限与信任」页签。
     expect(await screen.findByText("demo-plugin")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "本地" })).toBeInTheDocument();
     expect(screen.queryByRole("checkbox", { name: "启用可信扩展" })).toBeNull();
     fireEvent.click(screen.getByText("旧扩展"));
+    fireEvent.click(await screen.findByRole("tab", { name: "权限与信任" }));
     expect(await screen.findByRole("checkbox", { name: "启用可信扩展" })).toBeInTheDocument();
     expect(invoked.filter((name) => /^(experts_|agents_list|skills_catalog_|connectors_)/.test(name))).toEqual([]);
   });
