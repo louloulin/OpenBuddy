@@ -36,6 +36,7 @@
     "build:electron": "pnpm build && pnpm typecheck:electron && node apps/desktop/scripts/build-electron.mjs",
     "dist": "pnpm dist:electron",
     "pack:upup": "node scripts/pack-app.mjs",
+    "pack:dmg-obapp": "node scripts/pack-dmg-obapp.mjs",
     "check:vendor-upup": "node scripts/check-vendor-upup.mjs",
     "dist:electron": "pnpm build:electron && node scripts/check-vendor-upup.mjs && electron-builder --publish never",
     "pack:electron": "pnpm build:electron && node scripts/check-vendor-upup.mjs && electron-builder --dir --publish never",

@@ -37,5 +37,9 @@ export async function runPluginFlows({ page, assert, checkpoint }) {
   }
   await page.screenshot({ path: 'release/ui-skills-add.png' });
   await page.keyboard.press('Escape');
+  // B0-1：技能页（含空态）不暴露内部实现名。
+  const skillsText = await page.locator('body').innerText();
+  const leaked = /\bob_[a-z]|(?:^|[\s/.])pi\/|SKILL\.md/.exec(skillsText);
+  assert.equal(leaked, null, `skills page leaks an internal name: ${leaked?.[0]}`);
   checkpoint('skills page opens on built-in skills with the 添加 menu (B1-6)', { items: items.length });
 }

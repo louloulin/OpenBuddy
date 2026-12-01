@@ -46,6 +46,10 @@ const SIZE_CEILING = {
   'apps/web/src/features/workbench/ToolSidePanel.tsx': 746,
   'packages/protocol/src/dto.ts': 938,
   'packages/services/src/providers/providers.ts': 611,
+  // 外部并行会话文件（workbench Deck*→services/office 的 office 重构），不在本队拆分范围，
+  // 按 20261130-buddy B0-5 交接约定冻结在引入时行数，避免 size 门禁被外部改动持续染红。
+  'packages/services/src/office/index.ts': 994,
+  'packages/services/src/office/layout.ts': 630,
 };
 
 const LAYERS = [

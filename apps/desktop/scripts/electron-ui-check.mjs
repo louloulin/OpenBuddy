@@ -1,5 +1,4 @@
 import { _electron as electron } from 'playwright-core';
-import { createServer } from 'node:http';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,8 +13,10 @@ import { runSettingsFlows } from './lib/settings-flows.mjs';
 import { openSettings, closeSettings } from './lib/settings-window.mjs';
 import { runPluginFlows } from './lib/plugin-flows.mjs';
 import { runCreatorFlows } from './lib/creator-flows.mjs';
-import { appFlowReply, runAppFlows } from './lib/app-flows.mjs';
+import { runAppFlows } from './lib/app-flows.mjs';
 import { runWave2Flows } from './lib/wave2-flows.mjs';
+import { createUiFixtureServer } from './lib/ui-fixture-server.mjs';
+import { runCoreFlows } from './lib/ui-core-flows.mjs';
 
 // Functional automation in a real Electron process importing the exact supplied
 // main module. The temporary bootstrap selects an isolated profile and packaged
@@ -43,171 +44,9 @@ ipcMain.handle=(channel,listener)=>realHandle(channel,async(event,...args)=>{
 import(${JSON.stringify(pathToFileURL(main).href)}).catch(e=>{console.error(e);app.exit(1)});
 `);
 const requests = [], checks = [], consoleErrors = [];
-let releaseHeldResponse;
-let activityCalls = 0;
-const server = createServer(async (req, res) => {
-  if (req.method !== 'POST') { res.writeHead(404); res.end(); return; }
-  let body = ''; for await (const bytes of req) body += bytes;
-  const input = JSON.parse(body);
-  const provider = req.url.startsWith('/a/') ? 'a' : req.url.startsWith('/b/') ? 'b' : 'c';
-  requests.push({ provider, model: input.model, input });
-  res.writeHead(200, { 'Content-Type': 'text/event-stream' });
-  const chunk = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: 'ui-fixture', object: 'chat.completion.chunk', created: 1, model: input.model, choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
-  chunk({ role: 'assistant' });
-  // 应用平台流程 (UP-7.1)：推荐 → 行情工具 → 回答。
-  const appStep = appFlowReply(input);
-  if (appStep?.tool) {
-    chunk({ tool_calls: [{ index: 0, id: `app-${requests.length}`, type: 'function', function: { name: appStep.tool, arguments: JSON.stringify(appStep.args) } }] });
-    chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
-  }
-  if (appStep?.text) { chunk({ content: appStep.text }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return; }
-  const lastUser = input.messages.findLast(message => message.role === 'user')?.content;
-  const lastUserText = typeof lastUser === 'string' ? lastUser : Array.isArray(lastUser) ? lastUser.filter(part => part.type === 'text').map(part => part.text).join('\n') : '';
-  // 20261128-ui §7.6: one real read-only tool call, then an answer.
-  if (lastUserText.includes('__TOOL_FIXTURE__')) {
-    if (input.messages.at(-1)?.role !== 'tool') {
-      chunk({ tool_calls: [{ index: 0, id: `ls-${requests.length}`, type: 'function', function: { name: 'ls', arguments: JSON.stringify({ path: '.' }) } }] });
-      chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
-    }
-    chunk({ content: 'fixture tool done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // 20261128-ui §10.1: one turn writes a markdown and an html file, then answers.
-  if (lastUserText.includes('__ARTIFACT_FIXTURE__')) {
-    const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');
-    const toolTurns = input.messages.slice(lastUserIndex).filter(message => message.role === 'tool').length;
-    const step = [
-      ['write', { path: 'ui-inline.md', content: '# 内联预览\n\n第一行内容\n' }],
-      ['write', { path: 'ui-inline.html', content: '<!doctype html><html><body><h1 id="hi">内联 HTML</h1></body></html>' }],
-    ][toolTurns];
-    if (step) {
-      chunk({ tool_calls: [{ index: 0, id: `w-${requests.length}`, type: 'function', function: { name: step[0], arguments: JSON.stringify(step[1]) } }] });
-      chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
-    }
-    chunk({ content: 'fixture artifacts done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // 20261128-ui wave2 §10.1/§10.5: 用独立文件名，避免与上方 baseline §10.1 块已写入的 ui-inline.*
-  // 冲突——同名再写会被判为「改动」而不是「产物」，导致回合尾没有「产物 N 份」、也不出内联预览。
-  if (lastUserText.includes('__ARTIFACT_WAVE2_FIXTURE__')) {
-    const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');
-    const toolTurns = input.messages.slice(lastUserIndex).filter(message => message.role === 'tool').length;
-    const step = [
-      ['write', { path: 'ui-wave2.md', content: '# 内联预览\n\n第一行内容\n' }],
-      ['write', { path: 'ui-wave2.html', content: '<!doctype html><html><body><h1 id="hi">内联 HTML</h1></body></html>' }],
-    ][toolTurns];
-    if (step) {
-      chunk({ tool_calls: [{ index: 0, id: `w2-${requests.length}`, type: 'function', function: { name: step[0], arguments: JSON.stringify(step[1]) } }] });
-      chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n'); return;
-    }
-    chunk({ content: 'fixture artifacts done' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // ===== 20261128-ui wave2 fixtures =====
-  const toolTurnsFor = () => {
-    const lastUserIndex = input.messages.findLastIndex(message => message.role === 'user');
-    return input.messages.slice(lastUserIndex).filter(message => message.role === 'tool').length;
-  };
-  const emitTool = (name, args, id) => {
-    chunk({ tool_calls: [{ index: 0, id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
-    chunk({}, 'tool_calls'); res.end('data: [DONE]\n\n');
-  };
-  // §7.2: 慢速首字节，用于观察首 token 前的三点占位与流式状态行。
-  if (lastUserText.includes('__SLOW_FIXTURE__')) {
-    await new Promise(r => setTimeout(r, 5000));
-    chunk({ content: '慢慢来，先给你三个要点：' });
-    await new Promise(r => setTimeout(r, 700));
-    chunk({ content: '\n\n- 要点一\n- 要点二\n- 要点三' });
-    chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §7.1: one read-only tool step then an answer (single step avoids loop risk).
-  if (lastUserText.includes('__ACTIVITY_FIXTURE__')) {
-    const n = toolTurnsFor();
-    activityCalls += 1;
-    console.log('ACTIVITY_REQ', n, 'call', activityCalls, 'msgs', input.messages.length);
-    if (n === 0 && activityCalls <= 2) return emitTool('ls', { path: '.' }, `act-ls-${requests.length}`);
-    chunk({ content: '目录看过了。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §7.1 失败回合：读一个不存在的文件，再作答。
-  if (lastUserText.includes('__FAIL_FIXTURE__')) {
-    const n = toolTurnsFor();
-    if (n === 0) return emitTool('read', { path: 'wave2-does-not-exist.txt' }, `fail-read-${requests.length}`);
-    chunk({ content: '读取失败，我已记录。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §7.4 审批：需确认的写文件（ask 模式下进入 DecisionDock）。
-  if (lastUserText.includes('__PERM_FIXTURE__')) {
-    const n = toolTurnsFor();
-    if (n === 0) return emitTool('write', { path: 'wave2-perm.txt', content: 'hello\n' }, `perm-w-${requests.length}`);
-    chunk({ content: '文件已写入。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §8 AI2UI：通过 ob_render_ui 内置工具返回一块合法 surface，再作答。
-  if (lastUserText.includes('__AI2UI_FIXTURE__')) {
-    const n = toolTurnsFor();
-    if (n === 0) return emitTool('ob_render_ui', {
-      version: 1, surfaceId: 'wave2-demo', title: '筛选条件', root: 'root',
-      dataModel: { form: { region: 'east' } },
-      components: [
-        { id: 'root', type: 'Column', children: ['h', 'region', 'submit'] },
-        { id: 'h', type: 'Heading', props: { text: '筛选条件', level: 2 } },
-        { id: 'region', type: 'Select', props: { label: '区域', value: { $bind: '/form/region' }, options: [{ label: '华东', value: 'east' }, { label: '华北', value: 'north' }] } },
-        { id: 'submit', type: 'Button', props: { label: '提交筛选', variant: 'primary', action: { name: '筛选条件', kind: 'submit' } } },
-      ],
-    }, `ai2ui-${requests.length}`);
-    chunk({ content: '已为你准备好筛选卡片。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  if (lastUserText.includes('__AI2UI_BAD_FIXTURE__')) {
-    const n = toolTurnsFor();
-    if (n === 0) return emitTool('ob_render_ui', { version: 2, surfaceId: 'wave2-bad', root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'x' } }] }, `ai2ui-bad-${requests.length}`);
-    chunk({ content: '卡片参数已修正。' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §8 代码块回退：正文里直接给一块 ```ai2ui。
-  if (lastUserText.includes('__AI2UI_BLOCK_FIXTURE__')) {
-    const surface = { version: 1, surfaceId: 'wave2-block', title: '代码块卡片', root: 'root', components: [
-      { id: 'root', type: 'Column', children: ['h', 't'] },
-      { id: 'h', type: 'Heading', props: { text: '代码块卡片', level: 2 } },
-      { id: 't', type: 'Text', props: { text: '来自 ai2ui 代码块。' } },
-    ] };
-    chunk({ content: '下面是一块代码块卡片：\n\n```ai2ui\n' + JSON.stringify(surface) + '\n```' });
-    chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §7.5 / §10.2：正文包含表格、html/mermaid 代码块、独立成行的链接。
-  if (lastUserText.includes('__VISUAL_FIXTURE__')) {
-    const lines = [
-      '## 视觉走查样本',
-      '',
-      '| 指标 | 数值 | 同比 |',
-      '| --- | --- | --- |',
-      '| 收入 | 12800 | +12% |',
-      '| 成本 | 6400 | -3% |',
-      '| 利润 | 6400 | +20% |',
-      '',
-      '```html',
-      '<!doctype html><html><body><h1 id="vp">预览成功</h1></body></html>',
-      '```',
-      '',
-      '```mermaid',
-      'graph TD; A-->B;',
-      '```',
-      '',
-      'https://example.com/doc',
-      '',
-      '句中还有一个内联链接 [内联](https://example.com/inline) 不应变成卡片。',
-    ];
-    chunk({ content: lines.join('\n') }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); return;
-  }
-  // §10.2：未闭合的 html 代码块只显示代码，不出预览切换。流式中（complete=false）
-  // 才是不出预览的真实条件，所以这里发完内容先 hold，让断言在流式窗口内跑，再释放收尾。
-  if (lastUserText.includes('__UNCLOSED_FIXTURE__')) {
-    chunk({ content: '未闭合示例：\n\n```html\n<div>还在写' });
-    releaseHeldResponse = () => { chunk({}, 'stop'); res.end('data: [DONE]\n\n'); releaseHeldResponse = undefined; };
-    return;
-  }
-  if (lastUserText.includes('__HOLD_FIXTURE__')) {
-    chunk({ content: 'fixture waiting for queued input' });
-    releaseHeldResponse = () => { chunk({ content: ' fixture resumed' }); chunk({}, 'stop'); res.end('data: [DONE]\n\n'); releaseHeldResponse = undefined; };
-    return;
-  }
-  chunk({ content: `fixture ${provider.toUpperCase()} answered` }); chunk({}, 'stop'); res.end('data: [DONE]\n\n');
-});
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const port = server.address().port;
+const fixtureServer = createUiFixtureServer(requests);
+await fixtureServer.listen();
+const port = fixtureServer.port();
 
 const gatewayFixture = await startFakeGateway();
 const gatewayPort = gatewayFixture.port;
@@ -299,223 +138,15 @@ try {
   // 开发辅助：只跑 wave2 断言（跳过前面的长基线段），用于快速迭代。正式验收不带此环境变量。
   if (process.env.WAVE2_ONLY === '1') {
     await choose('Fixture A');
-    await runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() });
+    await runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => fixtureServer.releaseHeld() });
     console.log('WAVE2_ONLY_PASS', checks.length);
     await writeFile('release/electron-ui-check-only.json', JSON.stringify({ checks, consoleErrors }, null, 2));
     await app.close().catch(() => {}); app = undefined;
-    server.closeAllConnections(); await new Promise((resolve) => server.close(resolve));
+    fixtureServer.server.closeAllConnections(); await new Promise((resolve) => fixtureServer.server.close(resolve));
     await gatewayFixture.close();
     process.exit(0);
   }
-  await choose('Fixture A');
-  await send('hello from fixture A');
-  await page.getByText('fixture A answered', { exact: true }).first().waitFor({ timeout: 15000 });
-  // This is an explicitly generated, isolated workspace; authorize via real UI.
-  const trust = page.getByRole('button', { name: '信任', exact: true });
-  if (await trust.isVisible()) await trust.click();
-  assert.equal(requests.at(-1).provider, 'a'); assert.equal(requests.at(-1).model, 'shared-model');
-  let actual = await state(); assert.equal(actual.providerId, 'fixture-a');
-  checkpoint('provider A same slug sends actual request to A', { provider: actual.providerId, modelKey: actual.modelKey });
-  await choose('Fixture B');
-  actual = await state(); assert.equal(actual.providerId, 'fixture-b');
-  await send('hello from fixture B');
-  await page.getByText('fixture B answered', { exact: true }).first().waitFor({ timeout: 15000 });
-  assert.equal(requests.at(-1).provider, 'b'); assert.equal(requests.at(-1).model, 'shared-model');
-  checkpoint('provider B same slug sends actual request to B', { provider: actual.providerId, modelKey: actual.modelKey });
-  await page.screenshot({ path: 'release/ui-composer.png' });
-  // G1-22: a real selection inside the answer opens the floating toolbar; 引用 keeps a source.
-  const selectedAnswer = await page.evaluate(() => {
-    const answer = [...document.querySelectorAll('.turn__answer')].at(-1);
-    const node = answer?.querySelector('p') ?? answer;
-    if (!node) return false;
-    const range = document.createRange(); range.selectNodeContents(node);
-    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    return selection.toString().trim().length > 0;
-  });
-  assert.equal(selectedAnswer, true, 'answer text is selectable');
-  await page.getByRole('toolbar', { name: '选中文字操作' }).waitFor();
-  await page.screenshot({ path: 'release/ui-selection-toolbar.png' });
-  await page.getByRole('button', { name: '引用到输入框' }).click();
-  await page.waitForFunction(() => document.querySelector('.wb-composer__input')?.value.includes('—— 来自'));
-  const quoted = await page.locator('.wb-composer__input').inputValue();
-  assert.match(quoted, /^> fixture B answered/);
-  await page.locator('.wb-composer__input').fill('');
-  checkpoint('selecting answer text quotes it with its source', { quoted: quoted.slice(0, 60) });
-
-  // G1-16: `+ → 应用` lists what is really installed (here: nothing) and says so.
-  await page.getByRole('button', { name: '添加', exact: true }).click();
-  await page.getByRole('menuitem', { name: '应用', exact: true }).hover();
-  const appEmpty = page.getByText('还没有安装任何应用', { exact: true });
-  await hoverUntil(page.getByRole('menuitem', { name: '应用', exact: true }), appEmpty);
-  await page.screenshot({ path: 'release/ui-app-picker.png' });
-  await page.keyboard.press('Escape');
-  checkpoint('the app picker lists the installed applications and has an empty state', {});
-
-  // G1-31: 快速问答 — the selected fragment is answered in its own session.
-  await page.evaluate(() => {
-    const answer = [...document.querySelectorAll('.turn__answer')].at(-1);
-    const node = answer?.querySelector('p') ?? answer;
-    if (!node) return;
-    const range = document.createRange(); range.selectNodeContents(node);
-    const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
-  });
-  await page.getByRole('toolbar', { name: '选中文字操作' }).waitFor();
-  await page.getByRole('button', { name: '快速问答' }).click();
-  await page.getByRole('dialog', { name: '快速问答' }).waitFor();
-  const qaDialog = page.getByRole('dialog', { name: '快速问答' });
-  await qaDialog.getByRole('textbox', { name: '快速问答的问题' }).fill('这段在说什么');
-  const qaRequests = requests.length;
-  await qaDialog.getByRole('button', { name: '提问' }).click();
-  await page.waitForFunction(() => (document.querySelector('.quick-qa__answer')?.textContent ?? '').length > 0, undefined, { timeout: 30000 });
-  const qaAnswer = (await page.locator('.quick-qa__answer').innerText()).trim();
-  const qaSession = await page.evaluate(() => document.querySelector('.quick-qa')?.getAttribute('data-qa-session') ?? '');
-  await page.evaluate((id) => { window.__qaExcluded = id; }, qaSession);
-  assert.ok(requests.length > qaRequests, 'quick QA sent its own request');
-  assert.ok(!qaAnswer.includes('MAGIC'), 'quick QA answered in its own session');
-  await page.screenshot({ path: 'release/ui-quick-qa.png' });
-  await qaDialog.getByRole('button', { name: '关闭快速问答' }).click();
-  await qaDialog.waitFor({ state: 'hidden' });
-  checkpoint('quick QA answers the quoted fragment in its own session', { answer: qaAnswer.slice(0, 40) });
-  // 思考等级是一个药丸按钮（WorkBuddy 对齐），现收进「会话设置」胶囊，展开后才是等级列表。
-  await setSettingsOpen(true);
-  const thinkingPill = page.getByRole('button', { name: /思考等级/ });
-  await clickStable(thinkingPill);
-  await page.getByRole('option', { name: '高', exact: true }).click();
-  await setSettingsOpen(false);
-  actual = await state(); assert.equal(actual.thinkingLevel, 'high');
-  const thinkingRequest = requests.length + 1;
-  await send('check fixture reasoning request'); await waitForRequestCount(thinkingRequest);
-  assert.equal(requests.at(-1).input.reasoning_effort, 'high');
-  checkpoint('thinking changed through the actual pill and SDK request', { level: actual.thinkingLevel, reasoningEffort: requests.at(-1).input.reasoning_effort });
-  await choose('Fixture C');
-  await page.getByRole('alert').filter({ hasText: '模型切换失败' }).waitFor();
-  actual = await state(); assert.equal(actual.providerId, 'fixture-b');
-  assert.equal(requests.filter(r => r.provider === 'c').length, 0);
-  await page.keyboard.press('Escape');
-  checkpoint('failed switch preserves actual model and emits no C request', { provider: actual.providerId });
-
-  // Authorize only a protocol-created native File. There is no generic path grant.
-  const extensionPath = join(temp, 'fixture-extension.ts');
-  await writeFile(extensionPath, `export default function(pi){
-    pi.registerCommand('fixture-input',{handler:async(_args,ctx)=>{const answer=await ctx.ui.input('Fixture input','fixture answer');ctx.ui.notify(answer===undefined?'fixture input cancelled':'fixture input accepted');}});
-    pi.registerCommand('fixture-select',{handler:async(_args,ctx)=>{const answer=await ctx.ui.select('Fixture select',['one','two']);ctx.ui.notify(answer===undefined?'fixture select cancelled':'fixture select '+answer);}});
-  }`);
-  await page.evaluate(() => { const input = document.createElement('input'); input.type = 'file'; input.id = 'native-fixture-file'; document.body.append(input); });
-  await page.locator('#native-fixture-file').setInputFiles(extensionPath);
-  await page.evaluate(() => window.openbuddy.getPathForFile(document.querySelector('#native-fixture-file').files[0]));
-  await call('agent_extensions_add', { path: extensionPath });
-  await call('agent_extensions_set_enabled', { enabled: true });
-  await send('/fixture-input');
-  // §7.4: ctx.ui.input 现在渲染成输入卡上方的 DecisionDock 问题卡，而不是 region。
-  const inputCard = page.getByTestId('composer-dock').locator('.decision-card--question').last();
-  await inputCard.waitFor({ timeout: 15000 });
-  await inputCard.getByRole('textbox', { name: 'Fixture input', exact: true }).fill('safe fixture answer');
-  await inputCard.getByRole('button', { name: '提交', exact: true }).click();
-  await inputCard.waitFor({ state: 'hidden' });
-  checkpoint('extension input accepted through actual form', {});
-  await send('/fixture-select');
-  const selectCard = page.getByTestId('composer-dock').locator('.decision-card--question').last();
-  await selectCard.waitFor({ timeout: 15000 });
-  // select 变体只列选项（1–9/A–Z），取消用 Esc（onEscape → cancelled）。
-  await selectCard.getByRole('button', { name: '1. one', exact: true }).waitFor({ timeout: 5000 });
-  await page.keyboard.press('Escape');
-  await selectCard.waitFor({ state: 'hidden' });
-  checkpoint('extension select cancelled through actual form', {});
-
-  const badImagePath = join(temp, 'bad-crc.png');
-  await writeFile(badImagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'));
-  await page.locator('#native-fixture-file').setInputFiles(badImagePath);
-  await page.evaluate(() => window.openbuddy.getPathForFile(document.querySelector('#native-fixture-file').files[0]));
-  const beforeBadImage = requests.length;
-  await assert.rejects(call('agent_send', { sessionId: (await state()).sessionId, text: 'reject bad CRC', attachments: [{ path: badImagePath }] }), /invalid_image/);
-  assert.equal(requests.length, beforeBadImage, 'corrupt image never reached provider');
-  checkpoint('actual main decoder rejects corrupt PNG before provider request', {});
-  const imagePath = join(temp, 'fixture-pixel.png');
-  await writeFile(imagePath, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'));
-  await page.locator('#native-fixture-file').setInputFiles(imagePath);
-  await page.evaluate(() => {
-    const transfer = new DataTransfer(); transfer.items.add(document.querySelector('#native-fixture-file').files[0]);
-    document.querySelector('.wb-composer').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
-  });
-  await page.getByText('fixture-pixel.png', { exact: true }).waitFor();
-  const requestCount = requests.length;
-  await send('inspect genuine native File drop');
-  await page.waitForFunction(() => document.querySelector('.wb-composer__input')?.value === '');
-  await waitForRequestCount(requestCount + 1);
-  assert.ok(requests.length > requestCount, 'image sent a real fixture request');
-  const imageMessage = requests.at(-1).input.messages.findLast(message => message.role === 'user');
-  assert.ok(Array.isArray(imageMessage.content) && imageMessage.content.some(part => part.type === 'image_url' && part.image_url.url.startsWith('data:image/png;base64,')), 'native File became actual image bytes in SDK request');
-  checkpoint('DOM drop of genuine native File becomes SDK image bytes', { mimeType: 'image/png' });
-  await send('__HOLD_FIXTURE__');
-  await page.getByRole('button', { name: '停止生成', exact: true }).waitFor();
-  await page.locator('.wb-composer__input').fill('fixture follow-up');
-  await page.getByRole('radiogroup', { name: '排队模式' }).getByRole('radio', { name: '完成后发送' }).click();
-  await page.getByRole('button', { name: '加入待发送队列', exact: true }).click();
-  await page.getByRole('region', { name: '排队中的消息' }).getByText('fixture follow-up', { exact: true }).waitFor();
-  await page.locator('.wb-composer__input').fill('fixture steering');
-  await page.getByRole('radiogroup', { name: '排队模式' }).getByRole('radio', { name: '立即插话' }).click();
-  await page.getByRole('button', { name: '加入待发送队列', exact: true }).click();
-  await page.getByRole('region', { name: '排队中的消息' }).getByText('fixture steering', { exact: true }).waitFor();
-  const queueSession = (await state()).sessionId;
-  const queued = await call('agent_get_queue', { sessionId: queueSession });
-  assert.deepEqual(queued.steering, ['fixture steering']); assert.deepEqual(queued.followUp, ['fixture follow-up']);
-  await page.getByRole('button', { name: '全部撤回', exact: true }).click();
-  await page.getByRole('region', { name: '排队中的消息' }).waitFor({ state: 'hidden' });
-  assert.deepEqual(await call('agent_get_queue', { sessionId: queueSession }), { steering: [], followUp: [] });
-  assert.equal(typeof releaseHeldResponse, 'function'); releaseHeldResponse();
-  await page.waitForFunction(() => !document.querySelector('.wb-composer__send--stop'), undefined, { timeout: 30000 });
-  checkpoint('actual composer queues steering and follow-up in Pi then clears both', {});
-  const parent = await state();
-  await page.getByRole('button', { name: '更多操作', exact: true }).click();
-  await page.getByRole('button', { name: '复制会话', exact: true }).click();
-  await page.waitForFunction(parentId => window.__modelStates.at(-1)?.sessionId !== parentId, parent.sessionId);
-  const child = await state(); assert.notEqual(child.sessionId, parent.sessionId); assert.equal(child.providerId, parent.providerId); assert.equal(child.thinkingLevel, parent.thinkingLevel);
-  await page.getByRole('button', { name: '编辑标题', exact: true }).click();
-  await page.locator('.main-topbar__title-input').fill('Fixture fork child');
-  await page.locator('.main-topbar__title-input').press('Enter');
-  await page.getByText('Fixture fork child', { exact: true }).first().waitFor();
-  checkpoint('actual topbar copy selects new session and retains provider/thinking', { parent: parent.sessionId, child: child.sessionId });
-
-  // G1-27/G1-30: 删除该消息 / 清空上下文并新开 (真实 UI → 真实会话)。
-  const promptsBefore = await page.locator('.msg--user').count();
-  assert.ok(promptsBefore > 0, 'the copied session shows the copied prompts');
-  await page.locator('.msg--user').first().hover();
-  await page.screenshot({ path: 'release/ui-delete-message.png' });
-  await page.getByRole('button', { name: '删除该消息', exact: true }).first().click();
-  await page.getByRole('alertdialog').getByRole('button', { name: '删除', exact: true }).click();
-  await page.waitForFunction(count => document.querySelectorAll('.msg--user').length === count - 1, promptsBefore);
-  const afterDelete = await page.locator('.msg--user').count();
-  assert.equal(afterDelete, promptsBefore - 1, 'deleting a message removes that prompt from the transcript');
-  checkpoint('actual user message delete removes the turn from the transcript', { before: promptsBefore, after: afterDelete });
-  // WorkBuddy 对齐：聊天页顶栏是「📁 空间 / 会话名」的面包屑。
-  const crumb = await page.locator('.main-topbar__crumb').first().innerText().catch(() => '');
-  assert.ok(crumb.includes('/'), 'the chat topbar shows the WorkBuddy breadcrumb');
-  await page.screenshot({ path: 'release/ui-topbar-crumb.png', clip: { x: 0, y: 0, width: 1200, height: 90 } }).catch(() => {});
-
-  await page.getByRole('button', { name: '更多操作', exact: true }).click();
-  await page.getByRole('button', { name: '清空上下文并新开', exact: true }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: '清空并重新开始', exact: true }).click();
-  await page.waitForFunction(() => document.querySelectorAll('.msg--user').length === 0);
-  assert.equal(await page.locator('.msg--user').count(), 0, 'clearing the context empties the conversation');
-  checkpoint('actual clear-context keeps the task and empties the conversation', {});
-
-  await call('window_toggle_maximize');
-  await page.waitForFunction(() => window.openbuddy.window.isMaximized());
-  await call('window_toggle_maximize');
-  await page.waitForFunction(async () => !await window.openbuddy.window.isMaximized());
-  await call('window_minimize');
-  const minimized = await app.evaluate(({ BrowserWindow }) => {
-    const window = BrowserWindow.getAllWindows()[0];
-    if (window.isMinimized()) return true;
-    return new Promise(resolve => {
-      const done = () => { clearTimeout(timer); resolve(true); };
-      const timer = setTimeout(() => { window.removeListener('minimize', done); resolve(window.isMinimized()); }, 5000);
-      window.once('minimize', done);
-    });
-  });
-  assert.equal(minimized, true);
-  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].restore(); });
-  checkpoint('actual BrowserWindow maximize and minimize controls', {});
+  const { imagePath } = await runCoreFlows({ port, page, app, call, send, choose, state, checkpoint, assert, requests, setSettingsOpen, clickStable, hoverUntil, waitForRequestCount, temp, join, writeFile, fixtureServer });
   if (process.argv.includes('--native-dialogs')) {
     console.log('NATIVE_DIALOG_AWAIT_ASK', JSON.stringify({ pid: app.process().pid }));
     assert.equal(await call('dialog_ask', { message: 'Confirm local fixture validation', title: 'OpenBuddy native fixture' }), true);
@@ -616,6 +247,10 @@ try {
   // G2-4: the security centre lists the installed skills and can review them statically.
   const securitySettings = await openSettings({ app, page, section: '安全中心' });
   const settingsPage = securitySettings.page;
+  // B0-3 验收：设置独立窗口打开时，主窗口对话仍可见、输入框仍可编辑。
+  assert.ok(securitySettings.separate, '设置应在独立窗口打开（B0-3）');
+  assert.equal(await page.locator('.wb-composer__input').first().isVisible(), true, '主窗口输入框仍然可见');
+  assert.equal(await page.locator('.wb-composer__input').first().isEditable(), true, '主窗口输入框仍可编辑');
   await settingsPage.getByText('受保护路径', { exact: true }).waitFor({ timeout: 15000 });
   await settingsPage.getByRole('tab', { name: '技能审查' }).click();
   await settingsPage.getByText('技能安全审查', { exact: true }).waitFor({ timeout: 15000 });
@@ -905,7 +540,7 @@ try {
   // 20261128-ui wave2：§7.1/7.2/7.3/7.4/7.5/7.7、§8、§9.1/9.2、§10.1/10.2/10.5/10.6、§11/12 专项走查。
   // 加一个总时限，避免某个卡死的渲染进程把整轮走查拖住（超时即失败并落 failed.json）。
   await Promise.race([
-    runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => releaseHeldResponse?.() }),
+    runWave2Flows({ app, page, call, checkpoint, assert, send, waitForRequestCount, requests, releaseHeld: () => fixtureServer.releaseHeld() }),
     new Promise((_, reject) => setTimeout(() => reject(new Error('wave2 flows timed out after 480s')), 480000)),
   ]);
   await runPluginFlows({ page, assert, checkpoint });
@@ -920,6 +555,6 @@ try {
   throw error;
 } finally {
   await app?.close().catch(() => {});
-  server.closeAllConnections(); await new Promise(resolve => server.close(resolve));
+  fixtureServer.server.closeAllConnections(); await new Promise(resolve => fixtureServer.server.close(resolve));
   await gatewayFixture.close();
 }

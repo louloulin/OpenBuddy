@@ -1,4 +1,5 @@
 import ReactDOM from "react-dom/client";
+import { lazy, Suspense } from "react";
 import App from "./App";
 import { ErrorBoundary } from "./ErrorBoundary";
 import "../../../../packages/ui/src/styles/global.css";
@@ -17,8 +18,10 @@ import { applyLocale } from "../shared/i18n";
 import { installTerminalBridge } from "../features/chat/state/terminal-bridge";
 import { installWebVoiceProviders } from "../features/composer/voice-web";
 import { QuickInput } from "./quick/QuickInput";
-import { SettingsWindow } from "./settings/SettingsWindow";
 import { rememberArtifactRoute } from "@/shared/state/artifact-window-route";
+
+/** B0-3/B0-6：设置窗口按需加载，设置面板不进入口 JS。 */
+const SettingsWindow = lazy(() => import("./settings/SettingsWindow").then((m) => ({ default: m.SettingsWindow })));
 
 applyUiPreferences();
 applyLocale();
@@ -47,7 +50,15 @@ function renderApp() {
   root.render(
     <MarkdownHostProvider host={webMarkdownHost}>
       <ErrorBoundary scope={isQuickWindow ? "quick-input" : isSettingsWindow ? "settings" : "app"}>
-        {isQuickWindow ? <QuickInput /> : isSettingsWindow ? <SettingsWindow /> : <App />}
+        {isQuickWindow ? (
+          <QuickInput />
+        ) : isSettingsWindow ? (
+          <Suspense fallback={<div className="settings-window-loading" role="status">正在加载设置…</div>}>
+            <SettingsWindow />
+          </Suspense>
+        ) : (
+          <App />
+        )}
       </ErrorBoundary>
     </MarkdownHostProvider>
   );
