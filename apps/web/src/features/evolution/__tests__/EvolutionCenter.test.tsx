@@ -42,13 +42,22 @@ describe("EvolutionCenter", () => {
     expect(api.evolutionCandidatesList).toHaveBeenCalledTimes(3);
   });
 
-  it("待确认可采纳，采纳后按钮消失", async () => {
+  it("待确认可采纳，处理后立即移出列表", async () => {
     const onToast = vi.fn();
     render(<EvolutionCenter onToast={onToast} />);
     fireEvent.click(await screen.findByText("采纳"));
     await waitFor(() => expect(api.evolutionCandidateDecide).toHaveBeenCalledWith("c1", "accept"));
-    await waitFor(() => expect(screen.queryByText("采纳")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("先给结论")).toBeNull());
+    expect(screen.queryByText("采纳")).toBeNull();
+    expect((await screen.findByTestId("evolution-empty")).textContent).toContain("暂时没有需要你确认的内容");
     expect(onToast).toHaveBeenCalledWith("已处理");
+  });
+
+  it("忽略同样立即移出待确认", async () => {
+    render(<EvolutionCenter />);
+    fireEvent.click(await screen.findByText("忽略"));
+    await waitFor(() => expect(api.evolutionCandidateDecide).toHaveBeenCalledWith("c1", "reject"));
+    await waitFor(() => expect(screen.queryByText("先给结论")).toBeNull());
   });
 
   it("没有数据时显示空状态", async () => {

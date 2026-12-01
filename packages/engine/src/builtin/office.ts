@@ -1,7 +1,8 @@
-import { mkdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionFactory, ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, PPTX_CHART_TYPES, PPTX_THEMES } from "@openbuddy/services/office/index";
+import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, PPTX_CHART_TYPES, PPTX_THEMES, readPptxTheme } from "@openbuddy/services/office/index";
+import { readWorkBuddyZip } from "@openbuddy/services/agents/workbuddy";
 import type { EngineContext } from "../engine-context.js";
 
 /**

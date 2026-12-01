@@ -152,7 +152,12 @@ function CandidateList({
     setBusy(item.id);
     try {
       await evolutionCandidateDecide(item.id, decision);
-      setItems((prev) => (prev ?? []).map((it) => (it.id === item.id ? { ...it, status: decision === "accept" ? "accepted" : "rejected" } : it)));
+      // 待确认列表只展示 pending：处理完立即移出，空态即时出现；其它列表保留并更新状态。
+      setItems((prev) =>
+        status === "pending"
+          ? (prev ?? []).filter((it) => it.id !== item.id)
+          : (prev ?? []).map((it) => (it.id === item.id ? { ...it, status: decision === "accept" ? "accepted" : "rejected" } : it)),
+      );
       onToast?.(t("evo.decided"));
     } catch (e) {
       onToast?.(t("evo.failed", { error: errText(e) }));

@@ -99,6 +99,7 @@ export interface PptxSource {
 }
 
 export { PPTX_THEMES, type PptxTheme } from "./layout.js";
+export { readPptxTheme, type PptxThemeReadResult, type PptxThemeScheme, type PptxThemeFonts } from "./theme-read.js";
 export { mermaidTable } from "./diagram.js";
 
 export interface PptxSpec {
