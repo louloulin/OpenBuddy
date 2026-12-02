@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, PPTX_CHART_TYPES, PPTX_THEMES, type PptxSpec } from "../src/office/index";
-import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, radarChartXml, scatterChartXml, scatterXValues } from "../src/office/chart-xml";
+import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, polishChartXml, radarChartXml, scatterChartXml, scatterXValues } from "../src/office/chart-xml";
 import { chainLayout, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, sankeyFlow, timelineLayout } from "../src/office/diagram";
 import { BODY_TOP, chartDecorations, chartSeriesColors, isNumericCell, MAX_CHART_SERIES, normalizePieSlices, paletteOf, tableFontSize, THEMES, TITLE_H, TITLE_Y, titleLayout, wrappedLines } from "../src/office/layout";
 
@@ -807,6 +807,39 @@ describe("版式纯函数与样例对标 (#8)", () => {
     expect(labelled).not.toContain("<c:legend>");
     expect(decorateChartXml(xml.replace('legendPos val="b"', 'legendPos val="r"'), { dataLabels: false, legend: true })).toContain('<c:legendPos val="b"/>');
     expect(new DOMParser().parseFromString(labelled, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+  });
+
+  it("polishes chart XML: E5E7EB value gridlines, muted axes and 60 % bar gaps", async () => {
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx({
+      slides: [{ title: "规模", blocks: [{ kind: "chart", chartType: "column", title: "规模", categories: ["2023", "2024"], series: [{ name: "规模", values: [100, 120] }] }] }],
+    })));
+    const charts = [...files.keys()].filter((name) => /^ppt\/charts\/chart\d+\.xml$/.test(name)).map((name) => text(files, name));
+    expect(charts).toHaveLength(1);
+    const xml = charts[0]!;
+    expect(new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+    expect(xml).toContain('<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/>');
+    expect(xml).toContain('<c:gapWidth val="60"/>');
+    expect(xml).toContain('<c:overlap val="-10"/>');
+    expect(xml).toContain("D1D5DB");
+    expect(xml).toContain("6B7280");
+    expect(xml).toContain("1F2937");
+    // The category axis never carries a grid; only the value axis does.
+    expect(/<c:catAx>[\s\S]*?<\/c:catAx>/.exec(xml)![0]).not.toContain("<c:majorGridlines>");
+  });
+
+  it("keeps radar / scatter axis ids while polishing their chrome", () => {
+    const radar = polishChartXml(radarChartXml({ title: "t", categories: ["a", "b", "c"], series: [{ name: "s", values: [1, 2, 3] }] }));
+    const scatter = polishChartXml(scatterChartXml({ title: "t", categories: ["x", "y"], series: [{ name: "s", values: [1, 2], x: [10, 20] }] }));
+    for (const id of ["50010001", "50010002"]) expect(radar).toContain(id);
+    for (const id of ["50020001", "50020002"]) expect(scatter).toContain(id);
+    for (const xml of [radar, scatter]) {
+      expect(new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+      expect(xml).toContain("E5E7EB");
+    }
+    // A radar's spokes are its category-axis gridlines, so that grid is kept; scatter has no category axis.
+    const radarCat = /<c:catAx>[\s\S]*?<\/c:catAx>/.exec(radar)![0];
+    expect(radarCat).toContain('<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/>');
+    expect(/<c:catAx>/.test(scatter)).toBe(false);
   });
 
   it("renders takeaways, value labels and right-aligned numeric columns in the deck", async () => {

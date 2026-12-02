@@ -72,6 +72,16 @@ const TEXT_PROPS = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="11
 // A restrained grid: hairline, very light, so the data reads first (the samples keep gridlines quiet).
 const GRID = `<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>`;
 
+/** Chart chrome shared with the workbench preview (chat.css `.deck-chart__*`). */
+export const CHART_GRID_COLOR = "E5E7EB";
+export const CHART_AXIS_COLOR = "D1D5DB";
+export const CHART_TICK_COLOR = "6B7280";
+export const CHART_LABEL_COLOR = "1F2937";
+
+const AXIS_LINE = `<c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="${CHART_AXIS_COLOR}"/></a:solidFill></a:ln></c:spPr>`;
+const AXIS_TEXT = `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:solidFill><a:srgbClr val="${CHART_TICK_COLOR}"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="zh-CN"/></a:p></c:txPr>`;
+const LEGEND_TEXT = AXIS_TEXT;
+
 /**
  * Number format for printed values: whole numbers print as integers, fractions keep one decimal, large
  * fractions get thousands separators. Keeps labels the same precision across a chart's series.
@@ -230,7 +240,7 @@ const dataLabelsXml = (family: string, numberFormat: string): string => {
   const position = LABEL_POSITION[family];
   const format = round ? "0%" : numberFormat;
   return `<c:dLbls><c:numFmt formatCode="${format}" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>` +
-    `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"/></a:pPr><a:endParaRPr lang="zh-CN"/></a:p></c:txPr>` +
+    `<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000"><a:solidFill><a:srgbClr val="${CHART_LABEL_COLOR}"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="zh-CN"/></a:p></c:txPr>` +
     `${position ? `<c:dLblPos val="${position}"/>` : ""}<c:showLegendKey val="0"/><c:showVal val="${round ? 0 : 1}"/><c:showCatName val="0"/>` +
     `<c:showSerName val="0"/><c:showPercent val="${round ? 1 : 0}"/><c:showBubbleSize val="0"/>${round ? `<c:showLeaderLines val="1"/>` : ""}</c:dLbls>`;
 };
@@ -259,5 +269,48 @@ export function decorateChartXml(xml: string, options: ChartXmlDecorations): str
     if (end > at) out = out.slice(0, at) + out.slice(at, end).replace(/sz="\d+"/, `sz="${Math.round(options.textSize)}"`) + out.slice(end);
     out = out.replace(/<c:title>[\s\S]*?<\/c:title>/, (title) => title.replace(/<a:defRPr\s*\/>/, `<a:defRPr sz="${Math.round(options.textSize! * 1.3)}" b="1"/>`));
   }
+  return out;
+}
+
+/** Remove any gridline element from an axis body (either the decorated or the bare form). */
+const clearGridlines = (axis: string): string =>
+  axis.replace(/<c:majorGridlines>[\s\S]*?<\/c:majorGridlines>/g, "").replace(/<c:majorGridlines\s*\/>/g, "");
+
+/**
+ * #8: one axis of the sample-deck look. Value axes carry the E5E7EB hairline grid; category axes never do
+ * (a grid there just competes with the bars). Both get a D1D5DB axis line and 6B7280, 10 pt tick labels.
+ * New children are only inserted when absent and always before `c:crossAx`, where CT_CatAx/CT_ValAx expect
+ * `c:spPr` / `c:txPr`; nothing is ever reordered or renamed.
+ */
+const styleAxis = (axis: string, withGrid: boolean): string => {
+  let out = clearGridlines(axis);
+  // Add the axis chrome before the grid: the grid's own `c:spPr` must not stand in for the axis line.
+  if (!out.includes("<c:spPr>")) out = out.replace(/(<c:crossAx )/, `${AXIS_LINE}$1`);
+  if (!out.includes("<c:txPr>")) out = out.replace(/(<c:crossAx )/, `${AXIS_TEXT}$1`);
+  if (withGrid) out = out.replace(/(<c:axPos val="[a-z]"\s*\/>)/, `$1${GRID}`);
+  return out;
+};
+
+/**
+ * #8: chart-part polish for both officegen's parts and the radar / scatter parts above. Value axes get the
+ * faint E5E7EB gridline, category axes lose theirs, axes/ticks turn the sample greys, bars get a comfortable
+ * 60 % gap and −10 % overlap, and the legend text matches the muted tick colour. Only chart XML is touched;
+ * axis ids and the rest of the structure stay as written.
+ */
+export function polishChartXml(xml: string): string {
+  let out = xml;
+  // A radar draws its spokes as the category axis' gridlines; keep those (the value axis still carries the
+  // concentric polygons). Bar / line / area category axes lose their vertical grid as intended.
+  const radar = out.includes("<c:radarChart>");
+  out = out.replace(/<c:valAx>[\s\S]*?<\/c:valAx>/g, (axis) => styleAxis(axis, true));
+  out = out.replace(/<c:catAx>[\s\S]*?<\/c:catAx>/g, (axis) => styleAxis(axis, radar));
+  out = out.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (chart) => {
+    let next = chart.replace(/<c:gapWidth val="-?\d+"\s*\/>/, '<c:gapWidth val="60"/>');
+    next = next.replace(/<c:overlap val="-?\d+"\s*\/>/, '<c:overlap val="-10"/>');
+    if (!next.includes("<c:gapWidth ")) next = next.replace(/(<c:axId val=")/, '<c:gapWidth val="60"/>$1');
+    if (!next.includes("<c:overlap ")) next = next.replace(/(<c:gapWidth val="60"\/>)/, '$1<c:overlap val="-10"/>');
+    return next;
+  });
+  out = out.replace(/<c:legend>([\s\S]*?)<\/c:legend>/g, (whole, body: string) => (body.includes("<c:txPr>") ? whole : `<c:legend>${body}${LEGEND_TEXT}</c:legend>`));
   return out;
 }

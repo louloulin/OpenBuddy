@@ -20,6 +20,19 @@ const pct = (value: number, of: number) => `${(value / of) * 100}%`;
 const at = (x: number, y: number, w: number, h: number): CSSProperties => ({ left: pct(x, SLIDE_W), top: pct(y, SLIDE_H), width: pct(w, SLIDE_W), height: pct(h, SLIDE_H) });
 const pt = (size: number) => `calc(var(--deck-pt) * ${size})`;
 const hex = (color: unknown) => (typeof color === "string" && /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : undefined);
+/** Same em estimate as index.ts textEmWidth, so a KPI number and its unit share the line in the preview too. */
+const emWidth = (value: string): number => {
+  let em = 0;
+  for (const glyph of value) {
+    const code = glyph.codePointAt(0) ?? 0;
+    if (/\s/u.test(glyph)) em += 0.3;
+    else if (code >= 0x2e80) em += 1;
+    else if (/\d/u.test(glyph)) em += 0.58;
+    else if (/[.,%‰]/u.test(glyph)) em += 0.35;
+    else em += 0.55;
+  }
+  return em;
+};
 
 type Anchor = "t" | "ctr" | "b";
 interface TextStyle { size: number; color?: string; fill?: string; bold?: boolean; align?: "left" | "center" | "right"; anchor?: Anchor; className?: string }
@@ -214,7 +227,6 @@ function KpiItem({ item, palette, styled }: { item: Extract<PageItem, { kind: "k
   const tall = item.h >= 2_286_000;
   const short = item.h < 1_097_280;
   const valuePt = tall ? 52 : short ? 30 : 44;
-  const unitPt = Math.max(13, Math.round(valuePt * 0.5));
   return (
     <>
       {item.items.map(({ value, label, delta }, index) => {
@@ -227,14 +239,19 @@ function KpiItem({ item, palette, styled }: { item: Extract<PageItem, { kind: "k
           );
         }
         const split = splitMetricValue(value);
+        const inner = cardW - CARD_PAD * 2;
+        // Same step-down as index.ts drawKpi on narrow cards.
+        let size = valuePt;
+        while (size > 20 && (emWidth(split.value) + emWidth(split.unit) * 0.5) * size * PT > inner * 0.92) size -= 2;
+        const unitSize = Math.max(13, Math.round(size * 0.5));
         return (
           <div key={index}>
             {index > 0 && <Rect x={x - Math.floor(GAP / 2)} y={item.y + Math.floor(item.h * 0.18)} w={9_144} h={Math.floor(item.h * 0.64)} fill="E5E7EB" />}
             <TextBox x={x} y={item.y} w={cardW} h={item.h} style={{ size: 13, anchor: tall ? "ctr" : "t", className: "deck-kpi deck-kpi--sample" }}>
               {label && <span style={{ color: hex(COLOR.muted) }}>{label}</span>}
               <span className="deck-kpi__value" style={{ display: "inline-flex", alignItems: "baseline", gap: pt(3), marginTop: pt(2) }}>
-                <span style={{ fontSize: pt(valuePt), fontWeight: 700, lineHeight: 1.05, color: hex(palette.accent) }}>{split.value}</span>
-                {split.unit && <span style={{ fontSize: pt(unitPt), fontWeight: 700, color: hex(palette.highlight) }}>{split.unit}</span>}
+                <span style={{ fontSize: pt(size), fontWeight: 700, lineHeight: 1.05, color: hex(palette.accent) }}>{split.value}</span>
+                {split.unit && <span style={{ fontSize: pt(unitSize), fontWeight: 700, color: hex(palette.highlight) }}>{split.unit}</span>}
               </span>
               {delta && <span style={{ marginTop: pt(2), fontWeight: 700, color: hex(palette.highlight) }}>{delta}</span>}
             </TextBox>
@@ -405,22 +422,20 @@ function Cover({ page, palette, styled, asOf }: { page: PlannedPage; palette: Pa
       {page.details.length > 0 && <TextBox x={left} y={3_291_840} w={leftW} h={1_280_160} style={{ size: 18, color: palette.coverMuted }}>{page.details.join("\n")}</TextBox>}
       {asOf && <TextBox x={left} y={SLIDE_H - 1_005_840} w={leftW} h={365_760} style={{ size: 14, color: palette.coverMuted }}>{asOf}</TextBox>}
       {metrics.map((metric, index) => {
-        const valuePt = metric.hero ? 64 : 32;
+        let valuePt = metric.hero ? 64 : 32;
+        while (valuePt > 32 && emWidth(metric.value) * valuePt * PT > COVER_METRIC_W * 0.95) valuePt -= 2;
         const unitPt = metric.hero ? 24 : 16;
         const labelH = 274_320;
         const valueH = Math.round(valuePt * 12_700 * 1.05);
+        const unitH = metric.unit ? Math.round(unitPt * 12_700 * 1.2) : 0;
         const y = metricY;
-        metricY += labelH + valueH + (metric.delta ? 274_320 : 0) + 182_880;
+        metricY += labelH + valueH + unitH + (metric.delta ? 274_320 : 0) + 182_880;
         return (
           <div key={index}>
             <TextBox x={COVER_METRIC_X} y={y} w={COVER_METRIC_W} h={labelH} style={{ size: 13, bold: true, color: palette.coverMuted }}>{metric.label}</TextBox>
-            <TextBox x={COVER_METRIC_X} y={y + labelH} w={COVER_METRIC_W} h={valueH} style={{ size: valuePt, bold: true, color: palette.coverText }}>
-              <span style={{ display: "inline-flex", alignItems: "baseline", gap: pt(4) }}>
-                <span>{metric.value}</span>
-                {metric.unit && <span style={{ fontSize: pt(unitPt), color: hex(palette.coverAccent) }}>{metric.unit}</span>}
-              </span>
-            </TextBox>
-            {metric.delta && <TextBox x={COVER_METRIC_X} y={y + labelH + valueH} w={COVER_METRIC_W} h={274_320} style={{ size: 13, color: palette.coverMuted }}>{metric.delta}</TextBox>}
+            <TextBox x={COVER_METRIC_X} y={y + labelH} w={COVER_METRIC_W} h={valueH} style={{ size: valuePt, bold: true, color: palette.coverText }}>{metric.value}</TextBox>
+            {metric.unit && <TextBox x={COVER_METRIC_X} y={y + labelH + valueH} w={COVER_METRIC_W} h={unitH} style={{ size: unitPt, bold: true, color: palette.coverAccent }}>{metric.unit}</TextBox>}
+            {metric.delta && <TextBox x={COVER_METRIC_X} y={y + labelH + valueH + unitH} w={COVER_METRIC_W} h={274_320} style={{ size: 13, color: palette.coverMuted }}>{metric.delta}</TextBox>}
           </div>
         );
       })}

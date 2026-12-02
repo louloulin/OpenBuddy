@@ -112,7 +112,7 @@ export function DeckChart({ item, palette }: { item: ChartItem; palette: Palette
         {categories.map((category, index) => (
           <g key={index} transform={`translate(${W * 0.66}, ${titleH + TEXT * 1.6 * (index + 1)})`}>
             <rect width={TEXT * 0.8} height={TEXT * 0.8} y={-TEXT * 0.7} fill={colors[index % colors.length]} />
-            <text x={TEXT * 1.1} fontSize={TEXT}>{clip(category, 14)}</text>
+            <text x={TEXT * 1.1} fontSize={TEXT} className="deck-chart__tick">{clip(category, 14)}</text>
           </g>
         ))}
       </>
@@ -135,7 +135,7 @@ export function DeckChart({ item, palette }: { item: ChartItem; palette: Palette
           return (
             <g key={i}>
               <line x1={cx} y1={cy} x2={ex} y2={ey} className="deck-chart__grid" />
-              <text x={x} y={y + TEXT / 3} textAnchor={Math.abs(x - cx) < 1 ? "middle" : x > cx ? "start" : "end"} fontSize={TEXT}>{clip(category, 8)}</text>
+              <text x={x} y={y + TEXT / 3} textAnchor={Math.abs(x - cx) < 1 ? "middle" : x > cx ? "start" : "end"} fontSize={TEXT} className="deck-chart__tick">{clip(category, 8)}</text>
             </g>
           );
         })}
@@ -166,13 +166,13 @@ export function DeckChart({ item, palette }: { item: ChartItem; palette: Palette
         {yTicks.map((t) => (
           <g key={t}>
             <line x1={left} x2={W - right} y1={y(t)} y2={y(t)} className="deck-chart__grid" />
-            <text x={left - TEXT * 0.5} y={y(t) + TEXT / 3} textAnchor="end" fontSize={TEXT}>{fmt(t)}</text>
+            <text x={left - TEXT * 0.5} y={y(t) + TEXT / 3} textAnchor="end" fontSize={TEXT} className="deck-chart__tick">{fmt(t)}</text>
           </g>
         ))}
         <line x1={left} x2={W - right} y1={y(Math.max(yMin, Math.min(0, yMax)))} y2={y(Math.max(yMin, Math.min(0, yMax)))} className="deck-chart__axis" />
         {scatter
-          ? xTicks.map((t) => <text key={t} x={sx(t)} y={top + plotH + TEXT * 1.4} textAnchor="middle" fontSize={TEXT}>{fmt(t)}</text>)
-          : categories.map((category, i) => <text key={i} x={cxOf(i)} y={top + plotH + TEXT * 1.4} textAnchor="middle" fontSize={TEXT}>{clip(category, Math.max(2, Math.floor(step / TEXT)))}</text>)}
+          ? xTicks.map((t) => <text key={t} x={sx(t)} y={top + plotH + TEXT * 1.4} textAnchor="middle" fontSize={TEXT} className="deck-chart__tick">{fmt(t)}</text>)
+          : categories.map((category, i) => <text key={i} x={cxOf(i)} y={top + plotH + TEXT * 1.4} textAnchor="middle" fontSize={TEXT} className="deck-chart__tick">{clip(category, Math.max(2, Math.floor(step / TEXT)))}</text>)}
         {scatter && block.xTitle && <text x={left + plotW / 2} y={top + plotH + TEXT * 3} textAnchor="middle" fontSize={TEXT} className="deck-chart__axis-title">{block.xTitle}</text>}
         {scatter && block.yTitle && <text transform={`translate(${TEXT}, ${top + plotH / 2}) rotate(-90)`} textAnchor="middle" fontSize={TEXT} className="deck-chart__axis-title">{block.yTitle}</text>}
         {series.map((s, si) => {
