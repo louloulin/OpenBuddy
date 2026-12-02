@@ -5,6 +5,7 @@
  * slide, y is relative to the top of the block the diagram is placed in.
  */
 import { BODY_W, type Box, COLOR, DIAGRAM_MAX_H, MARGIN, type Palette, PT } from "./layout.js";
+import { exactCompare, exactSum } from "./diagram-exact.js";
 
 /** Truncates a string (non-strings become ""). */
 export const stringOf = (value: unknown, max: number): string => {
@@ -246,30 +247,6 @@ export const sankeyRows = (lines: readonly string[]): SankeyRow[] =>
     const number = cells.length === 3 && cells[0] && cells[1] ? sankeyNumber(cells[2]!) : null;
     return { cells, link: number === null ? null : { from: cells[0]!, to: cells[1]!, raw: cells[2]!, number, value: Number(number) } };
   });
-
-/** Exact fixed-point form of a plain number string (exponent applied), for sums without float rounding. */
-const exactDecimal = (text: string): { digits: bigint; scale: number } => {
-  const match = text.replace(/^\+/, "").match(/^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/)!;
-  const fraction = match[2] ?? "";
-  let digits = BigInt(`${match[1] ?? ""}${fraction}` || "0");
-  let scale = fraction.length - Number(match[3] ?? 0);
-  if (scale < 0) {
-    digits *= 10n ** BigInt(-scale);
-    scale = 0;
-  }
-  return { digits, scale };
-};
-const exactSum = (texts: readonly string[]): { digits: bigint; scale: number } => {
-  const parts = texts.map(exactDecimal);
-  const scale = Math.max(0, ...parts.map((part) => part.scale));
-  return { digits: parts.reduce((sum, part) => sum + part.digits * 10n ** BigInt(scale - part.scale), 0n), scale };
-};
-const exactCompare = (a: { digits: bigint; scale: number }, b: { digits: bigint; scale: number }): number => {
-  const scale = Math.max(a.scale, b.scale);
-  const left = a.digits * 10n ** BigInt(scale - a.scale);
-  const right = b.digits * 10n ** BigInt(scale - b.scale);
-  return left === right ? 0 : left > right ? 1 : -1;
-};
 
 /**
  * Value printed on a sankey node: only a figure written in the source. A side with one link gives that
