@@ -270,8 +270,8 @@ describe("#8 布局纯函数", () => {
       ],
     } as PptxSpec);
     expect(ownCover.pages.find((page) => page.kind === "cover")!.coverMetrics?.[0]).toMatchObject({ value: "7", unit: "亿", label: "自有" });
-    // Pages and buildPptx still agree on the count with cover metrics present.
-    expect(plan.pages.length).toBe(spec.slides.length + 1);
+    // Pages and buildPptx still agree on the count with cover metrics present (cover slide + 2 content).
+    expect(plan.pages.length).toBe(spec.slides.length);
     expect(splitMetricValue("成长期")).toEqual({ value: "成长期", unit: "" });
   });
 

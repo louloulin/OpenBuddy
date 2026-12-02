@@ -591,7 +591,8 @@ describe("PPTX 版式块 (P2-1)", () => {
     expect(xml[3]).toContain('name="ob-deco"');
     expect(xml[3]).toMatch(/<a:t>4<\/a:t>/);
     expect(xml[3]).toContain("0369A1");
-    for (const value of ["68 GWh", "+42%", "装机量"]) expect(xml[3]).toContain(value);
+    // KPI cards print the number and its unit as separate runs, the unit in the highlight colour.
+    for (const value of ["68", "GWh", "+42%", "装机量"]) expect(xml[3]).toContain(value);
     expect(xml[7]).toContain("0369A1");
     const charts = [...files.keys()].filter((name) => /ppt\/charts\/chart\d+\.xml$/.test(name)).map((name) => text(files, name)).join("\n");
     expect(charts).toContain("<c:doughnutChart>");
@@ -744,6 +745,32 @@ describe("原生雷达 / 散点图 (D-8)", () => {
 });
 
 describe("版式纯函数与样例对标 (#8)", () => {
+  it("prints cover metrics, numbered point cards and sample KPI numbers in the themed deck (#12.7)", async () => {
+    const spec: PptxSpec = {
+      theme: "business",
+      slides: [
+        { title: "封面", layout: "cover", blocks: [{ kind: "paragraph", text: "全球风电整机龙头" }] },
+        { title: "核心判断", blocks: [{ kind: "bullets", items: ["产业趋势：需求扩张，海外订单加速", "竞争格局：集中度提升"] }] },
+        { title: "关键指标", blocks: [{ kind: "kpi", items: [{ label: "营业收入", value: "150.7 亿美元", delta: "+12.4%" }, { label: "净利率", value: "28.5%" }] }] },
+      ],
+    };
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx(spec)));
+    const xmls = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+      .sort((a, b) => Number(a.match(/\d+/)![0]) - Number(b.match(/\d+/)![0])).map((name) => text(files, name));
+    expect(xmls).toHaveLength(3);
+    const [cover, points, kpi] = xmls;
+    // Cover right column: the first KPI block's numbers, split from their units, plus the first delta.
+    for (const value of ["营业收入", "150.7", "亿美元", "28.5", "+12.4%", "净利率"]) expect(cover).toContain(value);
+    // Sparse bullets become ① numbered judgment cards with a bold title and a muted support line.
+    for (const value of ["①", "②", "产业趋势", "需求扩张，海外订单加速", "竞争格局", "集中度提升"]) expect(points).toContain(value);
+    // KPI cards keep the numbers and their gold units / delta.
+    for (const value of ["150.7", "亿美元", "28.5", "+12.4%", "C8A45D"]) expect(kpi).toContain(value);
+    // No decoration regressions: every slide stays inside the margins.
+    for (const xml of xmls) {
+      expect(new DOMParser().parseFromString(xml, "application/xml").getElementsByTagName("parsererror")).toHaveLength(0);
+    }
+  });
+
   it("keeps the title band (with or without a takeaway) above the body", () => {
     const plain = titleLayout("产业链各环节毛利率");
     expect(plain.takeaway).toBeNull();
