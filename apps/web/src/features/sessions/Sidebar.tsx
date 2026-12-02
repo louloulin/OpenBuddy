@@ -35,7 +35,7 @@ import { filterSessions, TaskFilterMenu } from "./sidebar-parts/TaskFilterMenu";
 import { SessionContextMenu } from "./sidebar-parts/SessionContextMenu";
 import { MoreDropdown } from "./sidebar-parts/MoreDropdown";
 import { useLocale } from "../../shared/i18n";
-import { ListChecks } from "lucide-react";
+import { ListChecks } from "@/shared/icons/lucide";
 import { TasksPanel } from "./TasksPanel";
 import { useSidebarActions } from "./sidebar-parts/use-sidebar-actions";
 

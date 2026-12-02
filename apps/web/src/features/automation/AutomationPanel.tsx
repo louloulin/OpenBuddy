@@ -10,6 +10,7 @@
  * 数据：automations_snapshot（本地 JSON 存储 + 进程内调度器）。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import {
   AddIcon,
   AlarmClockIcon,
@@ -924,14 +925,13 @@ export function AutomationPanel({ onToast, onNavigate, onOpenSession }: Automati
               <div className="atm-records-group" key={group.label}>
                 <div
                   className="atm-records-group-label"
-                  onClick={() =>
+                  {...pressableProps(() =>
                     setCollapsedGroups((prev) => {
                       const next = new Set(prev);
                       if (next.has(group.label)) next.delete(group.label);
                       else next.add(group.label);
                       return next;
-                    })
-                  }
+                    }), `${isCollapsed ? "展开" : "收起"} ${group.label}`)}
                 >
                   {group.label}
                   <ChevronDownIcon
@@ -956,7 +956,7 @@ export function AutomationPanel({ onToast, onNavigate, onOpenSession }: Automati
           })}
           {archivedRecords.length > 0 && (
             <div className="atm-records-group atm-records-group--archived">
-              <div className="atm-records-group-label" onClick={() => setArchivedGroupOpen((v) => !v)}>
+              <div className="atm-records-group-label" {...pressableProps(() => setArchivedGroupOpen((v) => !v), "已归档")}>
                 已归档
                 <ChevronDownIcon
                   width={14}

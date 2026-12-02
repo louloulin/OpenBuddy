@@ -3,6 +3,7 @@ import { open as openDialog } from "@openbuddy/client/ipc";
 import { FolderOpenIcon } from "@openbuddy/ui/icon/icons/index";
 import { skillsAdd } from "@openbuddy/client/agent-client";
 import { Modal } from "@/shared/ui/Modal";
+import { pressableProps } from "@/shared/ui/a11y";
 
 
 export function ImportSkillModal({
@@ -62,7 +63,7 @@ export function ImportSkillModal({
       <div className="sk-import-body">
         <div
           className={`sk-drop${dragging ? " sk-drop--drag" : ""}${busy ? " sk-drop--busy" : ""}`}
-          onClick={pickFile}
+          {...pressableProps(pickFile, "选择技能文件")}
           onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={onDrop}

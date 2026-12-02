@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Sun, Moon, Type, Rows3, Code2, Lightbulb, UserRound, Bot, MessageSquareQuote, ScrollText, Drama, Cpu } from "lucide-react";
+import { Sun, Moon, Type, Rows3, Code2, Lightbulb, UserRound, Bot, MessageSquareQuote, ScrollText, Drama, Cpu } from "@/shared/icons/lucide";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { settingsAgentGet, settingsAgentSet } from "@openbuddy/client/api/model";
 import { flattenModels, providersList, type ModelOptionRow } from "@openbuddy/client/api/providers";

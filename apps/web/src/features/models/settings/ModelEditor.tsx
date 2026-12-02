@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown } from "@/shared/icons/lucide";
 import {
   providersSaveModel,
   PI_THINKING_LEVELS,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Download } from "lucide-react";
+import { Download } from "@/shared/icons/lucide";
 import { invoke, open as openDialog } from "@openbuddy/client/ipc";
 import { agentInit } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";

@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/shared/icons/lucide";
 import "./startup-suggestions.css";
 
 /** §9.2 首页/空会话的启动建议卡数据。 */

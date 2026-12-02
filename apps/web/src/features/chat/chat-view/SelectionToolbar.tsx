@@ -1,4 +1,4 @@
-import { Copy, MessageCircleQuestion, Quote, Zap } from "lucide-react";
+import { Copy, MessageCircleQuestion, Quote, Zap } from "@/shared/icons/lucide";
 import type { AnswerSelection } from "./selection";
 
 /**

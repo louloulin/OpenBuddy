@@ -1,6 +1,6 @@
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import { useCallback, useEffect, useState } from "react";
-import { Key } from "lucide-react";
+import { Key } from "@/shared/icons/lucide";
 import {
   accountGetApiKey,
   accountSetApiKey,

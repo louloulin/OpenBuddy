@@ -6,7 +6,7 @@
  * 实时回显，最终结果叠加到起始文本之后。
  */
 import { useEffect, useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { Mic, Square } from "@/shared/icons/lucide";
 import { getActiveAsr } from "./voice-contract";
 
 function joinText(base: string, voice: string): string {

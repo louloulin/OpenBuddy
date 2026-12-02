@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { Sparkles } from "@/shared/icons/lucide";
 import type { Recommendation } from "@openbuddy/protocol/discover";
 import { recommendKey } from "@openbuddy/protocol/discover";
 import { recommendDismiss } from "@openbuddy/client/api/discover";

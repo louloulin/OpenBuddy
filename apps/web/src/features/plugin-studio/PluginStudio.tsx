@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { X } from "@/shared/icons/lucide";
 import {
   pluginDraftGet,
   pluginDraftRead,

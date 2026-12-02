@@ -1,6 +1,6 @@
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
-import { ChevronDown, Check, Lightbulb, LightbulbOff, Search, Star } from "lucide-react";
+import { ChevronDown, Check, Lightbulb, LightbulbOff, Search, Star } from "@/shared/icons/lucide";
 import { THINKING_LABELS, agentCycleModel } from "@openbuddy/client/agent-client";
 import { matchShortcut } from "@/shared/lib/shortcuts";
 import { formatTokens } from "./settings/model-config";

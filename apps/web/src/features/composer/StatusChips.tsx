@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Image as ImageIcon, Palette, X } from "lucide-react";
+import { Check, Image as ImageIcon, Palette, X } from "@/shared/icons/lucide";
 import {
   DESIGN_STYLES,
   IMAGE_MODES,

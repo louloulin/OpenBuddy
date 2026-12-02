@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, RefreshCw, Save, Cpu } from "lucide-react";
+import { Loader2, RefreshCw, Save, Cpu } from "@/shared/icons/lucide";
 import { providersLocalGet, providersLocalProbe, providersLocalSet } from "@openbuddy/client/agent-client";
 import { DEFAULT_LOCAL_MODEL_CONFIG, type LocalModelConfig, type LocalModelProbe, type LocalModelState } from "@openbuddy/protocol/local-model";
 import { errorText } from "./shared";

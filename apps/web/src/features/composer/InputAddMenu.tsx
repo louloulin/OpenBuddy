@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pressableProps } from "@/shared/ui/a11y";
-import { AtSign, Paperclip, ChevronRight, Wand2, Blocks } from "lucide-react";
+import { AtSign, Paperclip, ChevronRight, Wand2, Blocks } from "@/shared/icons/lucide";
 import {
   AddIcon,
   ExpertTabIcon,

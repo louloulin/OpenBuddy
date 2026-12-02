@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { History, RotateCcw } from "lucide-react";
+import { History, RotateCcw } from "@/shared/icons/lucide";
 import {
   checkpointList,
   checkpointRead,

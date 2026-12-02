@@ -56,6 +56,7 @@ export function SkillsTab({ pills, onToast, onGoHome }: Props) {
   const [search, setSearch] = useState("");
   const [modalSkill, setModalSkill] = useState<SkillItem | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [featuredPage, setFeaturedPage] = useState(0);
 
   const [locals, setLocals] = useState<SkillInfo[]>([]);
   const [localsLoading, setLocalsLoading] = useState(false);
@@ -137,8 +138,12 @@ export function SkillsTab({ pills, onToast, onGoHome }: Props) {
   );
   /** 精选区：默认视图下在顶部展示一批精选技能，下方网格不再重复它们；筛选/搜索时不显示。 */
   const showFeatured = featured.length > 0;
-  /** 精选区实际渲染的卡片（超出窗口的仍在下方网格里）。 */
-  const featuredShown = useMemo(() => featured.slice(0, FEATURED_WINDOW), [featured]);
+  /** 精选区实际渲染的卡片（超出窗口的仍在下方网格里）；「换一批」按窗口轮换。 */
+  const featuredShown = useMemo(() => {
+    if (featured.length <= FEATURED_WINDOW) return featured;
+    const start = (featuredPage * FEATURED_WINDOW) % featured.length;
+    return Array.from({ length: FEATURED_WINDOW }, (_, i) => featured[(start + i) % featured.length]);
+  }, [featured, featuredPage]);
   /** 默认视图（无分类/搜索/安装筛选）下，精选卡片已在上方展示，下方网格不再重复。 */
   const featuredIds = useMemo(() => new Set(featuredShown.map((s) => s.id)), [featuredShown]);
 
@@ -432,6 +437,16 @@ export function SkillsTab({ pills, onToast, onGoHome }: Props) {
                 <div className="sk-featured-head">
                   <h3 className="ec-section-title">精选技能</h3>
                   <span className="ec-section-sub">为你推荐</span>
+                  {featured.length > FEATURED_WINDOW && (
+                    <button
+                      type="button"
+                      className="ec-section-sub"
+                      style={{ border: 0, background: "none", padding: 0, cursor: "pointer" }}
+                      onClick={() => setFeaturedPage((page) => page + 1)}
+                    >
+                      换一批
+                    </button>
+                  )}
                 </div>
                 <div className="sk-featured-grid">
                   {featuredShown.map((s) => (

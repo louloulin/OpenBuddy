@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "@/shared/icons/lucide";
 import type { ExtensionPackagePreview } from "@openbuddy/protocol/extensions";
 import { describeAppInstallError } from "@openbuddy/protocol/apps";
 

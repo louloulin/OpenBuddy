@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Loader2, Pencil, Plug, Plus, RefreshCw, Search, Star, Trash2, Zap } from "lucide-react";
+import { Check, ChevronDown, Loader2, Pencil, Plug, Plus, RefreshCw, Search, Star, Trash2, Zap } from "@/shared/icons/lucide";
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import {
   agentsDefaultsGet,

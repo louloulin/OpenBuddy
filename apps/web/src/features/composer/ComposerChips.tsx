@@ -1,4 +1,4 @@
-import { X, type LucideIcon } from "lucide-react";
+import { X, type LucideIcon } from "@/shared/icons/lucide";
 import { useAnnotationStore, type Annotation } from "@/shared/state/annotations-store";
 import type { SkillChip } from "./skill-chip-store";
 

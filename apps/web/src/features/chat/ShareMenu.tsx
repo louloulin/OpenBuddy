@@ -5,7 +5,7 @@
  * 由 ChatView 顶栏「分享」按钮触发。
  */
 import { useEffect, useRef, useState } from "react";
-import { Share } from "lucide-react";
+import { Share } from "@/shared/icons/lucide";
 import {
   buildSharePayload,
   buildMailtoUrl,

@@ -9,7 +9,7 @@ import {
   BookIcon,
   RefreshCwIcon,
 } from "@openbuddy/ui/icon/icons/index";
-import { FileText, FileSpreadsheet, FileImage, FileCode, Film, Music, Globe, File, FolderOpen } from "lucide-react";
+import { FileText, FileSpreadsheet, FileImage, FileCode, Film, Music, Globe, File, FolderOpen } from "@/shared/icons/lucide";
 import { formatFileSize, inferFileTypeFromExt, relativeTime, type FileType, type LocalFileItem } from "@/shared/lib/files/file-utils";
 import { TaskArtifactsTab } from "./TaskArtifactsTab";
 import { FileQuickPreview } from "./FileQuickPreview";

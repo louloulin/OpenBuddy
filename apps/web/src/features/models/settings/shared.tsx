@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Check, X } from "lucide-react";
+import { Check, X } from "@/shared/icons/lucide";
 import { friendlyError, rawErrorText } from "@openbuddy/chat-core/error-format";
 import type { ProviderTestResult } from "@openbuddy/client/agent-client";
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Layers, ListOrdered, Puzzle, RotateCcw, Star, Zap } from "lucide-react";
+import { Layers, ListOrdered, Puzzle, RotateCcw, Star, Zap } from "@/shared/icons/lucide";
 import { settingsAgentGet, settingsAgentSet } from "@openbuddy/client/api/model";
 import type { AgentSettings, AgentSettingsPatch, CacheWarmingMode, QueueDeliveryMode } from "@openbuddy/protocol/agent-settings";
 import { friendlyError } from "@openbuddy/chat-core/error-format";

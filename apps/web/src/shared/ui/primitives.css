@@ -204,3 +204,20 @@
 .ob-alert__title { margin: 0 0 2px; font-weight: 600; font-size: var(--ob-font-body); }
 .ob-alert__content { color: var(--ob-text-muted); }
 .ob-alert__close { flex: none; }
+
+/* C3-3: keyboard focus fallback. Element selectors keep specificity above
+   page-level `outline: none` rules; component focus styles can still override. */
+button:focus-visible,
+a[href]:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[role="treeitem"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--ob-primary);
+  outline-offset: 2px;
+}
+

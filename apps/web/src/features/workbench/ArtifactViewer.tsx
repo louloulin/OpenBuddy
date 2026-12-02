@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MoreHorizontal, ExternalLink, Pencil, Save } from "lucide-react";
+import { MoreHorizontal, ExternalLink, Pencil, Save } from "@/shared/icons/lucide";
 import { invoke, save as saveDialog } from "@openbuddy/client/ipc";
 import { artifactSave, checkpointList, checkpointRead, checkpointRestore, exportTextFile, type ArtifactInfo, type CheckpointRecord } from "@openbuddy/client/agent-client";
 import { copyText } from "@openbuddy/platform/clipboard";

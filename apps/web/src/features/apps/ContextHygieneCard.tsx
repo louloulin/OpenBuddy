@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Clock } from "lucide-react";
+import { Clock } from "@/shared/icons/lucide";
 import type { IdleApp } from "@openbuddy/client/api/files";
 
 /**

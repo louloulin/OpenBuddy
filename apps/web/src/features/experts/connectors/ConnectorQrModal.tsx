@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { copyText } from "@openbuddy/platform/clipboard";
 import QRCode from "qrcode";
-import { Copy as CopyIcon } from "lucide-react";
+import { Copy as CopyIcon } from "@/shared/icons/lucide";
 import type { ConnectorItem } from "@openbuddy/protocol/dto";
 import { openUrl } from "@openbuddy/client/agent-client";
 import { OpenExternalIcon } from "@openbuddy/ui/icon/icons/index";

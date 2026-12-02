@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { Blocks } from "lucide-react";
+import { Blocks } from "@/shared/icons/lucide";
 import { appsRecommendDismiss, appsSetEnabled } from "@openbuddy/client/api/files";
 import { describeAppInstallError } from "@openbuddy/protocol/apps";
 import { useAppsStore } from "@/features/apps";

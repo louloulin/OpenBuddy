@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/shared/icons/lucide";
 import { internalReload } from "@openbuddy/client/agent-client";
 import { SectionShell } from "./shared";
 

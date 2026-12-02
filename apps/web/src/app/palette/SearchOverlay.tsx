@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, X, Clock, FileText } from "lucide-react";
+import { Search, X, Clock, FileText } from "@/shared/icons/lucide";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
 import { sessionSearch } from "@openbuddy/client/agent-client";
 import type { SessionSummary } from "@openbuddy/protocol/dto";

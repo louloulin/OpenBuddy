@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpCircle, Blocks, Download, FolderInput, History, RefreshCw } from "lucide-react";
+import { ArrowUpCircle, Blocks, Download, FolderInput, History, RefreshCw } from "@/shared/icons/lucide";
 import {
   appsEnsureDefault,
   appsHygiene,

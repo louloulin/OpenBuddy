@@ -1,6 +1,6 @@
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/shared/icons/lucide";
 import { memoryList, memoryRewrite } from "@openbuddy/client/agent-client";
 import type { MemoryEntry } from "@openbuddy/protocol/dto";
 import { useLocale } from "@/shared/i18n";

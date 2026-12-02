@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import type { LucideIcon } from "@/shared/icons/lucide";
 import type { WbExpertNavIcon } from "@openbuddy/ui/icon/icons/index";
 import type { CapabilitySnapshot } from "../state/capabilities-store";
 

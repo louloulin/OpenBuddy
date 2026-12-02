@@ -1,6 +1,6 @@
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import { useCallback, useEffect, useState } from "react";
-import { FileJson, Folder, History, RotateCcw, Trash2, Upload } from "lucide-react";
+import { FileJson, Folder, History, RotateCcw, Trash2, Upload } from "@/shared/icons/lucide";
 import { agentImportJsonl, openFileDialog } from "@openbuddy/client/agent-client";
 import { readTextFile } from "@openbuddy/client/api/files";
 import { saveTextAs } from "@openbuddy/client/api/native";

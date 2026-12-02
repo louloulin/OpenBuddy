@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppWindow, Monitor, Moon, Sun, Type, Rows3 } from "lucide-react";
+import { AppWindow, Monitor, Moon, Sun, Type, Rows3 } from "@/shared/icons/lucide";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { trayGet, traySet, quickShortcutGet, quickShortcutSet } from "@openbuddy/client/agent-client";
 import { SectionShell, SettingGroup, SettingRow } from "./shared";

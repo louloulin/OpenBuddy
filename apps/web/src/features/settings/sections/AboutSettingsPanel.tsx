@@ -1,4 +1,4 @@
-import { Download, ExternalLink, FolderOpen, Github, RefreshCw } from "lucide-react";
+import { Download, ExternalLink, FolderOpen, Github, RefreshCw } from "@/shared/icons/lucide";
 import { useState } from "react";
 import { APP_VERSION } from "@/app/app-version";
 import { useUpdateStore } from "@/app/state/update-store";

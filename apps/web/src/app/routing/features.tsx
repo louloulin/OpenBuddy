@@ -1,4 +1,4 @@
-import { Bot, Brain, Cpu, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "lucide-react";
+import { Bot, Brain, Cpu, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "@/shared/icons/lucide";
 import {
   LibraryIcon, MoreMenuImaKnowledgeIcon, MoreMenuInspirationIcon, MoreMenuTencentDocsIcon, MoreMenuTencentLexiangIcon, MyFilesIconV2,
   WbAssistantNavIcon, WbAutomationNavIcon, WbExpertNavIcon, WbProjectNavIcon,

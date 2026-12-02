@@ -13,7 +13,7 @@ import {
   Image,
   Palette,
   type LucideIcon,
-} from "lucide-react";
+} from "@/shared/icons/lucide";
 
 /**
  * 首页"场景 → 能力分类 → 推荐模板"三级数据。

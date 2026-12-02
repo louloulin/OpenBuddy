@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Check, Folder, FolderOpen } from "lucide-react";
+import { ChevronDown, Check, Folder, FolderOpen } from "@/shared/icons/lucide";
 import { open as openDialog } from "@openbuddy/client/ipc";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";

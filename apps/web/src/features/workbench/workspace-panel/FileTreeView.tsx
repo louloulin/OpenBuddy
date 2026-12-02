@@ -181,7 +181,13 @@ function TreeNode({
         role="treeitem"
         aria-expanded={isDir ? isExpanded : undefined}
         aria-selected={isSelected}
+        tabIndex={0}
         onClick={handleClick}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          handleClick();
+        }}
         title={entry.path}
       >
         {isDir ? (

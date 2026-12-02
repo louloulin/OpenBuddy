@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Plus, RotateCcw, ShieldCheck } from "lucide-react";
+import { Plus, RotateCcw, ShieldCheck } from "@/shared/icons/lucide";
 import { securityPolicyGet, securityPolicySet, type SandboxPolicy } from "@openbuddy/client/api/approvals";
 import { useLocale } from "@/shared/i18n";
 

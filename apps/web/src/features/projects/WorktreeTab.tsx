@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { GitBranch, Plus, Trash2 } from "lucide-react";
+import { GitBranch, Plus, Trash2 } from "@/shared/icons/lucide";
 import { worktreeCreate, worktreeList, worktreeRemove, type WorktreeRow } from "@openbuddy/client/api/files";
 
 /**

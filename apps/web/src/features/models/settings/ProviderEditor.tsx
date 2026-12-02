@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, ExternalLink, Eye, EyeOff, Loader2, Zap } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, Eye, EyeOff, Loader2, Zap } from "@/shared/icons/lucide";
 import {
   providersFetchModels,
   providersSaveProvider,

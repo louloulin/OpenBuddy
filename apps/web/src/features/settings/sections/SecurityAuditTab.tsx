@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, ScrollText } from "lucide-react";
+import { Download, ScrollText } from "@/shared/icons/lucide";
 import { securityAuditList, type AuditEvent } from "@openbuddy/client/api/approvals";
 import { useLocale } from "@/shared/i18n";
 

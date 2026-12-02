@@ -11,7 +11,7 @@ import {
   X,
   Search as SearchIcon,
   ShieldCheck,
-} from "lucide-react";
+} from "@/shared/icons/lucide";
 import {
   marketplaceAction,
   marketplaceList,

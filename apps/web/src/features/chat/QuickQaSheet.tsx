@@ -4,7 +4,7 @@ import { useSessionStore } from "./state/session-store";
 import { useQuickQaStore } from "./state/quick-qa-store";
 import { Markdown } from "@openbuddy/markdown";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
-import { X } from "lucide-react";
+import { X } from "@/shared/icons/lucide";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 
 /**

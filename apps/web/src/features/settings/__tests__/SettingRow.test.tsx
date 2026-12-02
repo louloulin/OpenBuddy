@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), list: vi.fn() }));
 vi.mock("@openbuddy/client/api/model", () => ({ settingsAgentGet: mocks.get, settingsAgentSet: mocks.set }));
 vi.mock("@openbuddy/client/api/providers", async (orig) => ({ ...(await orig<object>()), providersList: mocks.list }));
 
-import { Info } from "lucide-react";
+import { Info } from "@/shared/icons/lucide";
 import { SettingGroup, SettingRow, SettingSwitch } from "../sections/shared";
 import { SettingsPanel } from "../SettingsPanel";
 import { PersonalizeSettingsPanel } from "../sections/PersonalizeSettingsPanel";

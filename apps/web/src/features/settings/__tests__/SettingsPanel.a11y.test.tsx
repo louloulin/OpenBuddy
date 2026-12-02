@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "@/shared/icons/lucide";
 import { SettingsPanel } from "../SettingsPanel";
 
 /**

@@ -15,7 +15,13 @@ vi.mock("@openbuddy/client/agent-client", async (importOriginal) => {
       return {
         root: "",
         categories: [{ id: "office", zh: "办公" }],
-        skills: [{ id: "weekly", name: "写周报", desc: "整理一周的工作", cat: "office", featured: true }],
+        skills: Array.from({ length: 10 }, (_, i) => ({
+          id: `skill-${i}`,
+          name: `技能${i}`,
+          desc: `示例技能 ${i}`,
+          cat: "office",
+          featured: true,
+        })),
       };
     }),
   };
@@ -55,5 +61,13 @@ describe("技能页首屏 (20261130-buddy B1-6)", () => {
     fireEvent.click(screen.getByRole("button", { name: /添加/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: /用对话创建/ }));
     expect(onGoHome).toHaveBeenCalled();
+  });
+
+  it("精选超过一屏时可以换一批", async () => {
+    render(<SkillsTab pills={null} />);
+    await screen.findByText("精选技能");
+    expect(screen.getByText("技能0")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "换一批" }));
+    expect(screen.getByText("技能8")).toBeInTheDocument();
   });
 });

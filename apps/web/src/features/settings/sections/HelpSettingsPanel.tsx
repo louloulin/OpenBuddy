@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivitySquare, ClipboardCopy, Download, ExternalLink, FolderOpen, RefreshCw, ScrollText, Stethoscope } from "lucide-react";
+import { ActivitySquare, ClipboardCopy, Download, ExternalLink, FolderOpen, RefreshCw, ScrollText, Stethoscope } from "@/shared/icons/lucide";
 import { agentDiagnose, agentSelfCheck, exportTextFile, saveFileDialog, type SelfCheckResponse } from "@openbuddy/client/agent-client";
 import { openPath } from "@openbuddy/client/api/files";
 import { logsList, logsRead, type LogEntry, type LogLevel, type LogList } from "@openbuddy/client/api/logs";

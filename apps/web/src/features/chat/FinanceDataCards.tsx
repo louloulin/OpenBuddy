@@ -1,5 +1,5 @@
 import { memo, useState } from "react";
-import { BarChart3, Copy, FileText } from "lucide-react";
+import { BarChart3, Copy, FileText } from "@/shared/icons/lucide";
 import { copyText } from "@openbuddy/platform/clipboard";
 import {
   FINANCE_DISCLAIMER,

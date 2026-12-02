@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, RefreshCw, X } from "lucide-react";
+import { Loader2, RefreshCw, X } from "@/shared/icons/lucide";
 import {
   providersFetchModels,
   THINKING_LABELS,

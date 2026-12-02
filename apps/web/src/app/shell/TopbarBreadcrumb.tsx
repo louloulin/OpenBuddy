@@ -1,4 +1,4 @@
-import { FolderIcon } from "lucide-react";
+import { FolderIcon } from "@/shared/icons/lucide";
 
 /**
  * 聊天页顶栏的面包屑 (WorkBuddy 对齐)：WorkBuddy 聊天页顶部是

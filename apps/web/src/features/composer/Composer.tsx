@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, type LucideIcon } from "lucide-react";
+import { ArrowUp, type LucideIcon } from "@/shared/icons/lucide";
 import { ModelRuntimeContext, ModelSelector, type ModelOption } from "../models/ModelSelector";
 import { ThumbImg } from "../../shared/ui/ThumbImg";
 import { ContextUsagePill } from "./ContextUsagePill";

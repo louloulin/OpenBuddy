@@ -1,6 +1,6 @@
 import { useAgentModelStore } from "@/features/models/state/agent-model-store";
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Shield } from "lucide-react";
+import { RefreshCw, Shield } from "@/shared/icons/lucide";
 import {
   agentsDefaultsGet,
   agentsDefaultsSave,

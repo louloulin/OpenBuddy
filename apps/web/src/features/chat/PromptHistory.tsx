@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { History } from "lucide-react";
+import { History } from "@/shared/icons/lucide";
 import type { ChatMessage } from "@/features/chat/state/session-store";
 import { baseName } from "@openbuddy/chat-core/user-text";
 

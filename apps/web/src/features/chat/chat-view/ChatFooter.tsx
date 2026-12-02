@@ -1,5 +1,5 @@
 import { agentFollowUp, agentSteer, type AgentMode } from "@openbuddy/client/agent-client";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown } from "@/shared/icons/lucide";
 import { Composer } from "../../composer/Composer";
 import { QueuePanel } from "../../composer/QueuePanel";
 import { usePiQueueStore } from "@/features/composer/state/pi-queue-store";
