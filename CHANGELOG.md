@@ -2,6 +2,14 @@
 
 > 以下历史版本保留原始记录。Electron 迁移尚未发布，当前 CI 仅生成审核安装包。
 
+## v1.2.4（2026-12-02）
+
+### 新功能
+- 自动更新新增 GitCode（国内）源：桌面稳定通道优先读取 GitCode Release 的 `latest.json`，失败自动回退 GitHub；发布流水线在 GitHub Release 之后把桌面/移动端安装包与 GitCode 版 `latest.json` 同步到 GitCode，并推送对应 tag（需配置 `GITCODE_TOKEN`）。
+
+### 优化
+- PPT 导出与 Deck 预览的版式优化。
+
 ## v1.2.3（2026-12-02）
 
 ### 优化
