@@ -109,6 +109,14 @@ const cellText = (value: unknown): string => {
 
 type SlideHead = Pick<PptxSlideSpec, "title" | "kicker" | "takeaway" | "speakerNotes">;
 
+/** Height of the blocks below a chart (including the GAP each reserve adds), so a chart can leave room for its notes instead of pushing them onto an empty page. */
+const trailingHeight = (blocks: readonly RefinedBlock[], from: number): number =>
+  blocks.slice(from).reduce((sum, block) => {
+    if (!block) return sum;
+    const caption = "caption" in block && typeof block.caption === "string" && block.caption ? CAPTION_H : 0;
+    return sum + blockHeight(block as PptxBlock) + caption + GAP;
+  }, 0);
+
 /** Free body space below which a page is left as it is (no stretching). */
 const FILL_MIN = 457_200;
 const TABLE_MAX_PT = 16;
@@ -241,7 +249,7 @@ class Cursor {
     this.page = null;
   }
 
-  private reserve(height: number, flexible = false): { page: NonNullable<Cursor["page"]>; y: number; height: number } {
+  private reserve(height: number, flexible = false, leave = 0): { page: NonNullable<Cursor["page"]>; y: number; height: number } {
     let page = this.open();
     const room = BODY_BOTTOM - this.y;
     if (height > room && this.y > BODY_TOP && (!flexible || room < 1_828_800)) {
@@ -249,7 +257,11 @@ class Cursor {
       page = this.open();
     }
     const available = BODY_BOTTOM - this.y;
-    const used = Math.floor(flexible ? Math.max(Math.min(available, height * 1.4), Math.min(height, available)) : Math.min(height, available));
+    // `leave` keeps room for the blocks after a flexible chart so they do not spill onto an empty page.
+    const usable = Math.max(0, available - leave);
+    const used = Math.floor(flexible
+      ? Math.max(Math.min(usable, height * 1.4), Math.min(height, usable))
+      : Math.min(height, available));
     const y = this.y;
     this.y += used + GAP;
     return { page, y, height: used };
@@ -326,7 +338,7 @@ class Cursor {
     this.source(sourceId);
   }
 
-  chart(block: ChartBlock): void {
+  chart(block: ChartBlock, following = 0): void {
     let categories = (Array.isArray(block.categories) ? block.categories : []).slice(0, PAGE_LIMITS.chartCategories).map((item) => stringOf(String(item), 60));
     const round = block.chartType === "pie" || block.chartType === "doughnut";
     let series = (Array.isArray(block.series) ? block.series : []).slice(0, round ? 1 : PAGE_LIMITS.chartSeries)
@@ -353,7 +365,12 @@ class Cursor {
     const caption = figure
       ? `图 ${figure}　${stringOf(block.title, 100)}${unitText}`
       : block.caption ? stringOf(block.caption, 200) : "";
-    const { page, y, height } = this.reserve(blockHeight(block) + (caption ? CAPTION_H : 0), true);
+    const natural = blockHeight(block) + (caption ? CAPTION_H : 0);
+    // Keep room for the blocks after the chart; a chart may shrink (down to a readable floor) to make
+    // room for its notes on the same page instead of pushing them onto an empty page.
+    const available = BODY_BOTTOM - this.y;
+    const leave = following > 0 && following + 1_600_000 <= available ? following : 0;
+    const { page, y, height } = this.reserve(natural, true, leave);
     this.charted = true;
     const chartH = caption ? Math.max(blockHeight(block), height - CAPTION_H) : height;
     const withX = block.chartType === "scatter"
@@ -538,9 +555,14 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
   const sources = new Set((Array.isArray(spec.sources) ? spec.sources : []).filter((source) => source && typeof source.id === "string").map((source) => source.id));
   const refine = refinementEnabled(spec);
   // #8: content-aware rewrite (refine.ts) before pagination; autoLayout: false keeps the plain layout.
-  const refined: Array<RefinedSlide | null> = rawSlides.map((item) => (item && typeof item === "object" ? (refine ? refineSlide(item, sources) : item) : null));
-  // §12.7 #9: a thin 「表」 slide followed by its same-topic 「图」 slide becomes one page, so the deck
-  // loses the half-empty pages without dropping content. Every entry keeps its original slide indices.
+  // §12.7 #9: decide merge pairs on the authored slides first, so a small table that refine would turn
+  // into cards can stay a table and be merged with its same-topic chart.
+  const authored = rawSlides.map((item) => (item && typeof item === "object" ? (item as unknown as RefinedSlide) : null));
+  const authoredEntries = compactSlides(authored);
+  const keepTables = new Set(authoredEntries.flatMap((entry) => (entry.indexes.length > 1 ? [entry.indexes[0]!] : [])));
+  const refined: Array<RefinedSlide | null> = rawSlides.map((item, index) => (item && typeof item === "object" ? (refine ? refineSlide(item, sources, { keepTables: keepTables.has(index) }) : item) : null));
+  // A thin 「表」 slide followed by its same-topic 「图」 slide becomes one page, so the deck loses the
+  // half-empty pages without dropping content. Every entry keeps its original slide indices.
   const entries = compactSlides(refined);
   const slides: Array<RefinedSlide | null> = entries.map((entry) => entry.slide);
   const points = refine ? sectionPoints(rawSlides) : new Map<number, string[]>();
@@ -613,7 +635,7 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
     const blocks = Array.isArray(item.blocks) ? item.blocks.slice(0, PAGE_LIMITS.blocks) : [];
     const legacy = Array.isArray(item.bullets) ? item.bullets : [];
     if (legacy.length) cursor.bullets(legacy);
-    for (const block of blocks) {
+    for (const [blockIndex, block] of blocks.entries()) {
       if (!block || typeof block !== "object") continue;
       switch (block.kind) {
         case "bullets": cursor.bullets(Array.isArray(block.items) ? block.items : []); break;
@@ -621,7 +643,7 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
         case "note": cursor.note(String(block.text ?? ""), block.tone in NOTE_LABEL ? block.tone : "disclaimer"); break;
         case "table": cursor.table(block); break;
         case "kpi": cursor.kpi(block.items, block.sourceId); break;
-        case "chart": cursor.chart(block); break;
+        case "chart": cursor.chart(block, trailingHeight(blocks, blockIndex + 1)); break;
         case "image": cursor.image(block); break;
         case "mermaid": cursor.mermaid(block, palette); break;
         case "cards": cursor.cards(block); break;

@@ -80,7 +80,9 @@ describe("报告规格预览 DeckPreview (P2-2, D-3/D-4/D-5)", () => {
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getByText(/来源：《3D打印产业分析报告》/)).toBeInTheDocument();
 
-    fireEvent.click(thumb("环节毛利率曲线（微笑曲线）"));
+    // §12.7 #9: the thin table and its same-topic chart share one page (table above, chart below).
+    fireEvent.click(thumb("产业链各环节毛利率"));
+    expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "环节毛利率（%）" })).toBeInTheDocument();
     expect(document.querySelector(".deck-chart polyline")).not.toBeNull();
 
@@ -233,6 +235,30 @@ describe("D-13P 每页密度 / 证据 / 缺口 / 口径条与图表编号", () =
     expect(pageThumb.className).toContain("deck-thumb--gap");
     // 「图 n-m」图表编号随 caption 画在图表下方（与导出口径一致）。
     expect(screen.getByText("图 2-1 产量结构")).toBeInTheDocument();
+  });
+
+  it("合并页把两张原始 slide 的证据合并计数", () => {
+    const merged = {
+      schemaVersion: 1, title: "合并样例", asOf: "2026-12-01", theme: "business",
+      sources: [{ id: "s1", name: "来源甲", asOf: "2026-11" }],
+      slides: [
+        { title: "区域规模", layout: "table", evidenceIds: ["s1", "dataset:a"], blocks: [{ kind: "table", headers: ["区域", "2022", "2023", "2024", "占比"], rows: [["华东", "1", "2", "3", "40%"], ["华南", "2", "3", "4", "35%"], ["华北", "3", "4", "5", "25%"]] }] },
+        { title: "区域规模走势", layout: "chart", evidenceIds: ["regionalScale:b"], blocks: [{ kind: "chart", chartType: "column", title: "区域规模", categories: ["2023", "2024"], series: [{ name: "规模", values: [100, 120] }] }] },
+      ],
+    };
+    const text = JSON.stringify(merged);
+    const pages = planDeck(parseDeckSpec(text).spec!).pages;
+    expect(pages.some((page) => page.slides?.length === 2)).toBe(true);
+    render(<DeckPreview text={text} />);
+    fireEvent.click(thumb("区域规模"));
+    expect(screen.getByTestId("deck-meta-evidence")).toHaveTextContent("证据 3");
+    const panel = screen.getByRole("complementary", { name: "质检" });
+    expect(within(panel).getByText("产业数据集 · a")).toBeInTheDocument();
+    expect(within(panel).getByText("区域规模 · b")).toBeInTheDocument();
+    // One merged page replaces the chart slide's own page.
+    expect(screen.queryByRole("button", { name: /区域规模走势/ })).toBeNull();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "区域规模" })).toBeInTheDocument();
   });
 
   it("上游字段未到货时显示占位，不写死假数据", () => {

@@ -17,7 +17,6 @@ export interface CompactEntry {
 }
 
 type TableBlock = Extract<RefinedBlock, { kind: "table" }>;
-type ChartBlock = Extract<RefinedBlock, { kind: "chart" }>;
 
 const blocksOf = (slide: RefinedSlide): readonly RefinedBlock[] => (Array.isArray(slide.blocks) ? slide.blocks : []);
 const hasKind = (slide: RefinedSlide, kind: string): boolean => blocksOf(slide).some((block) => Boolean(block) && block.kind === kind);

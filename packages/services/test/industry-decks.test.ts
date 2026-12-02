@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { readWorkBuddyZip } from "../src/agents/workbuddy";
 import { buildPptx, deckSpecToXlsx, type PptxSpec } from "../src/office/index";
+import { planDeckPages } from "../src/office/pages";
 
 /**
  * P2-6 跨仓 DeckSpec 快照（upup: packages/pi-investment-analysis/test/fixtures/）：
@@ -35,8 +36,8 @@ describe("跨仓 DeckSpec 快照（产业 / 企业 / 政策）", () => {
     it(`${kind}：导出的 pptx 可解包，页数与规格一致`, async () => {
       const files = readWorkBuddyZip(Buffer.from(await buildPptx(spec)));
       expect(files.has("ppt/presentation.xml")).toBe(true);
-      // 物理页数不少于规格页数（表格可拆页）。
-      expect(slideXml(files).length).toBeGreaterThanOrEqual(spec.slides.length);
+      // D-3 contract: PPTX page count == planDeckPages (compact.ts may merge a thin table + chart page).
+      expect(slideXml(files).length).toBe(planDeckPages(spec, { imageAvailable: () => false }).pages.length);
       const all = [...files.entries()].map(([, value]) => new TextDecoder().decode(value)).join("\n");
       expect(all).toContain(spec.slides[0]!.title);
       expect(all).toContain(spec.title);
@@ -67,4 +68,26 @@ describe("跨仓 DeckSpec 快照（产业 / 企业 / 政策）", () => {
       expect(names.some((name) => name === "来源" || name === "其他表格与图表数据")).toBe(true);
     });
   }
+
+  it("合并薄页（§12.7 #9）：页数下降、合页仍含表与图、没有孤立的（续）页", () => {
+    // Measured on the three snapshots: 39→38, 71→65, 37→34.
+    const expected = { industry: 38, company: 65, policy: 34 } as const;
+    for (const [kind, spec] of Object.entries(decks)) {
+      const plan = planDeckPages(spec, { imageAvailable: () => false });
+      expect(plan.pages.length, kind).toBe(expected[kind as keyof typeof expected]);
+      // Fewer than the pre-compaction pages (slides + agenda + any table continuation), never more than slides.
+      expect(plan.pages.length, kind).toBeLessThan(spec.slides.length + (spec.agenda === true ? 1 : 0));
+      expect(plan.pages.length, kind).toBeLessThanOrEqual(spec.slides.length);
+      const merged = plan.pages.filter((page) => (page.slides?.length ?? 0) > 1);
+      expect(merged.length, kind).toBeGreaterThan(0);
+      for (const page of merged) {
+        expect(page.slides).toHaveLength(2);
+        expect(page.slides![1]).toBe(page.slides![0]! + 1);
+        expect(page.items.map((item) => item.kind), kind).toEqual(expect.arrayContaining(["table", "chart"]));
+      }
+      // Content is not lost: every chart block still has a chart item somewhere in the plan.
+      const chartBlocks = spec.slides.flatMap((slide) => slide.blocks ?? []).filter((block) => block.kind === "chart").length;
+      expect(plan.pages.flatMap((page) => page.items).filter((item) => item.kind === "chart").length, kind).toBe(chartBlocks);
+    }
+  });
 });

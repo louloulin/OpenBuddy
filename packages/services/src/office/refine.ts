@@ -184,12 +184,14 @@ const toKpi = (table: CleanTable): Extract<PptxBlock, { kind: "kpi" }> | null =>
 const COMPARE_TITLE = /对比|比较|vs|VS|差异/;
 
 /** Table → cards / KPI / comparison when it is small enough to read better that way; otherwise a clean table. */
-const refineTable = (block: TableBlock, slide: PptxSlideSpec, sources: ReadonlySet<string>, appendix: boolean): RefinedBlock[] => {
+const refineTable = (block: TableBlock, slide: PptxSlideSpec, sources: ReadonlySet<string>, appendix: boolean, keepTable = false): RefinedBlock[] => {
   const table = cleanTable(block, sources);
   const plain: TableBlock = {
     kind: "table", headers: table.headers, rows: table.rows,
     ...(table.caption ? { caption: table.caption } : {}), ...(table.sourceId ? { sourceId: table.sourceId } : {}),
   };
+  // keepTable: the caller will merge this table with its chart, so keep it a table (still translated / cleaned).
+  if (keepTable) return [plain];
   const meta = { ...(table.caption ? { caption: table.caption } : {}), ...(table.sourceId ? { sourceId: table.sourceId } : {}) };
   const fits = table.rows.every((row) => row.every((cell) => text(cell).length <= MAX_CARD_CELL));
   if (appendix || !table.rows.length || !fits) return [plain];
@@ -234,8 +236,14 @@ const summaryCards = (items: readonly unknown[]): CardItem[] | null => {
   return cards;
 };
 
+/** Options for refineSlide. */
+export interface RefineOptions {
+  /** Keep a small table as a table instead of converting it to cards / KPI (used when compact.ts merges it with its chart). */
+  readonly keepTables?: boolean;
+}
+
 /** One slide, rewritten. Section and cover slides only get their text translated. */
-export const refineSlide = (slide: PptxSlideSpec, sources: ReadonlySet<string>): RefinedSlide => {
+export const refineSlide = (slide: PptxSlideSpec, sources: ReadonlySet<string>, options: RefineOptions = {}): RefinedSlide => {
   const title = zh(slide.title);
   const takeaway = typeof slide.takeaway === "string" ? zh(slide.takeaway) : slide.takeaway;
   const blocks = Array.isArray(slide.blocks) ? slide.blocks : [];
@@ -247,7 +255,7 @@ export const refineSlide = (slide: PptxSlideSpec, sources: ReadonlySet<string>):
     if (!block || typeof block !== "object") continue;
     switch (block.kind) {
       case "table":
-        out.push(...(structural ? [block] : refineTable(block, slide, sources, appendix)));
+        out.push(...(structural ? [block] : refineTable(block, slide, sources, appendix, options.keepTables)));
         break;
       case "bullets": {
         const items = Array.isArray(block.items) ? block.items : [];
