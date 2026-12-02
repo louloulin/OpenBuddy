@@ -19,8 +19,8 @@ describe("FeatureRegistry (pii W0.2)", () => {
   it("entries whose requires are unmet do not render in the sidebar or the 更多 menu", async () => {
     const primary = navItems(FEATURES, desktop, "primary");
     const more = navItems(FEATURES, desktop, "more");
-    expect(labels(primary)).toEqual(["专家·技能·连接器", "自动化", "资料库", "项目"]); // 资料库 lights up: memory_list is a contract command since W5.1; 自动化 since W4
-    expect(labels(more)).toEqual(["应用", "我的文件", "知识库", "用量统计", "发现", "进化中心", "通知渠道", "灵感", "策略设置"]);
+    expect(labels(primary)).toEqual(["专家·技能·连接器", "自动化", "资料库", "项目", "发现"]); // 资料库 lights up: memory_list is a contract command since W5.1; 自动化 since W4; 发现 is the embedded KB (20261201-kb)
+    expect(labels(more)).toEqual(["应用", "我的文件", "知识库", "用量统计", "场景", "进化中心", "通知渠道", "灵感", "策略设置"]);
     const user = userEvent.setup();
     render(<Sidebar onNewSession={vi.fn()} onSelect={vi.fn()} onNavigate={vi.fn()} onOpenSettings={vi.fn()} onToggleCollapse={vi.fn()} onToggleWorkspace={vi.fn()} onOpenSearch={vi.fn()} onPlaceholder={vi.fn()} activeNav="" nav={primary} moreItems={more} />);
     for (const label of ["助理", "技能与 MCP"]) expect(screen.queryByText(label)).toBeNull();
@@ -34,7 +34,7 @@ describe("FeatureRegistry (pii W0.2)", () => {
 
   it("entries light up by themselves when the host starts serving their commands", () => {
     const later = snapshot([...COMMANDS, "automations_snapshot", "memory_list", "memory_rewrite", "agents_list", "experts_load"], ["agent://plan"]);
-    expect(labels(navItems(FEATURES, later, "primary"))).toEqual(["专家·技能·连接器", "自动化", "资料库", "项目"]);
+    expect(labels(navItems(FEATURES, later, "primary"))).toEqual(["专家·技能·连接器", "自动化", "资料库", "项目", "发现"]);
     expect(settingsSections(FEATURES, later).map((s) => s.id)).toContain("memory");
     expect(isAvailable(capabilityFeature("plan-panel"), later)).toBe(true);
     expect(isAvailable(capabilityFeature("experts-catalog"), later)).toBe(true);
@@ -68,7 +68,8 @@ describe("FeatureRegistry (pii W0.2)", () => {
 
   it("returns false while loading and never shows offline entries", () => {
     const loading = snapshot([...COMMANDS], [], "loading");
-    expect(navItems(FEATURES, loading, "primary")).toEqual([]);
+    // 发现 is a pure iframe (requires: []), so it lights up even before the host answers.
+    expect(labels(navItems(FEATURES, loading, "primary"))).toEqual(["发现"]);
     // 灵感 is online since W2.8 (static cards, no host command); 通知渠道 needs the host's
     // channel commands (W4.6), so it stays dark while the capabilities are still loading.
     expect(labels(navItems(FEATURES, loading, "more"))).toEqual(["应用", "用量统计", "灵感", "策略设置"]);

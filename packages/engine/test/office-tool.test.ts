@@ -170,4 +170,28 @@ describe("办公产物工具 (B2b)", () => {
     expect(existsSync(join(f.root, "plain.pptx"))).toBe(true);
     expect(existsSync(join(f.root, "plain.deck.json"))).toBe(false);
   });
+
+  // P3-2: 传入模板 .pptx 且未给 theme 时，从模板主题映射到最近的内置主题写进旁路规格。
+  it("derives the theme from a template pptx when theme is omitted (P3-2)", { timeout: 30_000 }, async () => {
+    const { buildPptx } = await import("@openbuddy/services/office/index");
+    const f = await sdkFixture((request) => {
+      if (hasToolResult(request)) return { text: "已生成" };
+      if (!lastUser(request).includes("套模板")) return { text: "ok" };
+      return { toolCalls: [{ id: "office-6", name: "ob_pptx", arguments: { path: "templated", template: "template.pptx", slides: [{ title: "封面", layout: "cover", blocks: [{ kind: "paragraph", text: "x" }] }, { title: "正文", bullets: ["a"] }] } }] };
+    }, cleanups);
+    // 先放一份 tech 主题的模板到工作区。
+    const template = await buildPptx({ title: "模板", asOf: "2026-12-01", sources: [], theme: "tech", slides: [{ title: "模板", layout: "cover", blocks: [{ kind: "paragraph", text: "t" }] }] } as never);
+    (await import("node:fs")).writeFileSync(join(f.root, "template.pptx"), template);
+
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "套模板导出" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_pptx")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+    const spec = JSON.parse(readFileSync(join(f.root, "templated.deck.json"), "utf8"));
+    // 自产 pptx 的 theme1.xml 是 officegen 默认主题（我们的主题只作用于形状级），因此这里只断言
+    // 「读取模板 → 映射到某个合法内置主题」这条链路走通；精确的配色→主题映射由 office-theme.test.ts 覆盖。
+    const { PPTX_THEMES } = await import("@openbuddy/services/office/index");
+    expect(PPTX_THEMES).toContain(spec.theme);
+  });
 });

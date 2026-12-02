@@ -15,8 +15,8 @@ import {
 } from "./layout.js";
 import { arrowSteps, type CardItem, type RefinedBlock, type RefinedSlide, refineSlide, refinementEnabled, translateEnums } from "./refine.js";
 import {
-  type ChainPlan, chainLayout, type DiagramPlan, flowChain, flowGraph, layoutFlowGraph, layoutSankey, mermaidTable,
-  sankeyFlow, stringOf, type TimelinePlan, timelineLayout,
+  type ChainPlan, chainLayout, type DiagramPlan, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey,
+  mermaidTable, sankeyFlow, stringOf, type TimelinePlan, timelineLayout,
 } from "./diagram.js";
 import { scatterXValues } from "./chart-xml.js";
 
@@ -38,7 +38,7 @@ export type PageItem =
   | { kind: "chart"; y: number; h: number; block: ChartBlock; categories: string[]; series: Array<{ name: string; values: number[]; x?: number[] }>; caption: string; figure?: string }
   | { kind: "image"; y: number; h: number; path: string; alt: string }
   | { kind: "chain"; y: number; h: number; plan: ChainPlan; caption: string }
-  | { kind: "diagram"; y: number; h: number; plan: DiagramPlan; caption: string; diagram: "graph" | "sankey" }
+  | { kind: "diagram"; y: number; h: number; plan: DiagramPlan; caption: string; diagram: "graph" | "sankey" | "funnel" }
   | { kind: "timeline"; y: number; h: number; plan: TimelinePlan; caption: string }
   | { kind: "agenda"; y: number; h: number; titles: string[]; columns: number; perColumn: number; plan: AgendaPlan; descriptions: string[] }
   /** #8 refined blocks (refine.ts): card grid, two-column comparison, conclusion cards, step chain. */
@@ -117,12 +117,12 @@ const stretchTable = (item: Extract<PageItem, { kind: "table" }>, room: number):
     const rows = item.rows.map((row) => tableRowHeight(row, columnWidth, pt));
     const natural = headerH + rows.reduce((sum, h) => sum + h, 0);
     if (natural > room) continue;
-    // Spread what is left over the rows, at most 1.8x each (2.5x for tables of up to three rows) so short
-    // tables do not turn into stripes.
+    // Spread only a little of the leftover over the rows: padding rows 1.5–2.5x turned sparse tables into
+    // giant empty cells. Keep rows close to natural height; the spare becomes balanced whitespace instead.
     const extra = Math.floor((room - natural) / Math.max(1, rows.length + 1));
-    const growth = rows.length <= 3 ? 1.5 : 0.8;
+    const growth = rows.length <= 3 ? 0.32 : 0.2;
     const rowHeights = rows.map((h) => h + Math.min(extra, Math.floor(h * growth)));
-    const header = headerH + Math.min(extra, Math.floor(headerH * 0.4));
+    const header = headerH + Math.min(extra, Math.floor(headerH * 0.25));
     const h = header + rowHeights.reduce((sum, value) => sum + value, 0);
     return { ...item, fontPt: pt, headerH: header, rowHeights, h };
   }
@@ -161,20 +161,26 @@ class Cursor {
     stretchable.sort((a, b) => page.items.indexOf(a) - page.items.indexOf(b));
     if (free < FILL_MIN || !stretchable.length) return;
     const solo = stretchable.length === 1;
+    // 拉伸总量预算：任何一页的所有增长之和不得超过「正文底 − 拉伸前内容底」，保证不越界 / 不压页脚
+    // （拉伸会把后续内容整体下移，必须统一受此上限约束）。
+    const initialBottom = Math.max(...page.items.map((item) => item.y + item.h));
+    let budget = Math.max(0, BODY_BOTTOM - initialBottom);
     let shift = 0;
     let left = stretchable.length;
     page.items = page.items.map((item) => {
       const moved = shift ? { ...item, y: item.y + shift } as PageItem : item;
       if (!stretchable.includes(item)) return moved;
-      const share = Math.floor(free / left);
+      const share = Math.min(Math.floor(free / left), budget);
       left -= 1;
       let next: PageItem = moved;
       switch (moved.kind) {
         case "cards": {
-          // D-9: a single short row of ≤4 cards becomes full-width stacked bands that fill the body.
+          // D-9: a single short row of ≤4 cards becomes full-width stacked bands; 但给高度设上限，
+          // 几张稀疏卡片不要被撑成整屏高（撑满反而更空）。剩余空白交给居中处理。
           const room = BODY_BOTTOM - moved.y;
-          let plan = cardsLayout(moved.cards, moved.h + share);
-          if (solo && moved.plan.columns > 1 && moved.cards.length <= 4 && plan.height < room * 0.6) plan = stackCardsLayout(moved.cards, room);
+          const target = solo ? Math.min(moved.h + share, 2_400_000) : moved.h + share;
+          let plan = cardsLayout(moved.cards, target);
+          if (solo && moved.plan.columns > 1 && moved.cards.length <= 4 && plan.height < room * 0.6) plan = stackCardsLayout(moved.cards, Math.min(target, room));
           next = { ...moved, plan, h: plan.height };
           break;
         }
@@ -190,6 +196,7 @@ class Cursor {
       const grown = Math.max(0, next.h - moved.h);
       shift += grown;
       free -= grown;
+      budget = Math.max(0, budget - grown);
       return next;
     });
     this.y += shift;
@@ -200,11 +207,13 @@ class Cursor {
     this.fill();
     // D-9 版式打磨: a page that is only a flow / timeline sits centred in the body instead of clinging to the top.
     const flow = this.page.items.length && this.page.items.some((item) => item.kind === "chain" || item.kind === "steps" || item.kind === "timeline" || item.kind === "diagram");
-    const solid = this.page.items.some((item) => item.kind === "table" || item.kind === "chart" || item.kind === "image");
-    if (flow && !solid && this.page.items.length) {
+    const solid = this.page.items.some((item) => item.kind === "table" || item.kind === "chart" || item.kind === "image" || item.kind === "cards" || item.kind === "compare" || item.kind === "summary" || item.kind === "kpi");
+    // 流程图/时间轴，以及孤立的数据页（表格 / 图表 + 说明）：把正文区剩余空白上下平分，消除头重脚轻。
+    if (this.page.items.length && (flow || solid)) {
       const bottom = Math.max(...this.page.items.map((item) => item.y + item.h));
       const spare = BODY_BOTTOM - bottom;
       if (spare > FILL_MIN) {
+        // 平分后底边 = bottom + spare/2 ≤ BODY_BOTTOM，绝不会压到页脚。
         const shift = Math.floor(spare / 2);
         this.page.items = this.page.items.map((item) => ({ ...item, y: item.y + shift }));
       }
@@ -416,6 +425,14 @@ class Cursor {
       const { page, y } = this.reserve(sankeyPlan.height + CAPTION_H);
       page.items.push({ kind: "diagram", y, h: sankeyPlan.height, plan: sankeyPlan, caption, diagram: "sankey" });
       this.table({ kind: "table", headers: ["来源", "去向", "数值"], rows: sankey.links.map((link) => [link.from, link.to, link.raw]), caption: "桑基图数据" });
+      return;
+    }
+    const funnel = funnelFlow(block.source);
+    const funnelPlan = funnel && layoutFunnel(funnel, palette);
+    if (funnel && funnelPlan) {
+      const { page, y } = this.reserve(funnelPlan.height + CAPTION_H);
+      page.items.push({ kind: "diagram", y, h: funnelPlan.height, plan: funnelPlan, caption, diagram: "funnel" });
+      this.table({ kind: "table", headers: ["阶段", "数值"], rows: funnel.map((stage) => [stage.label, stage.value]), caption: "漏斗数据" });
       return;
     }
     const table = mermaidTable(block.source);

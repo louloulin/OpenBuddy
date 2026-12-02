@@ -27,8 +27,17 @@ await writeFile(new URL('preload.cjs', out), preload.replace('/* COMMANDS */ []'
 const indexURL = new URL('../../../dist/index.html', import.meta.url);
 try {
   let html = await readFile(indexURL, 'utf8');
-  // Same policy as apps/desktop/src/main/index.ts; only artifact previews (ob-preview://, sandboxed) may be framed.
-  const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src ob-preview:";
+  // 20261201-kb：frame-src 必须放行在线知识库「发现」的 origin，并与
+  // packages/protocol/src/knowledge-base.ts 保持同一来源，避免两处漂移。
+  let kbOrigin = 'https://aiwork-next.000878.xyz';
+  try {
+    const kbSource = await readFile(new URL('../../../packages/protocol/src/knowledge-base.ts', import.meta.url), 'utf8');
+    const match = kbSource.match(/KNOWLEDGE_BASE_URL\s*=\s*"([^"]+)"/);
+    if (match) kbOrigin = new URL(match[1]).origin;
+  } catch { /* keep default */ }
+  // Same policy as apps/desktop/src/main/index.ts; artifact previews (ob-preview://, sandboxed)
+  // and the embedded knowledge base may be framed.
+  const policy = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src ob-preview: ${kbOrigin};`;
   const tag = `<meta http-equiv="Content-Security-Policy" content="${policy}" />`;
   const next = html.includes('http-equiv="Content-Security-Policy"')
     ? html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, tag)

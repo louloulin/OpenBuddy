@@ -75,6 +75,25 @@ const variety: PptxSpec = {
 };
 
 describe("planDeckPages 与 buildPptx 同口径 (D-3)", () => {
+  it("funnel mermaid 出 diagram 项与数据表，预览与导出一致 (P3-4)", async () => {
+    const spec = {
+      title: "转化漏斗",
+      asOf: "2026-12-01",
+      sources: [],
+      slides: [
+        { title: "封面", layout: "cover", blocks: [{ kind: "paragraph", text: "漏斗" }] },
+        { title: "获客转化", layout: "content", blocks: [{ kind: "mermaid", source: "funnel\n潜在客户: 1000\n意向: 600\n成交: 120", caption: "转化漏斗" }] },
+      ],
+    } as PptxSpec;
+    const plan = planDeckPages(spec, { imageAvailable: () => false });
+    compare(plan.pages, await slidesOf(spec));
+    const all = plan.pages.flatMap((page) => page.items);
+    const diagram = all.find((item) => item.kind === "diagram" && (item as { diagram?: string }).diagram === "funnel");
+    expect(diagram).toBeTruthy();
+    expect((diagram as { plan: { boxes: unknown[] } }).plan.boxes).toHaveLength(3);
+    expect(all.some((item) => item.kind === "table")).toBe(true);
+  });
+
   it("industry fixture: same page count, tables and charts per page", async () => {
     const plan = planDeckPages(industryDeck, { imageAvailable: () => false });
     compare(plan.pages, await slidesOf(industryDeck));

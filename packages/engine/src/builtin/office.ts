@@ -18,6 +18,27 @@ export const DOCX_TOOL = "ob_docx";
 export const XLSX_TOOL = "ob_xlsx";
 export const PPTX_TOOL = "ob_pptx";
 
+/**
+ * P3-2: 从模板 .pptx 读主题并映射到最近的内置主题。模板不可读或没有主题时返回 undefined
+ * （调用方回落到默认 business）。只读 `ppt/theme/theme1.xml`，不合并版式 / 母版。
+ */
+function templateTheme(cwd: string, raw: unknown): string | undefined {
+  if (typeof raw !== "string" || !raw.trim()) return undefined;
+  try {
+    const root = realpathSync(cwd);
+    const file = realpathSync(resolve(root, raw));
+    const inside = relative(root, file);
+    if (!inside || inside.startsWith("..") || isAbsolute(inside)) return undefined;
+    const files = readWorkBuddyZip(readFileSync(file));
+    const xml = files.get("ppt/theme/theme1.xml");
+    if (!xml) return undefined;
+    const result = readPptxTheme(new TextDecoder().decode(xml));
+    return result.ok ? result.nearest : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const PATH_MAX = 4096;
 const FILE_MAX = 40 * 1024 * 1024;
 
@@ -123,6 +144,7 @@ const PPTX_PARAMETERS = {
     asOf: { type: "string", description: "Data cut-off date shown on the cover (YYYY-MM-DD)." },
     schemaVersion: { type: "number", description: "Accepted so an UpUp DeckSpec can be passed through unchanged." },
     theme: { type: "string", enum: [...PPTX_THEMES], description: "Visual theme: business (navy), tech (dark cover, cyan), academic (burgundy), minimal (black/white). Adds a coloured cover and section slides, accent bars, page numbers and KPI cards. Omit for the plain layout." },
+    template: { type: "string", description: "Optional existing .pptx template path (workspace-relative). Its theme colors/fonts are read and mapped to the closest built-in theme; used only when `theme` is omitted. Reads the theme only — no layout/master merge." },
     agenda: { type: "boolean", description: "Insert a 目录 slide listing the section slides after the cover (needs at least two layout=section slides)." },
     autoLayout: { type: "boolean", description: "Default true: small tables render as cards / KPI cards / two-column comparisons, \"A → B → C\" paragraphs as step chains, 结论 bullets (「名称：判断」) as conclusion cards. Set false to keep every block exactly as given." },
     navigation: { type: "boolean", description: "Insert a chapter navigation page before each layout=section slide, highlighting the chapter it introduces (needs at least two sections)." },
@@ -371,13 +393,15 @@ export function createOfficeExtension({ engine, sessionId, cwd, checkpointSource
       async execute(toolCallId: string, params: unknown) {
         const value = (params ?? {}) as Record<string, unknown>;
         const path = targetPath(cwd, value.path, ".pptx");
+        // P3-2: 没显式给 theme 时，从模板 .pptx 读主题并映射到最接近的内置主题（只读主题，不合并母版）。
+        const theme = typeof value.theme === "string" ? value.theme : templateTheme(cwd, value.template);
         const bytes = await buildPptx(
           {
             ...(typeof value.title === "string" ? { title: value.title } : {}),
             ...(typeof value.subtitle === "string" ? { subtitle: value.subtitle } : {}),
             ...(typeof value.asOf === "string" ? { asOf: value.asOf } : {}),
             ...(Array.isArray(value.sources) ? { sources: value.sources as never } : {}),
-            ...(typeof value.theme === "string" ? { theme: value.theme as never } : {}),
+            ...(theme ? { theme: theme as never } : {}),
             ...(typeof value.agenda === "boolean" ? { agenda: value.agenda } : {}),
             ...(typeof value.autoLayout === "boolean" ? { autoLayout: value.autoLayout } : {}),
             ...(typeof value.navigation === "boolean" ? { navigation: value.navigation } : {}),
@@ -387,7 +411,7 @@ export function createOfficeExtension({ engine, sessionId, cwd, checkpointSource
           },
           { resolveImage: (raw) => workspaceImage(cwd, raw) },
         );
-        const deck = pptxDeckSidecar(value, path);
+        const deck = pptxDeckSidecar(theme ? { ...value, theme } : value, path);
         const sidecar = deck ? { path: deckSidecarPath(path), bytes: new TextEncoder().encode(`${JSON.stringify(deck, null, 2)}\n`) } : undefined;
         return write(toolCallId, path, bytes, "pptx", sidecar);
       },

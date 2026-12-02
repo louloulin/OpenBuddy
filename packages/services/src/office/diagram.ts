@@ -329,6 +329,58 @@ export interface DiagramPlan {
   readonly lines: { x1: number; y1: number; x2: number; y2: number; arrow?: boolean; size: number; color: string }[];
 }
 
+export interface FunnelStage {
+  readonly label: string;
+  readonly value: number;
+}
+
+/**
+ * P3-4 漏斗：解析 `funnel` 块（首行 `funnel`，其后每行 `阶段: 数值`），至少 2 个正数阶段。
+ * 用于流程转化率、产业链环节产值递减这类「上一层 → 下一层收窄」的数据。
+ */
+export const funnelFlow = (source: string): FunnelStage[] | null => {
+  const lines = mermaidLines(source);
+  if (!lines[0]?.toLowerCase().startsWith("funnel")) return null;
+  const stages: FunnelStage[] = [];
+  for (const line of lines.slice(1)) {
+    const match = /^(.+?)\s*[:：]\s*(-?[\d,]+(?:\.\d+)?)\s*$/.exec(line.trim());
+    if (!match) continue;
+    const value = Number(match[2]!.replace(/,/g, ""));
+    if (!Number.isFinite(value) || value <= 0) continue;
+    stages.push({ label: nodeText(match[1]!.trim()), value });
+  }
+  return stages.length >= 2 ? stages.slice(0, 8) : null;
+};
+
+/**
+ * 漏斗布局：中心对齐、宽度随数值递减的堆叠圆角条，自上而下读。复用 DiagramPlan，
+ * 所以 pptx 与预览用同一套 boxes 绘制（无需新形状类型）。
+ */
+export const layoutFunnel = (stages: readonly FunnelStage[], palette: Palette): DiagramPlan | null => {
+  if (stages.length < 2) return null;
+  const max = Math.max(...stages.map((stage) => stage.value));
+  if (!(max > 0)) return null;
+  const gap = 82_296;
+  const rows = stages.length;
+  const rowH = Math.min(640_080, Math.floor((DIAGRAM_MAX_H - (rows - 1) * gap) / rows));
+  if (rowH < 365_760) return null;
+  const height = rows * rowH + (rows - 1) * gap;
+  const usable = BODY_W;
+  const minW = 1_371_600;
+  const boxes = stages.map((stage, index) => {
+    const ratio = stage.value / max;
+    const w = Math.max(minW, Math.round(usable * ratio));
+    const x = MARGIN + Math.round((usable - w) / 2);
+    const y = index * (rowH + gap);
+    return {
+      x, y, w, h: rowH,
+      text: `${stage.label}  ${stage.value.toLocaleString("en-US")}`,
+      style: { shape: "roundRect", font_size: 14, fill: index % 2 === 0 ? palette.soft : palette.rowAlt, line: palette.accent, line_size: 1, align: "center", bodyProp: { anchor: "ctr", autoFit: false } },
+    };
+  });
+  return { height, boxes, lines: [] };
+};
+
 /** Whether the segment passes through the interior of the box (Liang–Barsky clipping). */
 export const segmentHitsBox = (x1: number, y1: number, x2: number, y2: number, box: { x: number; y: number; w: number; h: number }): boolean => {
   const [left, top, right, bottom] = [box.x + 1, box.y + 1, box.x + box.w - 1, box.y + box.h - 1];

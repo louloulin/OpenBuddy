@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PptxBlock, PptxChartType, PptxLayout, PptxSlideSpec, PptxSpec, PptxTheme } from "@openbuddy/services/office/index";
 import { COLOR } from "@openbuddy/services/office/layout";
-import { flowChain, flowGraph, layoutFlowGraph, layoutSankey, mermaidTable, sankeyFlow } from "@openbuddy/services/office/diagram";
+import { flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, mermaidTable, sankeyFlow } from "@openbuddy/services/office/diagram";
 import { NOTE_LABEL, planDeckPages, type DeckPlan, type NoteTone, type PlannedPage } from "@openbuddy/services/office/pages";
 import { DeckSlide, type SlideSource } from "./DeckSlide";
 import { MermaidView } from "./MermaidView";
@@ -379,6 +379,8 @@ function useFallbackDiagrams(spec: DeckSpec | null, plan: DeckPlan | null, page:
       if (graph && layoutFlowGraph(graph, plan.palette)) return true;
       const sankey = sankeyFlow(source);
       if (sankey && layoutSankey(sankey, plan.palette)) return true;
+      const funnel = funnelFlow(source);
+      if (funnel && layoutFunnel(funnel, plan.palette)) return true;
       return mermaidTable(source) !== null;
     };
     return (spec.slides[page.slide]?.blocks ?? []).flatMap((block) => (block.kind === "mermaid" && !native(block.source) ? [block.source] : []));

@@ -21,6 +21,8 @@ import type { HostShell } from '@openbuddy/kernel';
 import { NATIVE_COMMANDS, DESKTOP_EVENTS } from '../native/index.js';
 import { PREVIEW_SCHEME, previewResponse } from '@openbuddy/services/preview/preview';
 import { StructuredLogger } from '@openbuddy/services/support/logger';
+import { KNOWLEDGE_BASE_ORIGIN } from '@openbuddy/protocol/knowledge-base';
+import { isKnowledgeBaseUrl, rewriteEmbedResponseHeaders } from './embedded-session.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const developmentURL = 'http://127.0.0.1:1420/';
@@ -241,10 +243,23 @@ app.whenReady().then(async () => {
   installMenu();
   session.defaultSession.protocol.handle(PREVIEW_SCHEME, request => previewResponse(request.url, previewRoots()));
   const dev = !app.isPackaged;
-  const csp = `default-src 'self'; script-src 'self'${dev ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'${dev ? ' ws://127.0.0.1:1420' : ''}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src ${PREVIEW_SCHEME}:`;
+  const csp = `default-src 'self'; script-src 'self'${dev ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'${dev ? ' ws://127.0.0.1:1420' : ''}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src ${PREVIEW_SCHEME}: ${KNOWLEDGE_BASE_ORIGIN};`;
   // The app policy belongs to the app's own pages. Preview responses carry their own, stricter
   // CSP, and Chromium's PDF viewer (chrome-extension:) needs its chrome:// resources.
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => callback(/^(https?|file):/.test(details.url) ? { responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } } : {}));
+  // 20261201-kb：内嵌知识库是第三方 origin，绝不能覆盖成应用的严格 CSP（会让它的 CDN /
+  // 字体 / 嵌套 iframe 全部失效），只按内嵌规则改它的 Set-Cookie 与框架限制。
+  const isAppOwnUrl = (url: string) => url.startsWith(developmentURL) || url.startsWith('file:');
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    if (isAppOwnUrl(details.url)) {
+      callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [csp] } });
+      return;
+    }
+    if (isKnowledgeBaseUrl(details.url)) {
+      callback({ responseHeaders: rewriteEmbedResponseHeaders(details.responseHeaders ?? {}) });
+      return;
+    }
+    callback({});
+  });
 
   // 网络代理 (S15): Chromium does not read the conventional proxy env vars, so a proxied
   // desktop could not reach the npm registry for the Pi package market. Apply them to the

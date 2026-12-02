@@ -30,6 +30,8 @@ const AppsPanel = lazyPanel(() => import("../../features/apps/AppsPanel").then((
 const KnowledgeBasePanel = lazyPanel(() => import("../../features/library/KnowledgeBasePanel").then((m) => m.KnowledgeBasePanel));
 const CloudStoragePanel = lazyPanel(() => import("../../features/library/CloudStoragePanel").then((m) => m.CloudStoragePanel));
 const DiscoverPanel = lazyPanel(() => import("../../features/experts/DiscoverPanel").then((m) => m.DiscoverPanel));
+// 20261201-kb：一级「发现」= 内嵌在线知识库（对齐 lumos 的 KnowledgeBase）。
+const EmbeddedKnowledgeBase = lazyPanel(() => import("../../features/knowledge-base/EmbeddedKnowledgeBase").then((m) => m.EmbeddedKnowledgeBase));
 const BrowserPreview = lazyPanel(() => import("../../features/workbench/BrowserPreview").then((m) => m.BrowserPreview));
 const UsageQuotaPanel = lazyPanel(() => import("../../features/settings/UsageQuotaPanel").then((m) => m.UsageQuotaPanel));
 const NotifyChannelsPanel = lazyPanel(() => import("../../features/settings/NotifyChannelsPanel").then((m) => m.NotifyChannelsPanel));
@@ -130,6 +132,14 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     requires: [],
     offline: "§9-D3：先删除入口，W5 之后再评估常驻助理",
   },
+  {
+    // 20261201-kb：一级「发现」= 内嵌在线知识库（对齐 lumos 的 KnowledgeBase）。
+    id: "kb-discover",
+    nav: { label: "发现", slot: "primary", order: 60, icon: MoreMenuImaKnowledgeIcon },
+    route: { view: "发现", render: () => <EmbeddedKnowledgeBase /> },
+    // 纯 iframe，不依赖宿主命令；宿主能力仍在加载时也可打开。
+    requires: [],
+  },
   // ---- 更多 menu ----
   {
     id: "apps",
@@ -216,9 +226,9 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
   // ---- views without a nav item ----
   {
     id: "discover",
-    // 20261130-buddy B4-4：WorkBuddy 一级可达的「发现」，这里先放进「更多」。
-    nav: { label: "发现", slot: "more", order: 34, icon: MoreMenuInspirationIcon },
-    route: { view: "发现", render: (p) => <DiscoverPanel sessionId={p.sessionId} onLaunch={p.onLaunch} onToast={p.onToast} /> },
+    // 20261130-buddy B4-4：场景启动器。20261201-kb 起「发现」改指内嵌知识库，这里改名为「场景」。
+    nav: { label: "场景", slot: "more", order: 34, icon: MoreMenuInspirationIcon },
+    route: { view: "场景", render: (p) => <DiscoverPanel sessionId={p.sessionId} onLaunch={p.onLaunch} onToast={p.onToast} /> },
     requires: ["agents_list", "mcp_list", "skills_list"],
   },
   {

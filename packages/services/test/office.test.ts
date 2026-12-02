@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, PPTX_CHART_TYPES, PPTX_THEMES, type PptxSpec } from "../src/office/index";
 import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, radarChartXml, scatterChartXml, scatterXValues } from "../src/office/chart-xml";
-import { chainLayout, flowChain, flowGraph, layoutFlowGraph, layoutSankey, sankeyFlow, timelineLayout } from "../src/office/diagram";
+import { chainLayout, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, sankeyFlow, timelineLayout } from "../src/office/diagram";
 import { BODY_TOP, chartDecorations, chartSeriesColors, isNumericCell, MAX_CHART_SERIES, normalizePieSlices, paletteOf, tableFontSize, THEMES, TITLE_H, TITLE_Y, titleLayout, wrappedLines } from "../src/office/layout";
 
 // Same DeckSpec the UpUp industry pipeline produces (upup: packages/pi-investment-analysis/test/fixtures/industry-deck.json).
@@ -829,6 +829,24 @@ describe("diagram.ts 浏览器侧共用布局 (D-3)", () => {
     expect(graph!.boxes).toHaveLength(4);
     const sankey = layoutSankey(sankeyFlow("sankey-beta\n甲,乙,10\n甲,丙,5\n乙,丁,10")!, THEMES.business);
     expect(sankey!.lines).toHaveLength(3);
+  });
+
+  it("lays out a funnel as centre-aligned bars whose width follows the value (P3-4)", () => {
+    const stages = funnelFlow("funnel\n潜在客户: 1000\n意向: 600\n成交: 120")!;
+    expect(stages.map((stage) => stage.value)).toEqual([1000, 600, 120]);
+    const plan = layoutFunnel(stages, THEMES.business)!;
+    expect(plan.boxes).toHaveLength(3);
+    expect(plan.lines).toHaveLength(0);
+    // 数值越小越窄；每个都居中（两侧留白相等）。
+    expect(plan.boxes[0]!.w).toBeGreaterThan(plan.boxes[1]!.w);
+    expect(plan.boxes[1]!.w).toBeGreaterThan(plan.boxes[2]!.w);
+    for (const box of plan.boxes) {
+      const left = box.x;
+      const right = box.x + box.w;
+      expect(Math.abs(left - (12_192_000 - right))).toBeLessThan(2); // 相对幻灯片左右对称
+    }
+    expect(funnelFlow("funnel\n只有一个: 5")).toBeNull();
+    expect(funnelFlow("flowchart LR\nA-->B")).toBeNull();
   });
 });
 

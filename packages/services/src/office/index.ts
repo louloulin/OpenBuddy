@@ -822,8 +822,8 @@ const drawItem = (state: RenderState, slide: SlideHandle, item: PageItem): void 
         const pillW = Math.min(box.w - CARD_PAD * 2, 1_463_040);
         const offset = plan.bodyOffsets?.[index] ?? 0;
         if (card.badge) drawBadge(state, slide, card, box.x + Math.floor((box.w - pillW) / 2), y + plan.headerH + CARD_PAD + offset, pillW, plan.badgeH - CARD_PAD * 2, 18);
-        // The finding sits right under the badge (top-anchored) so the two read as one group.
-        const bodyY = y + plan.headerH + plan.badgeH + CARD_PAD + offset;
+        // 有胶囊：正文紧接胶囊；无胶囊：正文紧贴标题栏（否则会预留一大段胶囊高度，卡片上半全空）。
+        const bodyY = card.badge ? y + plan.headerH + plan.badgeH + CARD_PAD + offset : y + plan.headerH + CARD_PAD + offset;
         textBox(slide, card.lines.join("\n"), box.x + CARD_PAD, bodyY, box.w - CARD_PAD * 2, box.h - (bodyY - y) - CARD_PAD, { font_size: plan.linePt, color: COLOR.ink, bodyProp: { anchor: "t" } });
       });
       return;
