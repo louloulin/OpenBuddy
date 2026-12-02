@@ -8,7 +8,7 @@
  * The suite is skipped in the normal run: no credentials, no network.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createEngineHandlers } from "@openbuddy/host/handlers";
@@ -518,6 +518,8 @@ describe.skipIf(!magpieEnabled)("magpie 本机网关 (真实模型)", () => {
         model: { modelId: chosen.id, providerId: "magpie", displayName: chosen.id },
       });
       await app.handlers.permission_mode_set({ mode: "always-approve" });
+      // B3-2：工作区需受信任，记忆内置才会在文件改动后补一行当天日志。
+      await app.handlers.folder_trust_respond({ cwd: root, trusted: true });
       const sessionId = await app.handlers.agent_new_session({ cwd: root, modelId: chosen.id });
       await app.handlers.agent_send({
         sessionId,
@@ -526,6 +528,33 @@ describe.skipIf(!magpieEnabled)("magpie 本机网关 (真实模型)", () => {
       const target = join(root, "magpie-check.md");
       await until(() => existsSync(target) && readFileSync(target, "utf8").includes("MAGPIE_OK"), 240_000);
       expect(readFileSync(target, "utf8")).toContain("MAGPIE_OK");
+
+      // B3-1：真实回合结束后写一条 turn 记录，带 sessionId / turnId / refs。
+      let turnRecord: { sessionId?: string; turnId?: string; refs?: unknown } | undefined;
+      await until(() => {
+        void app.handlers.evolution_signals_list({ sessionId, days: 1 }).then((list) => {
+          turnRecord = (list as Array<{ kind?: string; sessionId?: string; turnId?: string; refs?: unknown }>).find((s) => s.kind === "turn" && s.sessionId === sessionId);
+        });
+        return !!turnRecord;
+      }, 30_000);
+      expect(turnRecord?.turnId).toBeTruthy();
+      expect(turnRecord?.refs).toBeTruthy();
+
+      // B3-2：真实回合改了文件后，当天工作区日志多一行（`- HH:MM …`）。
+      const journalDir = join(root, ".openbuddy", "memory");
+      let journalText = "";
+      await until(() => {
+        try {
+          journalText = readdirSync(journalDir)
+            .filter((file) => file.endsWith(".md"))
+            .map((file) => readFileSync(join(journalDir, file), "utf8"))
+            .join("\n");
+        } catch {
+          journalText = "";
+        }
+        return /^- /m.test(journalText);
+      }, 30_000);
+      expect(journalText).toMatch(/^- /m);
     } finally {
       app.dispose();
     }
