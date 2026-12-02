@@ -8,7 +8,7 @@ import officegen from "officegen";
 import {
   type DiagramPlan, mermaidTable, stringOf,
 } from "./diagram.js";
-import { addAxisUnit, addReferenceLines, chartValueFormat, decorateChartXml, prebuiltChart, radarChartXml, scatterChartXml, type ReferenceLine } from "./chart-xml.js";
+import { addAxisUnit, addReferenceLines, chartValueFormat, decorateChartXml, polishChartXml, prebuiltChart, radarChartXml, scatterChartXml, type ReferenceLine } from "./chart-xml.js";
 import { NOTE_LABEL, type PageItem, type PlannedPage, planDeckPages } from "./pages.js";
 import type { CardItem } from "./refine.js";
 import {
@@ -484,6 +484,20 @@ const richBox = (
   (slide.addText as (value: unknown, options: Record<string, unknown>) => void)(text, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), font_face: FONT, ...style });
 };
 
+/** One paragraph of differently sized runs (a big number followed by its unit on the same line). */
+const inlineBox = (
+  slide: SlideHandle,
+  runs: ReadonlyArray<{ text: string; size: number; color: string; bold?: boolean }>,
+  x: number, y: number, cx: number, cy: number,
+  style: Record<string, unknown> = {},
+): void => {
+  const text = runs.filter((run) => run.text).map((run) => ({
+    text: run.text,
+    options: { font_face: FONT, font_size: run.size, color: run.color, bold: Boolean(run.bold) },
+  }));
+  (slide.addText as (value: unknown, options: Record<string, unknown>) => void)(text, { x: emu(x), y: emu(y), cx: emu(cx), cy: emu(cy), font_face: FONT, ...style });
+};
+
 /** Draws a straight line from (x1, y1) to (x2, y2); flips encode the direction, the arrow sits at the end. */
 const drawLine = (slide: SlideHandle, line: DiagramPlan["lines"][number], top: number): void => {
   slide.addShape("line", {
@@ -564,7 +578,6 @@ const drawKpi = (state: RenderState, slide: SlideHandle, item: Extract<PageItem,
   const tall = height >= 2_286_000;
   const short = height < 1_097_280;
   const valuePt = tall ? 52 : short ? 30 : 44;
-  const unitPt = Math.max(13, Math.round(valuePt * 0.5));
   items.forEach(({ value, label, delta }, index) => {
     const x = MARGIN + index * (cardW + GAP);
     if (!styled) {
@@ -575,19 +588,23 @@ const drawKpi = (state: RenderState, slide: SlideHandle, item: Extract<PageItem,
     if (index > 0) decoRect(slide, x - Math.floor(GAP / 2), y + Math.floor(height * 0.18), 9_144, Math.floor(height * 0.64), "E5E7EB");
     const pad = CARD_PAD;
     const inner = cardW - pad * 2;
+    const split = splitMetricValue(value);
+    // Narrow cards (5–6 KPIs) step the number down so it never overruns the card and can share its line
+    // with the unit.
+    let size = valuePt;
+    while (size > 20 && (textEmWidth(split.value) + textEmWidth(split.unit) * 0.5) * size * 12_700 > inner * 0.92) size -= 2;
+    const unitSize = Math.max(13, Math.round(size * 0.5));
     const labelH = 228_600;
-    const valueH = Math.round(valuePt * 12_700 * 1.05);
+    const valueH = Math.round(size * 12_700 * 1.05);
     const deltaH = delta ? 228_600 : 0;
     const contentH = labelH + valueH + deltaH;
     const top = tall ? y + Math.floor((height - contentH) / 2) : y + 27_432;
     if (label) textBox(slide, label, x + pad, top, inner, labelH, { font_size: 13, color: COLOR.muted });
-    const split = splitMetricValue(value);
-    const valueW = Math.min(inner, Math.round(textEmWidth(split.value) * valuePt * 12_700) + 27_432);
-    textBox(slide, split.value, x + pad, top + labelH, valueW, valueH, { font_size: valuePt, bold: true, color: palette.accent });
-    if (split.unit) {
-      const unitH = Math.round(unitPt * 12_700 * 1.5);
-      textBox(slide, split.unit, x + pad + valueW, top + labelH + valueH - unitH, Math.max(0, inner - valueW), unitH, { font_size: unitPt, bold: true, color: palette.highlight, bodyProp: { anchor: "b" } });
-    }
+    // Number and unit share one paragraph so the unit sits right after the number at a smaller size.
+    inlineBox(slide, [
+      { text: split.value, size, color: palette.accent, bold: true },
+      ...(split.unit ? [{ text: ` ${split.unit}`, size: unitSize, color: palette.highlight, bold: true }] : []),
+    ], x + pad, top + labelH, inner, valueH);
     if (delta) textBox(slide, delta, x + pad, top + labelH + valueH, inner, deltaH, { font_size: 13, bold: true, color: palette.highlight });
   });
 };
@@ -657,7 +674,10 @@ const drawChart = (state: RenderState, slide: SlideHandle, item: Extract<PageIte
   // Reference lines go in after decorateChartXml so their own series never gets a bar-style label position.
   const decorated = axisWithUnit ? decorateChartXml(axisWithUnit, { dataLabels: decorations.dataLabels, legend, numberFormat, textSize: 1100 }) : null;
   const withRefs = decorated && references.length ? addReferenceLines(decorated, references, categories.length) : decorated;
-  const prebuilt = withRefs ? prebuiltChart(withRefs) : null;
+  // #8: finally normalise the visual chrome (E5E7EB hairline grid on value axes only, D1D5DB axis lines,
+  // 6B7280 tick / legend labels, 60 % bar gap) on every chart family, our parts and officegen's alike.
+  const polished = withRefs ? polishChartXml(withRefs) : null;
+  const prebuilt = polished ? prebuiltChart(polished) : null;
   // officegen swallows workbook.save errors (e.g. ENOSPC) without calling back: fail instead of hanging.
   state.charts.push(new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("pptx: 图表数据写入临时目录失败（超时）")), 15_000);
@@ -919,21 +939,22 @@ const drawCover = (state: RenderState, slide: SlideHandle, page: PlannedPage, as
   textBox(slide, title, left, 1_828_800, leftW, 1_371_600, { font_size: 36, bold: true, color: palette.coverText, bodyProp: { anchor: "b" } });
   if (details.length) textBox(slide, details.join("\n"), left, 3_291_840, leftW, 1_280_160, { font_size: 18, color: palette.coverMuted });
   if (asOf) textBox(slide, asOf, left, SLIDE_H - 1_005_840, leftW, 365_760, { font_size: 14, color: palette.coverMuted });
-  // Right column: label 13pt above, number 64pt (first) / 32pt, unit 24pt / 16pt in the accent, delta 13pt.
+  // Right column: label 13pt above, number 64pt (first) / 32pt, unit 24pt / 16pt in the accent below it,
+  // delta 13pt underneath. The unit gets its own line: at 64pt a number like 「150.7」 already fills the
+  // 2.5-inch column, so a unit beside it would overflow.
   let metricY = COVER_METRIC_TOP;
   for (const metric of metrics) {
-    const valuePt = metric.hero ? 64 : 32;
+    let valuePt = metric.hero ? 64 : 32;
+    // Only an unusually long number is stepped down; the unit rides the next line.
+    while (valuePt > 32 && textEmWidth(metric.value) * valuePt * 12_700 > COVER_METRIC_W * 0.95) valuePt -= 2;
     const unitPt = metric.hero ? 24 : 16;
     const labelH = 274_320;
     const valueH = Math.round(valuePt * 12_700 * 1.05);
+    const unitH = metric.unit ? Math.round(unitPt * 12_700 * 1.2) : 0;
     textBox(slide, metric.label, COVER_METRIC_X, metricY, COVER_METRIC_W, labelH, { font_size: 13, bold: true, color: palette.coverMuted });
-    const valueW = Math.min(COVER_METRIC_W, Math.round(textEmWidth(metric.value) * valuePt * 12_700) + 45_720);
-    textBox(slide, metric.value, COVER_METRIC_X, metricY + labelH, valueW, valueH, { font_size: valuePt, bold: true, color: palette.coverText });
-    if (metric.unit) {
-      const unitH = Math.round(unitPt * 12_700 * 1.5);
-      textBox(slide, metric.unit, COVER_METRIC_X + valueW, metricY + labelH + valueH - unitH, Math.max(0, COVER_METRIC_W - valueW), unitH, { font_size: unitPt, bold: true, color: palette.coverAccent, bodyProp: { anchor: "b" } });
-    }
-    let next = metricY + labelH + valueH;
+    textBox(slide, metric.value, COVER_METRIC_X, metricY + labelH, COVER_METRIC_W, valueH, { font_size: valuePt, bold: true, color: palette.coverText });
+    if (metric.unit) textBox(slide, metric.unit, COVER_METRIC_X, metricY + labelH + valueH, COVER_METRIC_W, unitH, { font_size: unitPt, bold: true, color: palette.coverAccent });
+    let next = metricY + labelH + valueH + unitH;
     if (metric.delta) {
       textBox(slide, metric.delta, COVER_METRIC_X, next, COVER_METRIC_W, 274_320, { font_size: 13, color: palette.coverMuted });
       next += 274_320;
