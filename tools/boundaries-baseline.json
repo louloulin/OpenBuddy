@@ -1,11 +1,11 @@
 {
   "unresolved": 0,
-  "layer": 1,
+  "layer": 11,
   "forbidden": 0,
   "bridge": 27,
-  "feature-deep": 45,
-  "feature-edge": 21,
-  "cycle": 1,
-  "unreachable": 99,
-  "size": 4
+  "feature-deep": 40,
+  "feature-edge": 0,
+  "cycle": 2,
+  "unreachable": 2,
+  "size": 3
 }
