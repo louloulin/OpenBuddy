@@ -354,6 +354,7 @@ jobs:
             fi
           fi
           echo "发布移动端安装包到 ${tag}"
+          echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
 
           if ! gh release view "$tag" >/dev/null 2>&1; then
             target=()
@@ -371,3 +372,26 @@ jobs:
           find installers -type f \
             \( -name '*.apk' -o -name '*.aab' -o -name '*.ipa' \) -print0 \
             | xargs -0 -r gh release upload "$tag" --clobber
+
+      # GitCode 仓库镜像了 main 但不同步 tag；Release 需要真实 tag，先推过去。
+      - name: Ensure GitCode tag
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GITCODE_REPO: ${{ vars.GITCODE_REPO }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITCODE_TOKEN:-}" ]; then echo "no GITCODE_TOKEN; skip tag push"; exit 0; fi
+          repo="${GITCODE_REPO:-catorai/Openbuddy}"
+          git push "https://oauth2:${GITCODE_TOKEN}@gitcode.com/${repo}.git" "HEAD:refs/tags/${RELEASE_TAG}" \
+            && echo "pushed ${RELEASE_TAG} to GitCode" \
+            || echo "::warning::GitCode tag push failed (already exists or auth); continuing"
+
+      # 国内镜像：移动端安装包同步到同一个 GitCode Release（未配置 GITCODE_TOKEN 时自动跳过）。
+      - name: Mirror mobile installers to GitCode Release
+        env:
+          GITCODE_TOKEN: ${{ secrets.GITCODE_TOKEN }}
+          GITCODE_REPO: ${{ vars.GITCODE_REPO }}
+          GITCODE_TAG: ${{ env.RELEASE_TAG }}
+          GITCODE_CHANNEL: stable
+        run: node scripts/publish-gitcode-release.mjs --dir installers

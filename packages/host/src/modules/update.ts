@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { HostModuleFactory } from "../module.js";
 import { UpdateService, type UpdateChannel } from "@openbuddy/services/update/update";
-import { DEFAULT_UPDATE_REPO, resolveBetaFeed, stableFeedUrl } from "@openbuddy/services/update/feed";
+import { DEFAULT_GITCODE_REPO, DEFAULT_UPDATE_REPO, resolveBetaFeed, resolveGitCodeFeed, stableFeedUrl } from "@openbuddy/services/update/feed";
 
 /**
  * 更新检查 (A3): a real manifest fetch, never a silent install.
@@ -39,7 +39,13 @@ export const updateModule: HostModuleFactory = (ctx) => {
             if ((error as Error)?.message !== "update_beta_feed_unavailable") throw error;
           }
         }
-        return service.check({ feedUrl: stableFeedUrl(DEFAULT_UPDATE_REPO), channel: "stable" });
+        // 国内优先 GitCode（下载更快），不可用时回退 GitHub。beta 无预发布时也走这条。
+        try {
+          const gitcodeUrl = await resolveGitCodeFeed(DEFAULT_GITCODE_REPO, fetchImpl);
+          return await service.check({ feedUrl: gitcodeUrl, channel: "stable" });
+        } catch {
+          return service.check({ feedUrl: stableFeedUrl(DEFAULT_UPDATE_REPO), channel: "stable" });
+        }
       },
       update_download: (payload) =>
         service.download({

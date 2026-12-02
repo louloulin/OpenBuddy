@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_UPDATE_REPO, resolveBetaFeed, stableFeedUrl } from "../src/update/feed";
+import { DEFAULT_GITCODE_REPO, DEFAULT_UPDATE_REPO, resolveBetaFeed, resolveGitCodeFeed, stableFeedUrl } from "../src/update/feed";
 
 const json = (body: unknown, init: ResponseInit = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200, ...init }));
 
@@ -39,6 +39,34 @@ describe("默认更新源 (A3)", () => {
     );
     await expect(resolveBetaFeed("owner/repo", vi.fn(async () => new Response("{not json", { status: 200 })))).rejects.toThrow(
       /update_beta_feed_unavailable/,
+    );
+  });
+});
+
+describe("GitCode 镜像源", () => {
+  it("resolves latest.json from the newest release's assets", async () => {
+    expect(DEFAULT_GITCODE_REPO).toBe("catorai/Openbuddy");
+    const fetchImpl = json({
+      assets: [
+        { name: "OpenBuddy-1.2.3-mac-arm64.dmg", browser_download_url: "https://gitcode.com/example/dmg" },
+        { name: "latest.json", browser_download_url: "https://gitcode.com/example/latest.json" },
+      ],
+    });
+    await expect(resolveGitCodeFeed("catorai/Openbuddy", fetchImpl)).resolves.toBe("https://gitcode.com/example/latest.json");
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "https://api.gitcode.com/api/v5/repos/catorai/Openbuddy/releases/latest",
+      expect.objectContaining({ headers: expect.objectContaining({ "user-agent": "OpenBuddy-updater" }) }),
+    );
+  });
+
+  it("reports a readable error when the release has no latest.json or the API fails", async () => {
+    await expect(resolveGitCodeFeed("owner/repo", json({ assets: [] }))).rejects.toThrow(/update_gitcode_feed_unavailable/);
+    await expect(resolveGitCodeFeed("owner/repo", json({}))).rejects.toThrow(/update_gitcode_feed_unavailable/);
+    await expect(resolveGitCodeFeed("owner/repo", vi.fn(async () => new Response("nope", { status: 403 })))).rejects.toThrow(
+      /update_gitcode_feed_http_403/,
+    );
+    await expect(resolveGitCodeFeed("owner/repo", vi.fn(async () => new Response("{not json", { status: 200 })))).rejects.toThrow(
+      /update_gitcode_feed_unavailable/,
     );
   });
 });

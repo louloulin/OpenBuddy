@@ -23,13 +23,31 @@ function setup(fetchImpl: typeof fetch) {
 }
 
 describe("更新检查默认源 (A3)", () => {
-  it("stable 通道读取 GitHub Release 的 latest.json", async () => {
+  it("stable 通道优先读取 GitCode 的 latest.json", async () => {
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
-      expect(String(input)).toBe(STABLE_URL);
+      const url = String(input);
+      if (url.startsWith("https://api.gitcode.com/")) {
+        return new Response(
+          JSON.stringify({ assets: [{ name: "latest.json", browser_download_url: "https://example.com/gitcode/latest.json" }] }),
+          { status: 200 },
+        );
+      }
+      expect(url).toBe("https://example.com/gitcode/latest.json");
       return new Response(JSON.stringify(stableManifest), { status: 200 });
     }) as unknown as typeof fetch;
     const result = (await setup(fetchImpl).update_check({ channel: "stable" })) as { status: string; channel: string; version: string };
     expect(result).toMatchObject({ status: "available", channel: "stable", version: "1.2.0" });
+  });
+
+  it("GitCode 不可用时 stable 回退 GitHub", async () => {
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.startsWith("https://api.gitcode.com/")) return new Response("nope", { status: 404 });
+      expect(url).toBe(STABLE_URL);
+      return new Response(JSON.stringify(stableManifest), { status: 200 });
+    }) as unknown as typeof fetch;
+    const result = (await setup(fetchImpl).update_check({ channel: "stable" })) as { status: string; channel: string };
+    expect(result).toMatchObject({ status: "available", channel: "stable" });
   });
 
   it("beta 有预发布时优先使用测试版", async () => {
@@ -60,6 +78,7 @@ describe("更新检查默认源 (A3)", () => {
       if (url.startsWith("https://api.github.com/")) {
         return new Response(JSON.stringify([{ draft: false, prerelease: false, assets: [] }]), { status: 200 });
       }
+      if (url.startsWith("https://api.gitcode.com/")) return new Response("nope", { status: 404 });
       expect(url).toBe(STABLE_URL);
       return new Response(JSON.stringify(stableManifest), { status: 200 });
     }) as unknown as typeof fetch;

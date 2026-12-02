@@ -62,7 +62,8 @@ export function hashFile(filePath) {
 
 /**
  * Build the manifest object from already-collected assets.
- * `assets`: [{ fileName, key, sha256, size }]
+ * `assets`: [{ fileName, key, sha256, size, url? }] — `url` lets a mirror (GitCode) supply the
+ * real `browser_download_url` it got back after upload; otherwise the GitHub URL is derived.
  */
 export function buildManifest({ version, channel = 'stable', repo = DEFAULT_REPO, tag, notes = '', publishedAt, assets }) {
   if (!version || !tag) throw new Error('version and tag are required');
@@ -74,7 +75,7 @@ export function buildManifest({ version, channel = 'stable', repo = DEFAULT_REPO
     if (!asset.key) throw new Error(`unclassified installer: ${asset.fileName}`);
     if (downloads[asset.key]) throw new Error(`duplicate installer for ${asset.key}`);
     downloads[asset.key] = {
-      url: assetUrl(repo, tag, asset.fileName),
+      url: asset.url ?? assetUrl(repo, tag, asset.fileName),
       ...(asset.sha256 ? { sha256: asset.sha256 } : {}),
       ...(typeof asset.size === 'number' ? { size: asset.size } : {}),
     };
