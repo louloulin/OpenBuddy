@@ -1,9 +1,10 @@
 /**
  * 对话内的后台任务胶囊 —— 对齐 WorkBuddy `backgroundTask.capsuleLabel`。
  *
- * `tasks_list` 由宿主返回当前所有运行中的回合（自动化、子代理、命令、普通任务）。
- * 当前会话自己的回合不算"后台"，所以按 sessionId 过滤；任务从列表消失时记一次
- * "已完成"，短暂展示后自动清理。没有后台任务时完全不渲染，不占 Composer 空间。
+ * `tasks_list` 由宿主返回当前所有运行中的回合（自动化、子代理、命令、普通任务），且是全局列表：
+ * 别的窗口/会话里在跑的任务也会出现。这里只保留**本会话派生**的任务（子代理的 `parentId`
+ * 指向当前会话），避免把其它会话的运行中回合当成这个窗口的后台任务。任务从列表消失时记一次
+ * "已完成"，短暂展示后自动清理。没有本会话派生的后台任务时完全不渲染，不占 Composer 空间。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { taskKill, tasksList } from "@openbuddy/client/agent-client";
@@ -36,13 +37,15 @@ export function BackgroundTaskCapsule({
     try {
       const list = await tasksList();
       if (!mounted.current) return;
-      const next = (Array.isArray(list) ? list : []).filter((task) => task.sessionId !== currentSessionId);
+      // Only tasks this session spawned (sub-agents carry parentId; automation/other sessions don't).
+      const derived = (task: RunningTask) => Boolean(currentSessionId) && task.parentId === currentSessionId;
+      const next = (Array.isArray(list) ? list : []).filter(derived);
       const now = Date.now();
       setTasks(next);
       setCompleted((prev) => {
         const aliveIds = new Set(next.map((task) => task.id));
         const finished = [...known.current.values()]
-          .filter((task) => !aliveIds.has(task.id) && task.sessionId !== currentSessionId)
+          .filter((task) => !aliveIds.has(task.id) && derived(task))
           .map((task) => ({ id: task.id, title: task.description ?? task.title ?? task.id, at: now }));
         known.current = new Map(next.map((task) => [task.id, task]));
         return [...finished, ...prev].filter((item) => now - item.at < COMPLETED_TTL_MS).slice(0, 5);
