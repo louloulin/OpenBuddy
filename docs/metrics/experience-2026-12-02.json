@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-02",
+  "days": 7,
+  "generatedAt": "2026-12-02T04:01:08.753Z",
+  "signals": {
+    "total": 5,
+    "turns": 4
+  },
+  "feedback": {
+    "up": 0,
+    "down": 0,
+    "ratio": null
+  },
+  "injectedVsPlain": {
+    "injected": null,
+    "plain": null
+  },
+  "candidates": {
+    "pending": 0,
+    "accepted": 0,
+    "rejected": 0,
+    "acceptRate": null
+  },
+  "distill": {
+    "modelTokens": 0,
+    "note": "确定性启发式蒸馏，不调模型"
+  },
+  "skillPageClicksToFirstInstall": null,
+  "pluginChatTryRunPassRate": null,
+  "verdict": {
+    "acceptRateTarget": 0.5,
+    "acceptRate": null,
+    "acceptRateOk": null,
+    "injectedNotBelowPlain": null,
+    "distillTokenOk": true
+  }
+}
