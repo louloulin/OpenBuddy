@@ -36,7 +36,9 @@ describe("Electron first launch", () => {
     await waitFor(() => expect(requests).toContain("providers_list"));
     // 运行中 (W4.5): the sidebar asks for running tasks on mount; it stays empty here.
     expect(requests.filter(command => command === "tasks_list")).toEqual(["tasks_list"]);
-    expect(requests.filter(command => /experts|automations|agents_list|team_|marketplace|plugins|memory|prompt_history/.test(command))).toEqual([]);
+    // C5-9: the home schedule card reads the automation snapshot once on mount.
+    expect(requests.filter(command => command === "automations_snapshot")).toEqual(["automations_snapshot"]);
+    expect(requests.filter(command => /experts|agents_list|team_|marketplace|plugins|memory|prompt_history/.test(command))).toEqual([]);
     // pii W0.1: capabilities are read once at startup.
     expect(requests.filter(command => command === "host_capabilities")).toEqual(["host_capabilities"]);
     expect(screen.queryByText(/未就绪/)).toBeNull();

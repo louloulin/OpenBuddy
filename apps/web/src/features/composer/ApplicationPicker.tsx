@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import {
   agentExtensionsPackages,
   agentExtensionsSetPackageResources,
@@ -104,7 +105,7 @@ export function ApplicationPicker({
     return (
       <>
         <div className="iam-sub-empty">还没有安装任何应用</div>
-        {onManage && <div className="iam-sub-footer" onClick={onManage}>安装应用 →</div>}
+        {onManage && <div className="iam-sub-footer" {...pressableProps(onManage, "安装应用")}>安装应用 →</div>}
       </>
     );
   }
@@ -225,7 +226,7 @@ export function ApplicationPicker({
         </>
       )}
       <div className="iam-sub-hint">开关是全局的：改动会影响之后打开的所有任务</div>
-      {onManage && <div className="iam-sub-footer" onClick={onManage}>管理应用 →</div>}
+      {onManage && <div className="iam-sub-footer" {...pressableProps(onManage, "管理应用")}>管理应用 →</div>}
     </>
   );
 }

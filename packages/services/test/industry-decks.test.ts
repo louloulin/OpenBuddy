@@ -70,8 +70,8 @@ describe("跨仓 DeckSpec 快照（产业 / 企业 / 政策）", () => {
   }
 
   it("合并薄页（§12.7 #9）：页数下降、合页仍含表与图、没有孤立的（续）页", () => {
-    // Measured on the three snapshots: 39→38, 71→65, 37→34.
-    const expected = { industry: 38, company: 65, policy: 34 } as const;
+    // Measured on the three snapshots: 39→37, 71→63, 37→33 (4-row tables + authored 目录 skipping the synthetic agenda).
+    const expected = { industry: 37, company: 63, policy: 33 } as const;
     for (const [kind, spec] of Object.entries(decks)) {
       const plan = planDeckPages(spec, { imageAvailable: () => false });
       expect(plan.pages.length, kind).toBe(expected[kind as keyof typeof expected]);
@@ -80,6 +80,9 @@ describe("跨仓 DeckSpec 快照（产业 / 企业 / 政策）", () => {
       expect(plan.pages.length, kind).toBeLessThanOrEqual(spec.slides.length);
       const merged = plan.pages.filter((page) => (page.slides?.length ?? 0) > 1);
       expect(merged.length, kind).toBeGreaterThan(0);
+      // The snapshots author their own 「目录」 page, so no synthetic agenda page is added.
+      expect(plan.pages.filter((page) => page.kind === "agenda"), kind).toHaveLength(0);
+      expect(plan.pages.some((page) => page.title.startsWith("目录")), kind).toBe(true);
       for (const page of merged) {
         expect(page.slides).toHaveLength(2);
         expect(page.slides![1]).toBe(page.slides![0]! + 1);

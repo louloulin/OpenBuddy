@@ -5,6 +5,7 @@
  * 「管理连接器」底部入口。数据源为 OpenBuddy 的 MCP 连接器（mcp_list）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import { Checkbox } from "./controls";
 
 export interface ConnectorOption {
@@ -106,10 +107,10 @@ export function ConnectorSelector({
           {onManageConnectors && (
             <div
               className="connector-selector-field__manage"
-              onClick={() => {
+              {...pressableProps(() => {
                 setIsOpen(false);
                 onManageConnectors();
-              }}
+              }, "管理连接器")}
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                 <path d="M11 8.5V11.5C11 12.052 10.552 12.5 10 12.5H2.5C1.948 12.5 1.5 12.052 1.5 11.5V4C1.5 3.448 1.948 3 2.5 3H5.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />

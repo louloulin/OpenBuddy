@@ -82,10 +82,10 @@ export function ConnectorQrModal({ connector, url, showQr, logs, onCancel, onToa
         {url && (
           <div className="cn-qr-linkrow">
             <span className="cn-qr-url" title={url}>{url}</span>
-            <button type="button" className="ec-source-btn" onClick={copyUrl} title="复制链接">
+            <button type="button" className="ec-source-btn" onClick={copyUrl} title="复制链接" aria-label="复制链接">
               <CopyIcon size={14} />
             </button>
-            <button type="button" className="ec-source-btn" onClick={() => openUrl(url)} title="在浏览器打开">
+            <button type="button" className="ec-source-btn" onClick={() => openUrl(url)} title="在浏览器打开" aria-label="在浏览器打开">
               <OpenExternalIcon size="sm" />
             </button>
           </div>

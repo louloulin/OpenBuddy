@@ -17,6 +17,7 @@ import { ImportSkillModal } from "./ImportSkillModal";
 import { SkillLayer } from "./SkillLayer";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
 import { t } from "@/shared/i18n";
+import { appConfirm } from "@/shared/ui/AppDialog";
 import { DropdownMenu } from "../shared/DropdownMenu";
 import { CREATE_SKILL_PROMPT, startCreateByChat } from "../shared/create-by-chat";
 
@@ -247,7 +248,13 @@ export function SkillsTab({ pills, onToast, onGoHome }: Props) {
 
   const handleRemove = useCallback(async (s: SkillInfo) => {
     if (!s.path) { onToast?.("内置技能无法移除"); return; }
-    if (!confirm(`确定移除技能「${s.displayName || s.name}」？`)) return;
+    const ok = await appConfirm({
+      title: "移除技能",
+      message: `确定移除技能「${s.displayName || s.name}」？`,
+      confirmLabel: "移除",
+      danger: true,
+    });
+    if (!ok) return;
     try { await skillsRemove(s.path); onToast?.("已移除"); reloadLocals(); }
     catch (e) { onToast?.(`移除失败：${String(e).replace(/^Error:\s*/, "")}`); }
   }, [onToast, reloadLocals]);

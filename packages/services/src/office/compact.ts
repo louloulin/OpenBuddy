@@ -71,7 +71,7 @@ export const canMergeTableChart = (tableSlide: RefinedSlide | null, chartSlide: 
   const chart = firstBlock(chartSlide, "chart");
   if (!table || !chart) return false;
   const rows = Array.isArray(table.rows) ? table.rows.length : 0;
-  if (rows < 1 || rows > 3 || tableColumns(table) > 6) return false;
+  if (rows < 1 || rows > 4 || tableColumns(table) > 6) return false;
   const categories = Array.isArray(chart.categories) ? chart.categories.length : 0;
   const series = Array.isArray(chart.series) ? chart.series.length : 0;
   if (categories < 2 || series < 1 || series > 3) return false;

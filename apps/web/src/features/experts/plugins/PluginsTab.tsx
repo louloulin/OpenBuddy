@@ -9,6 +9,7 @@ import { CREATE_PLUGIN_PROMPT, startCreateByChat } from "../shared/create-by-cha
 import { MarketplacePanel } from "../MarketplacePanel";
 import { CapabilityPacksPanel, TrustedExtensionsPanel } from "../../agent-resources";
 import { InstallGateCard, findingsFromBlockedError, isBlockedError } from "./InstallGateCard";
+import { EmptyState, ErrorState, LoadingState, Tag, Tooltip } from "@/shared/ui";
 import { PluginDetail } from "./PluginDetail";
 import { PluginMigrationBanner } from "./PluginMigrationBanner";
 import { PluginTemplatePicker } from "./PluginTemplatePicker";
@@ -170,10 +171,10 @@ export function PluginsTab({ pills, onToast, sessionId, onGoHome, initialView = 
         <span className="pl-row-main">
           <span className="pl-row-name">
             <span>{p.name}</span>
-            {p.version && <span className="pl-tag">v{p.version}</span>}
-            {isBuiltinPlugin(p) && <span className="pl-tag pl-tag--builtin">内置</span>}
-            {!p.enabled && <span className="pl-tag">已停用</span>}
-            {untrusted && <span className="pl-tag pl-tag--warn">未信任</span>}
+            {p.version && <Tag>v{p.version}</Tag>}
+            {isBuiltinPlugin(p) && <Tag tone="brand">内置</Tag>}
+            {!p.enabled && <Tag>已停用</Tag>}
+            {untrusted && <Tag tone="warning">未信任</Tag>}
           </span>
           {p.description && <span className="pl-row-desc">{p.description}</span>}
           {parts.length > 0 && <span className="pl-row-meta">{parts.map((t) => <span key={t}>{t}</span>)}</span>}
@@ -201,9 +202,13 @@ export function PluginsTab({ pills, onToast, sessionId, onGoHome, initialView = 
     return (
       <>
         {view === "installed" && <PluginMigrationBanner migration={migration} onChanged={reload} onToast={onToast} />}
-        {error && <p className="pl-muted" role="alert">加载插件失败：{error}</p>}
+        {error && <ErrorState message={`加载插件失败：${error}`} onRetry={() => void reload()} />}
+        {!error && loading && groups.length === 0 && <LoadingState label="正在加载插件…" />}
         {!error && !loading && groups.length === 0 && (
-          <p className="pl-muted">{view === "mine" ? "还没有你创建的插件。点「新建」用对话做一个。" : "还没有安装插件。可以去市场看看，或从文件夹导入。"}</p>
+          <EmptyState
+            title={view === "mine" ? "还没有你创建的插件" : "还没有安装插件"}
+            description={view === "mine" ? "点「新建」用对话做一个。" : "可以去市场看看，或从文件夹导入。"}
+          />
         )}
         {groups.map((g) => (
           <section key={g.group} className="pl-group" aria-label={GROUP_LABEL[g.group]}>
@@ -225,9 +230,11 @@ export function PluginsTab({ pills, onToast, sessionId, onGoHome, initialView = 
               <SegmentTabs items={VIEWS} value={view} onChange={(v) => { setView(v); setSelected(null); }} />
               <div className="pl-actions">
                 {view !== "market" && (
-                  <button type="button" className="um-btn um-btn--grey" onClick={() => void reload()} disabled={loading} aria-label="刷新插件">
-                    <RefreshCwIcon size="sm" />
-                  </button>
+                  <Tooltip content="刷新插件">
+                    <button type="button" className="um-btn um-btn--grey" onClick={() => void reload()} disabled={loading} aria-label="刷新插件">
+                      <RefreshCwIcon size="sm" />
+                    </button>
+                  </Tooltip>
                 )}
                 {view !== "dev" && addMenu}
               </div>

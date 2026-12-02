@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import { AtSign, Paperclip, ChevronRight, Wand2, Blocks } from "lucide-react";
 import {
   AddIcon,
@@ -363,7 +364,7 @@ export function InputAddMenu({
       ) : (
         <div className="iam-sub-empty">暂无专家</div>
       )}
-      <div className="iam-sub-footer" onClick={handleOpenExpertCenter}>专家中心 →</div></>);
+      <div className="iam-sub-footer" {...pressableProps(handleOpenExpertCenter, "专家中心")}>专家中心 →</div></>);
     }
 
     if (hoveredItem === "skills") {
@@ -452,7 +453,7 @@ export function InputAddMenu({
               </button>
             ))
           )}
-          <div className="iam-sub-footer" onClick={handleSelectConnector}>
+          <div className="iam-sub-footer" {...pressableProps(handleSelectConnector, "管理连接器")}>
             管理连接器 →
           </div>
         </>

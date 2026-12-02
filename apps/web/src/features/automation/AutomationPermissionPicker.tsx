@@ -6,6 +6,7 @@
  * 下拉项带勾选列 + 图标 + 标题/描述。
  */
 import { useEffect, useRef, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import {
   CheckIcon,
   ChevronsUpDownIcon,
@@ -61,7 +62,7 @@ export function AutomationPermissionPicker({
         <div className="automation-permission-picker__dropdown">
           <div
             className={`automation-permission-picker__item${isFullAccess ? " automation-permission-picker__item--selected" : ""}`}
-            onClick={() => select("fullAccess")}
+            {...pressableProps(() => select("fullAccess"), "完全访问权限")}
           >
             <span className="automation-permission-picker__check-col">
               {isFullAccess && <CheckIcon size="md" />}
@@ -81,7 +82,7 @@ export function AutomationPermissionPicker({
           </div>
           <div
             className={`automation-permission-picker__item automation-permission-picker__item--divider${!isFullAccess ? " automation-permission-picker__item--selected" : ""}`}
-            onClick={() => select("default")}
+            {...pressableProps(() => select("default"), "默认权限")}
           >
             <span className="automation-permission-picker__check-col">
               {!isFullAccess && <CheckIcon size="md" />}

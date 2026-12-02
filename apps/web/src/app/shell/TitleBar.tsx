@@ -168,6 +168,7 @@ export function TitleBar({
           className="titlebar__control titlebar__control--minimize"
           onClick={() => win("minimize")}
           title="最小化"
+          aria-label="最小化"
         >
           <MinimizeIcon />
         </button>
@@ -175,6 +176,7 @@ export function TitleBar({
           className="titlebar__control titlebar__control--maximize"
           onClick={() => win("maximize")}
           title={isMaximized ? "还原" : "最大化"}
+          aria-label={isMaximized ? "还原窗口" : "最大化窗口"}
         >
           <MaximizeIcon isMaximized={isMaximized} />
         </button>
@@ -182,6 +184,7 @@ export function TitleBar({
           className="titlebar__control titlebar__control--close"
           onClick={() => win("close")}
           title="关闭"
+          aria-label="关闭窗口"
         >
           <XCloseIcon size="sm" />
         </button>

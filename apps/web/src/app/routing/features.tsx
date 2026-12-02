@@ -41,7 +41,7 @@ const ModelsSettingsPanel = lazyPanel(() => import("../../features/models/settin
 const EvolutionCenter = lazyPanel(() => import("../../features/evolution/index").then((m) => m.EvolutionCenter));
 const EvolutionSettingsPanel = lazyPanel(() => import("../../features/evolution/index").then((m) => m.EvolutionSettingsPanel));
 const openEvolutionSettings = () => window.dispatchEvent(new CustomEvent("openbuddy:open-settings", { detail: { section: "evolution" } }));
-const PluginsMarketTabs = lazyPanel(() => import("./PluginsMarketTabs").then((m) => m.PluginsMarketTabs));
+const PluginsTab = lazyPanel(() => import("../../features/experts/plugins/PluginsTab").then((m) => m.PluginsTab));
 const sections = () => import("../../features/settings/SettingsSections");
 const AboutSettingsPanel = lazyPanel(() => sections().then((m) => m.AboutSettingsPanel));
 const AgentMailSettingsPanel = lazyPanel(() => sections().then((m) => m.AgentMailSettingsPanel));
@@ -130,7 +130,7 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     nav: { label: "助理", slot: "primary", order: 50, icon: WbAssistantNavIcon },
     route: { view: "助理", render: (p) => <LocalAssistantView onSend={p.onSend ?? (() => {})} streaming={p.streaming ?? false} apiReady={p.apiReady ?? true} onOpenSettings={p.onOpenSettings} onPlaceholder={p.onPlaceholder} modelId={p.modelId} models={p.models} onModelChange={p.onModelChange} /> },
     requires: [],
-    offline: "§9-D3：先删除入口，W5 之后再评估常驻助理",
+    offline: "常驻助理入口暂未开放；可在插件页用「数字助理」模板创建。",
   },
   {
     // 20261201-kb：一级「发现」= 内嵌在线知识库（对齐 lumos 的 KnowledgeBase）。
@@ -159,19 +159,19 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     id: "tencent-docs",
     nav: { label: "腾讯文档", slot: "more", order: 15, icon: MoreMenuTencentDocsIcon },
     requires: [],
-    offline: "企业版功能，需腾讯内网环境；以前点击只弹 toast",
+    offline: "企业版功能，需要腾讯内网环境。",
   },
   {
     id: "lexiang-kb",
     nav: { label: "乐享知识库", slot: "more", order: 25, icon: MoreMenuTencentLexiangIcon },
     requires: [],
-    offline: "企业版功能，需腾讯内网环境；以前点击只弹 toast",
+    offline: "企业版功能，需要腾讯内网环境。",
   },
   {
     id: "knowledge-base",
-    nav: { label: "知识库", slot: "more", order: 20, icon: MoreMenuImaKnowledgeIcon },
+    nav: { label: "本地知识库", slot: "more", order: 20, icon: MoreMenuImaKnowledgeIcon },
     // Opening an entry used to only show a toast; local entries carry their file path.
-    route: { view: "知识库", render: (p) => panel(<KnowledgeBasePanel onToast={p.onToast} onOpen={(_id, url) => { if (url) void openPath(url).catch(() => p.onToast?.("无法打开该文件，请重新添加知识源后再试")); }} />) },
+    route: { view: "本地知识库", render: (p) => panel(<KnowledgeBasePanel onToast={p.onToast} onOpen={(_id, url) => { if (url) void openPath(url).catch(() => p.onToast?.("无法打开该文件，请重新添加知识源后再试")); }} />) },
     requires: ["list_dir"],
   },
   {
@@ -199,7 +199,7 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     nav: { label: "网页预览", slot: "more", order: 50, icon: MoreMenuInspirationIcon },
     route: { view: "网页预览", render: () => panel(<BrowserPreview url="" />) },
     requires: ["open_url"],
-    offline: "没有地址来源的空白预览；随 W1.9 产物尾项再评估",
+    offline: "需要从产物或链接打开；暂不提供空白预览。",
   },
   {
     id: "inspiration",
@@ -221,7 +221,7 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     nav: { label: "云存储", slot: "more", order: 80, icon: MoreMenuInspirationIcon },
     route: { view: "云存储", render: (p) => panel(<CloudStoragePanel onToast={p.onToast} />) },
     requires: [],
-    offline: "§9 仍然不做：云存储",
+    offline: "云存储暂未开放，产物与记忆仍保存在本机。",
   },
   // ---- views without a nav item ----
   {
@@ -233,7 +233,7 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
   },
   {
     id: "plugins-market",
-    route: { view: "插件·市场", render: (p) => <PluginsMarketTabs sessionId={p.sessionId} onToast={p.onToast} /> },
+    route: { view: "插件·市场", render: (p) => <PluginsTab pills={null} sessionId={p.sessionId} onToast={p.onToast} /> },
     requires: ["plugins_list", "marketplace_list"],
   },
   // ---- settings sections (20261116-pii W6.3: 通用 → 模型 → 助手/智能体 → 安全 → 个性化 → 记忆 → 输入/邮箱 → 数据 → 帮助 → 关于) ----

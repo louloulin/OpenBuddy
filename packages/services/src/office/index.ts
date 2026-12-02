@@ -589,9 +589,11 @@ const drawKpi = (state: RenderState, slide: SlideHandle, item: Extract<PageItem,
     const pad = CARD_PAD;
     const inner = cardW - pad * 2;
     const split = splitMetricValue(value);
+    // A non-numeric KPI (「成长期」) has no big-number treatment: cap its size like a label.
+    const numeric = /^[-+]?\d/u.test(split.value);
+    let size = numeric ? valuePt : Math.min(valuePt, 28);
     // Narrow cards (5–6 KPIs) step the number down so it never overruns the card and can share its line
     // with the unit.
-    let size = valuePt;
     while (size > 20 && (textEmWidth(split.value) + textEmWidth(split.unit) * 0.5) * size * 12_700 > inner * 0.92) size -= 2;
     const unitSize = Math.max(13, Math.round(size * 0.5));
     const labelH = 228_600;
@@ -621,7 +623,7 @@ const drawChart = (state: RenderState, slide: SlideHandle, item: Extract<PageIte
   const titleText = stringOf(block.title, 120);
   const unitText = block.unit ? `（${stringOf(block.unit, 16)}）` : "";
   // D-9: with a figure caption below, the chart keeps no in-chart title (the caption carries the number).
-  const title = figure ? "" : unitText && !titleText.replace(/\(/g, "（").replace(/\)/g, "）").endsWith(unitText) ? `${titleText}${unitText}` : titleText;
+  const title = figure || item.hideTitle ? "" : unitText && !titleText.replace(/\(/g, "（").replace(/\)/g, "）").endsWith(unitText) ? `${titleText}${unitText}` : titleText;
   const custom = block.chartType === "radar" || block.chartType === "scatter" ? block.chartType : null;
   const styled = state.styled || custom !== null;
   const decorations = chartDecorations(block.chartType, categories.length, series.length);
@@ -923,7 +925,7 @@ const deferUnlinkUnder = (root: string): (() => void) => {
 const drawCover = (state: RenderState, slide: SlideHandle, page: PlannedPage, asOf: string): void => {
   const { title, details } = page;
   if (!state.styled) {
-    textBox(slide, title, MARGIN, 2_011_680, BODY_W, 1_097_280, { font_size: 36, bold: true, color: COLOR.accent, align: "center" });
+    textBox(slide, title, MARGIN, 2_011_680, BODY_W, 1_097_280, { font_size: 40, bold: true, color: COLOR.accent, align: "center" });
     const lines = [...details, asOf].filter(Boolean);
     if (lines.length) textBox(slide, lines.join("\n"), MARGIN, 3_200_400, BODY_W, 1_280_160, { font_size: 18, color: COLOR.muted, align: "center" });
     return;
@@ -936,7 +938,7 @@ const drawCover = (state: RenderState, slide: SlideHandle, page: PlannedPage, as
   const left = MARGIN + 365_760;
   const leftW = metrics.length ? COVER_METRIC_X - GAP - left : BODY_W - 365_760;
   decoRect(slide, MARGIN, 1_828_800, 91_440, 2_743_200, palette.coverAccent);
-  textBox(slide, title, left, 1_828_800, leftW, 1_371_600, { font_size: 36, bold: true, color: palette.coverText, bodyProp: { anchor: "b" } });
+  textBox(slide, title, left, 1_828_800, leftW, 1_371_600, { font_size: 40, bold: true, color: palette.coverText, bodyProp: { anchor: "b" } });
   if (details.length) textBox(slide, details.join("\n"), left, 3_291_840, leftW, 1_280_160, { font_size: 18, color: palette.coverMuted });
   if (asOf) textBox(slide, asOf, left, SLIDE_H - 1_005_840, leftW, 365_760, { font_size: 14, color: palette.coverMuted });
   // Right column: label 13pt above, number 64pt (first) / 32pt, unit 24pt / 16pt in the accent below it,
@@ -945,15 +947,25 @@ const drawCover = (state: RenderState, slide: SlideHandle, page: PlannedPage, as
   let metricY = COVER_METRIC_TOP;
   for (const metric of metrics) {
     let valuePt = metric.hero ? 64 : 32;
-    // Only an unusually long number is stepped down; the unit rides the next line.
+    // Only an unusually long hero number is stepped down; secondary numbers share their line with the unit.
     while (valuePt > 32 && textEmWidth(metric.value) * valuePt * 12_700 > COVER_METRIC_W * 0.95) valuePt -= 2;
     const unitPt = metric.hero ? 24 : 16;
     const labelH = 274_320;
     const valueH = Math.round(valuePt * 12_700 * 1.05);
-    const unitH = metric.unit ? Math.round(unitPt * 12_700 * 1.2) : 0;
+    // The hero unit sits on its own line (a 64pt number already fills the column); a secondary metric
+    // prints 「54.14 GW」 on one line like the reference decks.
+    const unitInline = !metric.hero && Boolean(metric.unit);
+    const unitH = metric.unit && !unitInline ? Math.round(unitPt * 12_700 * 1.2) : 0;
     textBox(slide, metric.label, COVER_METRIC_X, metricY, COVER_METRIC_W, labelH, { font_size: 13, bold: true, color: palette.coverMuted });
-    textBox(slide, metric.value, COVER_METRIC_X, metricY + labelH, COVER_METRIC_W, valueH, { font_size: valuePt, bold: true, color: palette.coverText });
-    if (metric.unit) textBox(slide, metric.unit, COVER_METRIC_X, metricY + labelH + valueH, COVER_METRIC_W, unitH, { font_size: unitPt, bold: true, color: palette.coverAccent });
+    if (unitInline) {
+      inlineBox(slide, [
+        { text: metric.value, size: valuePt, color: palette.coverText, bold: true },
+        { text: ` ${metric.unit}`, size: unitPt, color: palette.coverAccent, bold: true },
+      ], COVER_METRIC_X, metricY + labelH, COVER_METRIC_W, valueH);
+    } else {
+      textBox(slide, metric.value, COVER_METRIC_X, metricY + labelH, COVER_METRIC_W, valueH, { font_size: valuePt, bold: true, color: palette.coverText });
+      if (metric.unit) textBox(slide, metric.unit, COVER_METRIC_X, metricY + labelH + valueH, COVER_METRIC_W, unitH, { font_size: unitPt, bold: true, color: palette.coverAccent });
+    }
     let next = metricY + labelH + valueH + unitH;
     if (metric.delta) {
       textBox(slide, metric.delta, COVER_METRIC_X, next, COVER_METRIC_W, 274_320, { font_size: 13, color: palette.coverMuted });

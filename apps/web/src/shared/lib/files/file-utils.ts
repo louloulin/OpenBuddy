@@ -71,6 +71,23 @@ export function relativeTime(ts: number | string, locale: "zh-CN" | "en-US" = "z
   return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
 }
 
+/** 距离某个未来时间的倒计时：用于首页定时任务卡。 */
+export function timeUntil(ts: number | string | undefined, locale: "zh-CN" | "en-US" = "zh-CN"): string {
+  if (ts === undefined) return locale === "en-US" ? "Not scheduled" : "未排期";
+  const ms = typeof ts === "number" ? ts : Date.parse(ts);
+  if (!Number.isFinite(ms)) return "—";
+  const diff = ms - Date.now();
+  if (diff <= 0) return locale === "en-US" ? "Due now" : "即将执行";
+  const min = Math.ceil(diff / 60_000);
+  if (min < 60) return locale === "en-US" ? `in ${min} min` : `${min} 分钟后`;
+  const hr = Math.floor(min / 60);
+  const rem = min % 60;
+  if (hr < 24) return locale === "en-US" ? `in ${hr}h${rem ? ` ${rem}m` : ""}` : `${hr} 小时${rem ? ` ${rem} 分` : ""}后`;
+  const day = Math.floor(hr / 24);
+  return locale === "en-US" ? `in ${day} d` : `${day} 天后`;
+}
+
+
 export interface LocalFileItem {
   name: string;
   path: string;

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider } from "@openbuddy/ui/ThemeProvider";
+import { AppDialogHost } from "@/shared/ui/AppDialog";
 
 const invoke = vi.fn();
 
@@ -58,10 +59,9 @@ describe("MobileAccessPanel (20261115-mobile.md §4.4)", () => {
       if (command === "mobile_device_revoke") return { revoked: true };
       throw new Error(`unexpected ${command}`);
     });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup();
 
-    render(<ThemeProvider><MobileAccessPanel /></ThemeProvider>);
+    render(<><ThemeProvider><MobileAccessPanel /></ThemeProvider><AppDialogHost /></>);
 
     await waitFor(() => expect(screen.getByText("我的手机")).toBeTruthy());
     expect(screen.getByText(/iOS · 最后连接 刚刚/)).toBeTruthy();
@@ -70,6 +70,8 @@ describe("MobileAccessPanel (20261115-mobile.md §4.4)", () => {
     expect(screen.getAllByRole("button", { name: "断开" })).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "断开" }));
+    await waitFor(() => expect(screen.getByRole("alertdialog")).toBeTruthy());
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "断开" }));
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("mobile_device_revoke", { id: "d1" }));
   });
 

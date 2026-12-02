@@ -4,6 +4,7 @@
  * 列出已注册 StorageProvider,浏览/读取/删除文件。provider-agnostic(WebDAV/S3/本地)。
  */
 import { useEffect, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import {
   listStorageProviders,
   getStorageProvider,
@@ -119,7 +120,7 @@ export function CloudStoragePanel({ onToast }: { onToast?: (msg: string) => void
           {entries.map((e) => (
             <li key={e.path} className={"storage-panel__entry" + (e.isDir ? " dir" : "")}>
               <span className="storage-panel__entry-icon">{e.isDir ? "📁" : "📄"}</span>
-              <span className="storage-panel__entry-name" onClick={() => openEntry(e)} title={e.isDir ? "打开目录" : undefined}>
+              <span className="storage-panel__entry-name" {...pressableProps(() => openEntry(e), e.name)} title={e.isDir ? "打开目录" : undefined}>
                 {e.name}
               </span>
               {!e.isDir && e.size != null && (

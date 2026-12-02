@@ -6,6 +6,8 @@ import { mcpDelete, mcpList, mcpToggle } from "@openbuddy/client/agent-client";
 import { ensureSession } from "@/features/sessions/ensure-session";
 import { useSessionStore } from "@/features/chat/state/session-store";
 import type { McpServerEntry } from "@openbuddy/protocol/dto";
+import { appConfirm } from "@/shared/ui/AppDialog";
+import { IconButton } from "@/shared/ui/IconButton";
 import { McpConfigEditor } from "./McpConfigEditor";
 
 /** "MCP 服务管理" modal (截图 6) — list / search / empty state, and hosts the
@@ -40,7 +42,13 @@ export function McpModal({
     catch (e) { onToast?.(`切换失败：${String(e).replace(/^Error:\s*/, "")}`); }
   };
   const handleDelete = async (s: McpServerEntry) => {
-    if (!confirm(`确定删除 MCP 服务「${s.name}」？`)) return;
+    const ok = await appConfirm({
+      title: "删除 MCP 服务",
+      message: `确定删除 MCP 服务「${s.name}」？`,
+      confirmLabel: "删除",
+      danger: true,
+    });
+    if (!ok) return;
     try { await mcpDelete(await ensureSession(), s.name); onToast?.("已删除"); reload(); }
     catch (e) { onToast?.(`删除失败：${String(e).replace(/^Error:\s*/, "")}`); }
   };
@@ -62,9 +70,12 @@ export function McpModal({
                 <ConfigureIcon size="sm" /><span>配置 MCP</span>
               </button>
             )}
-            <button type="button" className="mcp-modal-close" onClick={onClose}>
-              <XCloseIcon size="md" />
-            </button>
+            <IconButton
+              label="关闭"
+              icon={<XCloseIcon size="md" />}
+              className="mcp-modal-close"
+              onClick={onClose}
+            />
           </div>
         </div>
 

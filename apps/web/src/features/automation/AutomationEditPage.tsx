@@ -639,6 +639,7 @@ export function AutomationEditPage({
                 type="button"
                 className="atm-detail-icon-btn"
                 title="测试运行"
+                aria-label="测试运行"
                 disabled={saving}
                 onClick={onTest}
               >
@@ -650,6 +651,7 @@ export function AutomationEditPage({
                 type="button"
                 className="atm-detail-icon-btn"
                 title="删除"
+                aria-label="删除"
                 disabled={saving}
                 onClick={onDelete}
               >

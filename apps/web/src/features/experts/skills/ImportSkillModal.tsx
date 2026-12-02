@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { open as openDialog } from "@openbuddy/client/ipc";
-import { XCloseIcon, FolderOpenIcon } from "@openbuddy/ui/icon/icons/index";
+import { FolderOpenIcon } from "@openbuddy/ui/icon/icons/index";
 import { skillsAdd } from "@openbuddy/client/agent-client";
+import { Modal } from "@/shared/ui/Modal";
 
 
 export function ImportSkillModal({
@@ -57,44 +58,36 @@ export function ImportSkillModal({
   };
 
   return (
-    <div className="modal-overlay sk-import-overlay" onClick={onClose}>
-      <div className="sk-import" onClick={(e) => e.stopPropagation()}>
-        <div className="sk-import-head">
-          <h3>导入技能</h3>
-          <button type="button" className="sk-import-close" onClick={onClose}>
-            <XCloseIcon size="md" />
-          </button>
+    <Modal open onClose={onClose} title="导入技能" className="sk-import-modal">
+      <div className="sk-import-body">
+        <div
+          className={`sk-drop${dragging ? " sk-drop--drag" : ""}${busy ? " sk-drop--busy" : ""}`}
+          onClick={pickFile}
+          onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+        >
+          <FolderOpenIcon size="xl" className="sk-drop-icon" />
+          <div className="sk-drop-title">{dragging ? "松开以导入" : busy ? "导入中…" : "拖拽文件或点击上传"}</div>
         </div>
-        <div className="sk-import-body">
-          <div
-            className={`sk-drop${dragging ? " sk-drop--drag" : ""}${busy ? " sk-drop--busy" : ""}`}
-            onClick={pickFile}
-            onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={onDrop}
-          >
-            <FolderOpenIcon size="xl" className="sk-drop-icon" />
-            <div className="sk-drop-title">{dragging ? "松开以导入" : busy ? "导入中…" : "拖拽文件或点击上传"}</div>
-          </div>
-          <button type="button" className="sk-import-folder" onClick={pickFolder}>
-            或选择一个技能文件夹
-          </button>
+        <button type="button" className="sk-import-folder" onClick={pickFolder}>
+          或选择一个技能文件夹
+        </button>
 
-          <label className="sk-import-check">
-            <input type="checkbox" checked={autoInstall}
-              onChange={(e) => setAutoInstall(e.target.checked)} />
-            <span>非高风险自动安装</span>
-          </label>
+        <label className="sk-import-check">
+          <input type="checkbox" checked={autoInstall}
+            onChange={(e) => setAutoInstall(e.target.checked)} />
+          <span>非高风险自动安装</span>
+        </label>
 
-          <div className="sk-import-req">
-            <div className="sk-import-req-title">文件要求</div>
-            <ul className="sk-import-req-list">
-              <li>文件夹或者 .zip 需要包含技能说明文件（.md）</li>
-              <li>.md 文件需包含 YAML 格式的技能名称和描述</li>
-            </ul>
-          </div>
+        <div className="sk-import-req">
+          <div className="sk-import-req-title">文件要求</div>
+          <ul className="sk-import-req-list">
+            <li>文件夹或者 .zip 需要包含技能说明文件（.md）</li>
+            <li>.md 文件需包含 YAML 格式的技能名称和描述</li>
+          </ul>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

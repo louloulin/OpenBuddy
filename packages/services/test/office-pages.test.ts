@@ -235,6 +235,11 @@ describe("#8 布局纯函数", () => {
     // A colon after a long opening is not a label; the first sentence wins.
     expect(splitPoint("产业链各环节毛利率差异明显。中游代工最薄")).toEqual({ title: "产业链各环节毛利率差异明显。", body: "中游代工最薄" });
     expect(splitPoint("只有一句没有标点")).toEqual({ title: "只有一句没有标点", body: "" });
+    // A trailing list separator is not part of the judgment line (「某光模块厂商；」 → 「某光模块厂商」).
+    expect(splitPoint("某光模块厂商；")).toEqual({ title: "某光模块厂商", body: "" });
+    expect(splitPoint("标签；：后面内容")).toEqual({ title: "标签", body: "后面内容" });
+    // 。！？ are sentence terminators and stay on the title.
+    expect(splitPoint("需求扩张。渗透率仍低").title).toBe("需求扩张。");
     // A long colon head is not a label either, so the sentence rule applies.
     expect(splitPoint("这是一个很长很长的冒号前标题：后面的内容")).toEqual({ title: "这是一个很长很长的冒号前标题：后面的内容", body: "" });
   });
@@ -315,6 +320,7 @@ describe("§12.7 #9 合并薄页（table + chart）", () => {
   // Five columns keep the table a table through refine (≤4 columns would become cards).
   const threeRows = [["华东", "1", "2", "3", "40%"], ["华南", "2", "3", "4", "35%"], ["华北", "3", "4", "5", "25%"]];
   const fourRows = [...threeRows, ["西北", "4", "5", "6", "10%"]];
+  const fiveRows = [...fourRows, ["东北", "5", "6", "7", "5%"]];
   const spec: PptxSpec = {
     theme: "business",
     slides: [
@@ -335,30 +341,31 @@ describe("§12.7 #9 合并薄页（table + chart）", () => {
     expect(titleSimilar("A", "完全不同的主题")).toBe(true);
   });
 
-  it("merges a 1–3 row table with the same-topic chart after it; rejects other topics and 4-row tables", () => {
+  it("merges a 1–4 row table with the same-topic chart after it; rejects other topics and 5-row tables", () => {
     const entries = compactSlides(spec.slides.map((slide) => ({ ...slide } as never)));
-    expect(entries.map((entry) => entry.indexes)).toEqual([[0, 1], [2], [3], [4], [5]]);
+    // The 3-row and 4-row pairs merge; the different topic and the 5-row table do not.
+    expect(entries.map((entry) => entry.indexes)).toEqual([[0, 1], [2], [3], [4, 5]]);
     expect(entries[0]!.slide!.title).toBe("区域规模");
     expect(entries[0]!.slide!.blocks.map((block) => block.kind)).toEqual(["table", "chart"]);
-    const all = { table: table("区域规模", threeRows), chart: chart("区域规模走势"), other: chart("外部环境"), four: table("四行结构", fourRows) };
+    const all = { table: table("区域规模", threeRows), chart: chart("区域规模走势"), other: chart("外部环境"), four: table("四行结构", fourRows), five: table("五行结构", fiveRows) };
     expect(canMergeTableChart(all.table as never, all.chart as never)).toBe(true);
     expect(canMergeTableChart(all.table as never, all.other as never)).toBe(false);
-    expect(canMergeTableChart(all.four as never, all.chart as never)).toBe(false);
+    expect(canMergeTableChart(all.four as never, chart("四行结构走势") as never)).toBe(true);
+    expect(canMergeTableChart(all.five as never, chart("五行结构走势") as never)).toBe(false);
     expect(canMergeTableChart({ ...all.table, kicker: "甲" } as never, { ...all.chart, kicker: "乙" } as never)).toBe(false);
   });
 
-  it("plans the merged page with both items, two slide indexes and the same page count as buildPptx", async () => {
+  it("plans the merged pages with both items, two slide indexes and the same page count as buildPptx", async () => {
     const plan = planDeckPages(spec);
-    // Six slides → one merged pair → five pages.
-    expect(plan.pages).toHaveLength(5);
-    const merged = plan.pages.find((page) => (page.slides?.length ?? 0) > 1)!;
-    expect(merged.slides).toEqual([0, 1]);
-    expect(merged.slide).toBe(0);
-    expect(merged.title).toBe("区域规模");
-    expect(merged.items.map((item) => item.kind)).toEqual(expect.arrayContaining(["table", "chart"]));
+    // Six slides → two merged pairs → four pages.
+    expect(plan.pages).toHaveLength(4);
+    const merged = plan.pages.filter((page) => (page.slides?.length ?? 0) > 1);
+    expect(merged.map((page) => page.slides)).toEqual([[0, 1], [4, 5]]);
+    expect(merged[0]!.slide).toBe(0);
+    expect(merged[0]!.title).toBe("区域规模");
+    expect(merged[0]!.items.map((item) => item.kind)).toEqual(expect.arrayContaining(["table", "chart"]));
     // Unmerged pages keep a single slide index.
-    expect(plan.pages.filter((page) => page.slides).every((page) => page.slides!.length === 2)).toBe(true);
-    expect(plan.pages.filter((page) => !page.slides)).toHaveLength(4);
+    expect(plan.pages.filter((page) => !page.slides)).toHaveLength(2);
     const xml = await slidesOf(spec);
     expect(xml).toHaveLength(plan.pages.length);
     compare(plan.pages, xml);
@@ -379,6 +386,25 @@ describe("§12.7 #9 合并薄页（table + chart）", () => {
     expect(merged.slides).toEqual([0, 1]);
     expect(merged.speakerNotes).toBe("先看表\n再看图");
     expect(merged.items.filter((item) => item.kind === "chart")).toHaveLength(1);
+  });
+
+  it("skips the synthetic agenda when the deck has an authored 目录 page", () => {
+    const deck: PptxSpec = {
+      title: "封面", theme: "business", agenda: true,
+      slides: [
+        { title: "封面", layout: "cover", blocks: [] },
+        { title: "目录：三幕结构", layout: "content", blocks: [{ kind: "paragraph", text: "一、甲 / 二、乙" }] },
+        { title: "一、甲", layout: "section" },
+        { title: "内容A", bullets: ["a"] },
+        { title: "二、乙", layout: "section" },
+        { title: "内容B", bullets: ["b"] },
+      ],
+    };
+    const plan = planDeckPages(deck);
+    expect(plan.pages.some((page) => page.kind === "agenda")).toBe(false);
+    expect(plan.pages.some((page) => page.title.startsWith("目录"))).toBe(true);
+    const without = planDeckPages({ ...deck, slides: deck.slides.filter((slide) => !slide.title.startsWith("目录")) });
+    expect(without.pages.some((page) => page.kind === "agenda")).toBe(true);
   });
 });
 

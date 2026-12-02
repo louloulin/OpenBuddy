@@ -36,7 +36,7 @@ export type PageItem =
   | { kind: "note"; y: number; h: number; tone: NoteTone; text: string }
   | { kind: "kpi"; y: number; h: number; items: Array<{ label: string; value: string; delta: string }> }
   | { kind: "table"; y: number; h: number; headers: string[]; rows: string[][]; numeric: boolean[]; fontPt: number; rowHeights: number[]; headerH: number; caption: string; continued: boolean }
-  | { kind: "chart"; y: number; h: number; block: ChartBlock; categories: string[]; series: Array<{ name: string; values: number[]; x?: number[] }>; caption: string; figure?: string }
+  | { kind: "chart"; y: number; h: number; block: ChartBlock; categories: string[]; series: Array<{ name: string; values: number[]; x?: number[] }>; caption: string; figure?: string; hideTitle?: boolean }
   | { kind: "image"; y: number; h: number; path: string; alt: string }
   | { kind: "chain"; y: number; h: number; plan: ChainPlan; caption: string }
   | { kind: "diagram"; y: number; h: number; plan: DiagramPlan; caption: string; diagram: "graph" | "sankey" | "funnel" }
@@ -106,6 +106,9 @@ const cellText = (value: unknown): string => {
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "—";
   return stringOf(String(value ?? ""), 400) || "—";
 };
+
+/** Title without spaces / punctuation, for 「页标题 == 图表标题」 duplicate detection. */
+const normalizedTitle = (value: string): string => String(value ?? "").replace(/[\s·:：\-—_/\\()（）【】[\]，,。.、；;！!？?]/gu, "").toLowerCase();
 
 type SlideHead = Pick<PptxSlideSpec, "title" | "kicker" | "takeaway" | "speakerNotes">;
 
@@ -365,6 +368,10 @@ class Cursor {
     const caption = figure
       ? `图 ${figure}　${stringOf(block.title, 100)}${unitText}`
       : block.caption ? stringOf(block.caption, 200) : "";
+    // §12.7 #9: a chart whose title repeats the page title gets no in-chart title (the page header owns it).
+    const chartTitle = stringOf(block.title, 120);
+    const slideTitle = stringOf(this.spec.title, 200);
+    const hideTitle = Boolean(chartTitle) && (normalizedTitle(chartTitle) === normalizedTitle(slideTitle) || (chartTitle.length >= 4 && slideTitle.includes(chartTitle)));
     const natural = blockHeight(block) + (caption ? CAPTION_H : 0);
     // Keep room for the blocks after the chart; a chart may shrink (down to a readable floor) to make
     // room for its notes on the same page instead of pushing them onto an empty page.
@@ -376,7 +383,7 @@ class Cursor {
     const withX = block.chartType === "scatter"
       ? series.map((entry, index) => ({ ...entry, x: scatterXValues({ categories }, { values: entry.values, x: Array.isArray(block.series?.[index]?.x) ? block.series[index]!.x!.map(Number) : undefined }) }))
       : series;
-    page.items.push({ kind: "chart", y, h: chartH, block, categories, series: withX, caption, ...(figure ? { figure } : {}) });
+    page.items.push({ kind: "chart", y, h: chartH, block, categories, series: withX, caption, ...(figure ? { figure } : {}), ...(hideTitle ? { hideTitle } : {}) });
     this.source(block.sourceId);
   }
 
@@ -572,7 +579,9 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
   const coverMetrics = coverKpiMetrics(slides.find((item) => item && item.layout === "cover") ?? null, slides);
   const sectionIndexes = entries.flatMap((entry, index) => (entry.slide && entry.slide.layout === "section" && stringOf(entry.slide.title, 80) ? [index] : []));
   const allSectionTitles = sectionIndexes.map((index) => stringOf(slides[index]!.title, 80));
-  const sectionTitles = spec.agenda === true ? allSectionTitles : [];
+  // §12.7 #9: an authored 「目录」 page already lists the chapters; do not add a synthetic agenda on top.
+  const hasAuthoredAgenda = rawSlides.some((item) => item && typeof item === "object" && typeof (item as PptxSlideSpec).title === "string" && /^目录/u.test((item as PptxSlideSpec).title!.trim()));
+  const sectionTitles = spec.agenda === true && !hasAuthoredAgenda ? allSectionTitles : [];
   const sectionNotes = sectionIndexes.map((index) => (points.get(entries[index]!.indexes[0]!) ?? []).slice(0, 3).join("、"));
   // D-9: chapter ordinal per slide (0 for slides before the first section), for 「图 n-m」 numbering.
   const chapterOf = new Map<number, number>();

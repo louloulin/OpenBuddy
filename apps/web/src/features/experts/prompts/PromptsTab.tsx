@@ -7,6 +7,7 @@ import {
 } from "@openbuddy/client/agent-client";
 import type { PromptInfo } from "@openbuddy/client/agent-client";
 import { Chip } from "../shared/ui";
+import { appConfirm } from "@/shared/ui/AppDialog";
 
 /**
  * 我的指令 (20261116-pii W2.7 / S8): Pi prompt templates. Every template is a Markdown file in
@@ -64,7 +65,13 @@ export function PromptsTab({ pills, onToast, cwd }: Props) {
 
   const handleDelete = useCallback(
     async (item: PromptInfo) => {
-      if (!window.confirm(`确定删除「${item.name}」？`)) return;
+      const ok = await appConfirm({
+        title: "删除指令",
+        message: `确定删除「${item.name}」？`,
+        confirmLabel: "删除",
+        danger: true,
+      });
+      if (!ok) return;
       try {
         await promptsDelete(item.scope, item.name, cwd);
         onToast?.("已删除");

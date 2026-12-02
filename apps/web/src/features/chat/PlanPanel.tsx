@@ -399,13 +399,14 @@ function PlanRow({
           >
             {PRIORITY_LABEL[entry.priority]}
           </button>
-          <span
+          <button
+            type="button"
             className="plan-panel__row-status plan-panel__row-status--clickable"
             onClick={onCycleStatus}
             title="点击切换状态"
           >
             {STATUS_LABEL[entry.status]}
-          </span>
+          </button>
           {elapsed !== undefined && (
             <span className="plan-panel__row-elapsed">
               ⏱ {formatElapsed(elapsed)}
@@ -447,6 +448,7 @@ function PlanRow({
           className="plan-panel__row-action plan-panel__row-action--danger"
           onClick={onDelete}
           title="删除此任务"
+          aria-label="删除此任务"
         >
           <DeleteIcon size="sm" />
         </button>

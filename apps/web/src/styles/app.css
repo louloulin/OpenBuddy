@@ -11912,6 +11912,9 @@ button.diff__path {
 
 /* import modal (截图 5) */
 .sk-import-overlay { z-index: 1200; }
+/* C1: 导入技能改用共享 Modal 外壳，保留原有 480px 宽度与内边距。 */
+.ob-modal.sk-import-modal { width: 480px; max-width: calc(100vw - 40px); }
+.ob-modal.sk-import-modal .ob-modal__body { padding: 0; }
 .sk-import { width: 480px; max-width: calc(100vw - 40px); background: var(--wb-bg-primary); border-radius: 16px; box-shadow: 0 12px 44px rgba(0,0,0,0.22); overflow: hidden; }
 .sk-import-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px; }
 .sk-import-head h3 { margin: 0; font-size: 16px; font-weight: 700; }

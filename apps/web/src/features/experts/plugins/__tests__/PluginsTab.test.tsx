@@ -98,8 +98,8 @@ describe("插件页 (20261130-buddy B1-12)", () => {
   it("旧加载器仍在服务时 banner 出现，且与迁移来源的旧管理入口一致 (B1-12)", async () => {
     state.migration = { done: true, legacyActive: true };
     render(<PluginsTab pills={null} />);
-    const banner = await screen.findByRole("status");
-    expect(banner).toHaveTextContent("仍在用旧的加载方式");
+    const banner = await screen.findByText(/仍在用旧的加载方式/);
+    expect(banner).toBeInTheDocument();
     fireEvent.click(await screen.findByText("old-pack"));
     expect(within(screen.getByRole("region", { name: "旧版管理" })).getByText("能力包面板")).toBeInTheDocument();
   });

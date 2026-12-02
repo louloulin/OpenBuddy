@@ -1,0 +1,28 @@
+/* 首页定时任务卡 (20261202-buddy C5-9)。沿用首页的暖灰卡片与 12px 圆角。 */
+.home__schedule {
+  width: 100%;
+  max-width: 800px;
+  margin: 8px auto 0;
+  padding: 12px 16px;
+  border: var(--wb-hairline, 1px) solid var(--ob-border, #e6e6e6);
+  border-radius: var(--ob-radius-xl, 12px);
+  background: var(--ob-surface, var(--wb-bg-primary, #fff));
+  box-sizing: border-box;
+}
+.home__schedule-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.home__schedule-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--ob-text, #000); }
+.home__schedule-more {
+  border: none; background: none; padding: 0; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--ob-text-muted, rgba(0, 0, 0, 0.6));
+}
+.home__schedule-more:hover { color: var(--ob-text, #000); text-decoration: underline; }
+.home__schedule-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.home__schedule-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 7px 0; border-top: var(--wb-hairline, 1px) solid var(--ob-border-soft, #eee);
+}
+.home__schedule-row:first-child { border-top: none; }
+.home__schedule-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home__schedule-name { font-size: 13px; color: var(--ob-text, #000); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home__schedule-time { font-size: 12px; color: var(--ob-text-muted, rgba(0, 0, 0, 0.6)); }
+.home__schedule-actions { display: flex; align-items: center; gap: 6px; flex: none; }

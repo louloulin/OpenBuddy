@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Switch } from "@/shared/ui/Switch";
 import "./setting-rows.css";
 
 export function SectionShell({
@@ -104,16 +105,12 @@ export function SettingSwitch({
   disabled?: boolean;
 }) {
   return (
-    <label className="ob-switch setting-switch">
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label={label}
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span className="ob-switch__track" aria-hidden="true"><span className="ob-switch__thumb" /></span>
-    </label>
+    <Switch
+      checked={checked}
+      onChange={onChange}
+      label={label}
+      disabled={disabled}
+      className="setting-switch"
+    />
   );
 }

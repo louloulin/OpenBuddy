@@ -6,6 +6,7 @@ import {
   capabilityPacksList,
 } from "@openbuddy/client/agent-client";
 import type { CapabilityPack } from "@openbuddy/protocol/experts";
+import { appConfirm } from "@/shared/ui/AppDialog";
 
 /**
  * 能力包 (B1a): what a WorkBuddy import actually added, with the same switches the host persists —
@@ -41,7 +42,13 @@ export function CapabilityPacksPanel({ onToast }: Props) {
   };
 
   const remove = async (pack: CapabilityPack) => {
-    if (!confirm(`移除能力包「${pack.name}」？技能与指令文件会删除，自行修改过的指令会保留。`)) return;
+    const ok = await appConfirm({
+      title: "移除能力包",
+      message: `移除能力包「${pack.name}」？技能与指令文件会删除，自行修改过的指令会保留。`,
+      confirmLabel: "移除",
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true); setError("");
     try {
       const result = await capabilityPackRemove(pack.id);

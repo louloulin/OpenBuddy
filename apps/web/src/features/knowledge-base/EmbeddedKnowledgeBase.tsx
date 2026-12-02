@@ -43,7 +43,7 @@ export function EmbeddedKnowledgeBase() {
         </button>
       </div>
       <footer className="kb-embed__footer">
-        {t("kb.embed.loginPersisted")} · {t("kb.embed.hint")}
+        <strong>{t("kb.embed.subtitle")}</strong> · {t("kb.embed.loginPersisted")} · {t("kb.embed.hint")}
       </footer>
     </section>
   );

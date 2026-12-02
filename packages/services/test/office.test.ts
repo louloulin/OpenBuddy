@@ -8,6 +8,7 @@ import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermai
 import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, polishChartXml, radarChartXml, scatterChartXml, scatterXValues } from "../src/office/chart-xml";
 import { chainLayout, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, sankeyFlow, timelineLayout } from "../src/office/diagram";
 import { BODY_TOP, chartDecorations, chartSeriesColors, isNumericCell, MAX_CHART_SERIES, normalizePieSlices, paletteOf, tableFontSize, THEMES, TITLE_H, TITLE_Y, titleLayout, wrappedLines } from "../src/office/layout";
+import { planDeckPages } from "../src/office/pages";
 
 // Same DeckSpec the UpUp industry pipeline produces (upup: packages/pi-investment-analysis/test/fixtures/industry-deck.json).
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
@@ -582,6 +583,7 @@ describe("PPTX 版式块 (P2-1)", () => {
     expect(xml).toHaveLength(8);
     expect(xml[0]).toContain("<p:bg>");
     expect(xml[0]).toContain("0F172A");
+    expect(xml[0]).toContain('sz="4000"');
     expect(xml[0]).toContain("数据截止 2026-10-31");
     expect(xml[1]).toContain("目录");
     for (const value of ["01", "02", "一、市场", "二、格局"]) expect(xml[1]).toContain(value);
@@ -613,7 +615,7 @@ describe("PPTX 版式块 (P2-1)", () => {
     const bytes = await buildPptx(industryDeck);
     const files = readWorkBuddyZip(Buffer.from(bytes));
     const slides = slideNames(files);
-    expect(slides.length).toBeGreaterThanOrEqual(industryDeck.slides.length);
+    expect(slides.length).toBe(planDeckPages(industryDeck, { imageAvailable: () => false }).pages.length);
     const charts = industryDeck.slides.flatMap((slide) => slide.blocks ?? []).filter((block) => block.kind === "chart").length;
     expect([...files.keys()].filter((name) => /^ppt\/charts\/chart\d+\.xml$/.test(name))).toHaveLength(charts);
     for (const name of xmlNames(files)) {
@@ -637,9 +639,9 @@ describe("PPTX 版式块 (P2-1)", () => {
       const files = readWorkBuddyZip(Buffer.from(await buildPptx({ ...industryDeck, theme })));
       wellFormed(files);
       const xml = slideXml(files);
-      // The industry DeckSpec already carries agenda=true, so the agenda slide is part of the plain deck too.
+      // The industry DeckSpec authors its own 「目录」 page, so no synthetic agenda is added on top.
       expect(xml).toHaveLength(plain.length);
-      expect(xml[1]).toContain("目录");
+      expect(xml.some((slide) => slide.includes("目录"))).toBe(true);
       // The printed page number lives in the footer box; check it explicitly instead of matching any "<a:t>6</a:t>".
       // Every page that carries a footer number shows its physical position (cover, agenda and section pages have none).
       xml.forEach((slide, index) => {
@@ -771,13 +773,37 @@ describe("版式纯函数与样例对标 (#8)", () => {
     }
   });
 
+  it("hides a chart title that repeats the page title and caps a non-numeric KPI (#15)", async () => {
+    const spec: PptxSpec = {
+      theme: "business",
+      slides: [
+        { title: "区域规模", blocks: [{ kind: "chart", chartType: "column", title: "区域规模", categories: ["2023", "2024"], series: [{ name: "规模", values: [100, 120] }] }] },
+        { title: "行业阶段", blocks: [{ kind: "kpi", items: [{ label: "生命周期", value: "成长期" }] }] },
+        // A chart whose title only appears in the page title (page contains the chart title, length ≥4).
+        { title: "2024 年区域规模对比", blocks: [{ kind: "chart", chartType: "column", title: "区域规模对比", categories: ["2023", "2024"], series: [{ name: "规模", values: [100, 120] }] }] },
+      ],
+    };
+    const plan = planDeckPages(spec);
+    const charts = plan.pages.flatMap((page) => page.items).filter((item) => item.kind === "chart");
+    expect(charts.map((item) => item.kind === "chart" && item.hideTitle)).toEqual([true, true]);
+    const files = readWorkBuddyZip(Buffer.from(await buildPptx(spec)));
+    const chartXml = [...files.keys()].filter((name) => /^ppt\/charts\/chart\d+\.xml$/.test(name)).map((name) => text(files, name)).join("\n");
+    // In-chart titles are suppressed; the page header still carries them in the slide XML.
+    for (const title of ["区域规模", "区域规模对比"]) expect(chartXml).not.toContain(title);
+    const slidesXml = [...files.keys()].filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).map((name) => text(files, name)).join("\n");
+    for (const title of ["区域规模", "区域规模对比"]) expect(slidesXml).toContain(title);
+    // Non-numeric KPI (成长期) is a label, not a 52pt number.
+    expect(slidesXml).toContain('sz="2800"');
+    expect(slidesXml).not.toContain('sz="5200"');
+  });
+
   it("keeps the title band (with or without a takeaway) above the body", () => {
     const plain = titleLayout("产业链各环节毛利率");
     expect(plain.takeaway).toBeNull();
-    expect(plain.title.fontPt).toBe(24);
+    expect(plain.title.fontPt).toBe(28);
     expect(titleLayout("很长的标题".repeat(12)).title.fontPt).toBe(20);
     const withTakeaway = titleLayout("产业链各环节毛利率", "设备与材料两端毛利率最高，中游代工最薄。");
-    expect(withTakeaway.title.fontPt).toBe(22);
+    expect(withTakeaway.title.fontPt).toBe(24);
     expect(withTakeaway.takeaway?.fontPt).toBe(13);
     const t = withTakeaway.takeaway!;
     expect(withTakeaway.title.y + withTakeaway.title.h).toBeLessThanOrEqual(t.y);

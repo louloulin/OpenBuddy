@@ -14,6 +14,7 @@ import { invoke } from "@openbuddy/client/ipc";
 import { useCapability } from "@/app/state/capabilities-store";
 import { useLocale } from "@/shared/i18n";
 import { SectionShell } from "./shared";
+import { appConfirm } from "@/shared/ui/AppDialog";
 
 type Pairing = { code: string; expiresAt: string; qr?: string; scopes: string[] };
 type Device = {
@@ -129,7 +130,12 @@ export function MobileAccessPanel() {
   };
 
   const revoke = async (device: Device) => {
-    if (!window.confirm(t("mobile.revokeConfirm", { name: device.name }))) return;
+    const ok = await appConfirm({
+      title: t("mobile.revokeConfirm", { name: device.name }),
+      confirmLabel: t("mobile.revoke"),
+      danger: true,
+    });
+    if (!ok) return;
     setBusy(true);
     try {
       await invoke("mobile_device_revoke", { id: device.id });

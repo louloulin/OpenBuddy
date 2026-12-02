@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../composer/Composer";
 import { StartupSuggestions, STARTUP_SUGGESTION_LIMIT } from "./StartupSuggestions";
+import { HomeScheduleCard } from "./HomeScheduleCard";
 import "./home-empty.css";
 import { useStatusStore } from "@/shared/state/status-store";
 import type { ModelOption } from "../models/ModelSelector";
@@ -313,6 +314,8 @@ export function HomePage({
           />
           {homeSuggestions && <StartupSuggestions suggestions={suggestions} onPick={fillComposer} />}
         </section>
+
+        <HomeScheduleCard onOpenAutomation={onNavigate ? () => onNavigate("自动化") : undefined} />
 
         <section className="home__recent" aria-label={t("home.recent")}>
           <div className="home__recent-head">

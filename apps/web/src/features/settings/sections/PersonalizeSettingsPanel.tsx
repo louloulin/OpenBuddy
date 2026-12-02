@@ -6,6 +6,7 @@ import { flattenModels, providersList, type ModelOptionRow } from "@openbuddy/cl
 import { AGENT_SETTINGS_LIMITS, DEFAULT_PERSONALIZATION, REPLY_STYLES, type AgentSettings, type PersonalizationSettings, type ReplyStyle } from "@openbuddy/protocol/agent-settings";
 import { useUiPrefs } from "@/app/state/ui-prefs-store";
 import { useLocale } from "@/shared/i18n";
+import { Input, Textarea } from "@/shared/ui/Field";
 import { SectionShell, SettingGroup, SettingRow, SettingSwitch } from "./shared";
 import "./agent-behavior.css";
 
@@ -68,7 +69,7 @@ export function PersonalizeSettingsPanel() {
     void save({ [field]: draft[field] });
   };
   const textInput = (field: TextField, max: number, multiline = false) => {
-    const props = {
+    const shared = {
       className: "settings-input" + (multiline ? " settings-textarea" : ""),
       "aria-label": t(`personalize.${field}`),
       placeholder: t(`personalize.${field}Placeholder`),
@@ -78,7 +79,9 @@ export function PersonalizeSettingsPanel() {
       onChange: (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [field]: e.target.value })),
       onBlur: () => commitText(field),
     };
-    return multiline ? <textarea rows={4} {...props} /> : <input type="text" {...props} />;
+    return multiline
+      ? <Textarea rows={4} {...shared} />
+      : <Input type="text" {...shared} />;
   };
 
   return (

@@ -240,8 +240,9 @@ function KpiItem({ item, palette, styled }: { item: Extract<PageItem, { kind: "k
         }
         const split = splitMetricValue(value);
         const inner = cardW - CARD_PAD * 2;
-        // Same step-down as index.ts drawKpi on narrow cards.
-        let size = valuePt;
+        // Same step-down as index.ts drawKpi on narrow cards; a non-numeric KPI (「成长期」) is capped at 28pt.
+        const numeric = /^[-+]?\d/u.test(split.value);
+        let size = numeric ? valuePt : Math.min(valuePt, 28);
         while (size > 20 && (emWidth(split.value) + emWidth(split.unit) * 0.5) * size * PT > inner * 0.92) size -= 2;
         const unitSize = Math.max(13, Math.round(size * 0.5));
         return (
@@ -406,7 +407,7 @@ function Cover({ page, palette, styled, asOf }: { page: PlannedPage; palette: Pa
     const lines = [...page.details, asOf].filter(Boolean);
     return (
       <>
-        <TextBox x={MARGIN} y={2_011_680} w={BODY_W} h={1_097_280} role="heading" style={{ size: 36, bold: true, color: COLOR.accent, align: "center" }}>{page.title}</TextBox>
+        <TextBox x={MARGIN} y={2_011_680} w={BODY_W} h={1_097_280} role="heading" style={{ size: 40, bold: true, color: COLOR.accent, align: "center" }}>{page.title}</TextBox>
         {lines.length > 0 && <TextBox x={MARGIN} y={3_200_400} w={BODY_W} h={1_280_160} style={{ size: 18, color: COLOR.muted, align: "center" }}>{lines.join("\n")}</TextBox>}
       </>
     );
@@ -418,7 +419,7 @@ function Cover({ page, palette, styled, asOf }: { page: PlannedPage; palette: Pa
   return (
     <>
       <Rect x={MARGIN} y={1_828_800} w={91_440} h={2_743_200} fill={palette.coverAccent} />
-      <TextBox x={left} y={1_828_800} w={leftW} h={1_371_600} role="heading" style={{ size: 36, bold: true, color: palette.coverText, anchor: "b" }}>{page.title}</TextBox>
+      <TextBox x={left} y={1_828_800} w={leftW} h={1_371_600} role="heading" style={{ size: 40, bold: true, color: palette.coverText, anchor: "b" }}>{page.title}</TextBox>
       {page.details.length > 0 && <TextBox x={left} y={3_291_840} w={leftW} h={1_280_160} style={{ size: 18, color: palette.coverMuted }}>{page.details.join("\n")}</TextBox>}
       {asOf && <TextBox x={left} y={SLIDE_H - 1_005_840} w={leftW} h={365_760} style={{ size: 14, color: palette.coverMuted }}>{asOf}</TextBox>}
       {metrics.map((metric, index) => {
@@ -427,14 +428,20 @@ function Cover({ page, palette, styled, asOf }: { page: PlannedPage; palette: Pa
         const unitPt = metric.hero ? 24 : 16;
         const labelH = 274_320;
         const valueH = Math.round(valuePt * 12_700 * 1.05);
-        const unitH = metric.unit ? Math.round(unitPt * 12_700 * 1.2) : 0;
+        // Hero unit on its own line; secondary metrics print 「54.14 GW」 on one line.
+        const unitInline = !metric.hero && Boolean(metric.unit);
+        const unitH = metric.unit && !unitInline ? Math.round(unitPt * 12_700 * 1.2) : 0;
         const y = metricY;
         metricY += labelH + valueH + unitH + (metric.delta ? 274_320 : 0) + 182_880;
         return (
           <div key={index}>
             <TextBox x={COVER_METRIC_X} y={y} w={COVER_METRIC_W} h={labelH} style={{ size: 13, bold: true, color: palette.coverMuted }}>{metric.label}</TextBox>
-            <TextBox x={COVER_METRIC_X} y={y + labelH} w={COVER_METRIC_W} h={valueH} style={{ size: valuePt, bold: true, color: palette.coverText }}>{metric.value}</TextBox>
-            {metric.unit && <TextBox x={COVER_METRIC_X} y={y + labelH + valueH} w={COVER_METRIC_W} h={unitH} style={{ size: unitPt, bold: true, color: palette.coverAccent }}>{metric.unit}</TextBox>}
+            <TextBox x={COVER_METRIC_X} y={y + labelH} w={COVER_METRIC_W} h={valueH} style={{ size: valuePt, bold: true, color: palette.coverText }}>
+              {unitInline
+                ? <span style={{ display: "inline-flex", alignItems: "baseline", gap: pt(4) }}><span>{metric.value}</span><span style={{ fontSize: pt(unitPt), color: hex(palette.coverAccent) }}>{metric.unit}</span></span>
+                : metric.value}
+            </TextBox>
+            {metric.unit && !unitInline && <TextBox x={COVER_METRIC_X} y={y + labelH + valueH} w={COVER_METRIC_W} h={unitH} style={{ size: unitPt, bold: true, color: palette.coverAccent }}>{metric.unit}</TextBox>}
             {metric.delta && <TextBox x={COVER_METRIC_X} y={y + labelH + valueH + unitH} w={COVER_METRIC_W} h={274_320} style={{ size: 13, color: palette.coverMuted }}>{metric.delta}</TextBox>}
           </div>
         );

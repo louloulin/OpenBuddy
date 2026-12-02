@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { formatFileSize, inferFileTypeFromExt, relativeTime } from "../file-utils";
+import { formatFileSize, inferFileTypeFromExt, relativeTime, timeUntil } from "../file-utils";
 
 describe("formatFileSize", () => {
   it("字节 (< 1024)", () => {
@@ -181,5 +181,32 @@ describe("relativeTime", () => {
     expect(relativeTime(ts, "zh-CN")).toBe("5分钟前");
     expect(relativeTime(ts, "en-US")).toBe("5 min ago");
     expect(relativeTime(Date.now() - 2 * 3600_000, "en-US")).toBe("2 h ago");
+  });
+});
+
+describe("timeUntil", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("未排期 / 非法值", () => {
+    expect(timeUntil(undefined)).toBe("未排期");
+    expect(timeUntil("not a date")).toBe("—");
+  });
+
+  it("分钟、小时、天与到期", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T12:00:00Z"));
+    expect(timeUntil(Date.now() + 5 * 60_000)).toBe("5 分钟后");
+    expect(timeUntil(Date.now() + 2 * 3600_000 + 30 * 60_000)).toBe("2 小时 30 分后");
+    expect(timeUntil(Date.now() + 3 * 24 * 3600_000)).toBe("3 天后");
+    expect(timeUntil(Date.now() - 1)).toBe("即将执行");
+  });
+
+  it("按界面语言输出", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-10T12:00:00Z"));
+    expect(timeUntil(Date.now() + 5 * 60_000, "en-US")).toBe("in 5 min");
+    expect(timeUntil(Date.now() + 3 * 3600_000, "en-US")).toBe("in 3h");
   });
 });

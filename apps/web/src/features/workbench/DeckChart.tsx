@@ -75,7 +75,9 @@ export function DeckChart({ item, palette }: { item: ChartItem; palette: Palette
   const labelCode = chartValueFormat(series.flatMap((entry) => entry.values));
   const label = (value: number) => formatByCode(value, labelCode);
   const unit = block.unit ? `（${block.unit}）` : "";
-  const title = unit && block.title.endsWith(unit) ? block.title : `${block.title}${unit}`;
+  const fullTitle = unit && block.title.endsWith(unit) ? block.title : `${block.title}${unit}`;
+  // §12.7 #9: a chart that repeats the page title draws no in-chart title (the slide header owns it).
+  const title = item.hideTitle ? "" : fullTitle;
   const titleH = title ? TEXT * 2.2 : TEXT;
   const legendH = deco.legend ? TEXT * 2.2 : 0;
   const round = block.chartType === "pie" || block.chartType === "doughnut";
@@ -212,7 +214,7 @@ export function DeckChart({ item, palette }: { item: ChartItem; palette: Palette
   }
 
   return (
-    <svg className="deck-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={title} style={{ color: `#${COLOR.ink}` }}>
+    <svg className="deck-chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={fullTitle} style={{ color: `#${COLOR.ink}` }}>
       {title && <text x={W / 2} y={TEXT * 1.4} textAnchor="middle" fontSize={TEXT * 1.15} className="deck-chart__title">{title}</text>}
       {body}
       {deco.legend && !round && <Legend names={series.map((s) => s.name)} colors={colors} x={0} y={H - TEXT * 0.6} width={W} />}

@@ -8,6 +8,7 @@
  *  - 内部 openId 切换 列表 / ProjectDetailView（无需改 App 路由）
  */
 import { useEffect, useRef, useState } from "react";
+import { pressableProps } from "@/shared/ui/a11y";
 import { appConfirm, appPrompt } from "../../shared/ui/AppDialog";
 import { AddIcon, SearchIcon, MoreDotsIcon, ChevronDownIcon, PinFilledIcon } from "@openbuddy/ui/icon/icons/index";
 import heroImg from "@/assets/landing-hero.png";
@@ -199,7 +200,7 @@ function ProjectCard({
 
   return (
     <div className="project-card2" ref={ref}>
-      <div className="project-card2__main" onClick={onEnter}>
+      <div className="project-card2__main" {...pressableProps(onEnter, `进入项目 ${project.name}`)}>
         <span className="project-card2__glyph"><ProjectGlyph /></span>
         <span className="project-card2__body">
           <span className="project-card2__name">{project.name}</span>

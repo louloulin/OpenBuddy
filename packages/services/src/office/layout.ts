@@ -246,7 +246,7 @@ export interface TitleLayout {
 export const titleLayout = (title: string, takeaway?: string): TitleLayout => {
   const rule = { x: MARGIN, y: TITLE_Y + TITLE_H + 9_144, w: 822_960, h: 27_432 };
   if (!takeaway) {
-    const fontPt = wrappedLines(title, BODY_W, 24) > 1 ? 20 : 24;
+    const fontPt = wrappedLines(title, BODY_W, 28) > 1 ? 20 : 28;
     return { title: { x: MARGIN, y: TITLE_Y, w: BODY_W, h: TITLE_H, fontPt }, takeaway: null, rule };
   }
   // A takeaway that wraps gets two 11pt lines and a slightly lower title band, so it never runs into the rule.
@@ -257,7 +257,7 @@ export const titleLayout = (title: string, takeaway?: string): TitleLayout => {
   const takeawayH = TITLE_H - titleH;
   const bar = 45_720;
   return {
-    title: { x: MARGIN, y: TITLE_Y, w: BODY_W, h: titleH, fontPt: wrappedLines(title, BODY_W, 22) > 1 || wraps ? 18 : 22 },
+    title: { x: MARGIN, y: TITLE_Y, w: BODY_W, h: titleH, fontPt: wrappedLines(title, BODY_W, 24) > 1 || wraps ? 18 : 24 },
     takeaway: { x: MARGIN + bar + 45_720, y: takeawayY, w: BODY_W - bar - 45_720, h: takeawayH, fontPt: wraps ? 11 : 13 },
     rule: { x: MARGIN, y: takeawayY + 45_720, w: bar, h: Math.min(wraps ? 320_040 : 201_168, takeawayH - 91_440) },
   };
@@ -566,19 +566,22 @@ export const pointNumber = (index: number): string => CIRCLED[index] ?? `${index
  */
 export const splitPoint = (value: string): { title: string; body: string } => {
   const text = String(value ?? "").trim();
+  // Reference decks never end a judgment line with a list separator (「某光模块厂商；」); keep 。！？
+  // which close the sentence on purpose.
+  const trimTail = (head: string): string => head.replace(/[；;，,、]+$/u, "").trim();
   const colon = text.search(/[：:]/u);
   if (colon > 0) {
-    const head = text.slice(0, colon).trim();
+    const head = trimTail(text.slice(0, colon));
     const rest = text.slice(colon + 1).trim();
     if (head && head.length <= 12 && rest) return { title: head, body: rest };
   }
   const stop = text.search(/[。！？；]/u);
   if (stop > 0) {
-    const head = text.slice(0, stop + 1).trim();
+    const head = trimTail(text.slice(0, stop + 1));
     const rest = text.slice(stop + 1).trim();
-    if (head.length <= 32 && rest) return { title: head, body: rest };
+    if (head && head.length <= 32 && rest) return { title: head, body: rest };
   }
-  return { title: text, body: "" };
+  return { title: trimTail(text), body: "" };
 };
 
 /**

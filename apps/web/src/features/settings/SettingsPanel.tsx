@@ -313,26 +313,11 @@ export function SettingsPanel({
               <AssistantSettingsPanel />
             ) : active === "agent-mail" ? (
               <AgentMailSettingsPanel />
-            ) : (
-              <PlaceholderSection label={NAV.find((n) => n.id === active)?.label ?? ""} />
-            )}
+            ) : null}
           </div>
         </div>
       </div>
     </div>
   );
   return body;
-}
-
-// ---------------------------------------------------------------------------
-// Placeholder for the 11 not-yet-implemented sections.
-// ---------------------------------------------------------------------------
-
-function PlaceholderSection({ label }: { label: string }) {
-  return (
-    <div className="settings-placeholder">
-      <h2 className="settings-placeholder__title">{label}</h2>
-      <p className="settings-placeholder__desc">该分区即将上线，敬请期待。</p>
-    </div>
-  );
 }
