@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { fireEvent } from "@testing-library/dom";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { ReferenceLearningCard, isLearningArtifact, parseLearningSummary } from "../ReferenceLearningCard";
 
