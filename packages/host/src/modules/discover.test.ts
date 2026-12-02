@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PluginService } from "@openbuddy/services/plugins/service";
@@ -65,6 +65,19 @@ describe("discover host module (20261130-buddy B2-6/B2-8/B4-4/B4-6)", () => {
     await expect(async () => commands.plugin_draft_read({ id: "demo", path: "../../x" })).rejects.toThrow(/plugin_path_outside_drafts/);
     await expect(async () => commands.plugin_draft_get({ id: "../demo" })).rejects.toThrow();
     expect(await commands.plugin_draft_validate({ id: "demo" })).toHaveProperty("ok");
+  });
+
+  it("plugin_draft_create scaffolds a draft under drafts that validates (20261202-plugin-dev)", async () => {
+    const { commands, dir } = setup();
+    const draft = (await commands.plugin_draft_create({ name: "fresh-notes", template: "skill" })) as { id: string; path: string };
+    expect(draft.id).toBe("fresh-notes");
+    expect(existsSync(join(dir, "plugins", "drafts", "fresh-notes", ".openbuddy-plugin", "plugin.json"))).toBe(true);
+    const listed = (await commands.plugin_drafts_list({})) as { drafts: Array<{ id: string }> };
+    expect(listed.drafts.map((d) => d.id)).toContain("fresh-notes");
+    const validated = (await commands.plugin_draft_validate({ draft: "fresh-notes" })) as { ok: boolean };
+    expect(validated.ok).toBe(true);
+    // 同名再建（不 overwrite）应被拒绝，避免静默覆盖。
+    await expect(async () => commands.plugin_draft_create({ name: "fresh-notes", template: "skill" })).rejects.toThrow(/plugin_draft_exists/);
   });
 
   it("recommend_dismiss persists <kind>:<id> once; app also feeds the legacy list", async () => {

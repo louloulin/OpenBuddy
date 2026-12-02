@@ -105,3 +105,20 @@
 .pl-migration__text { flex: 1; min-width: 0; }
 .pl-share { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; }
 .pl-share__reason { font-size: 12px; }
+
+/* 插件开发者面板（20261202-plugin-dev） */
+.pl-dev { display: flex; flex-direction: column; gap: 14px; }
+.pl-dev-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pl-dev-head-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pl-dev-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pl-dev-input, .pl-dev-select { height: 32px; padding: 0 10px; border: var(--wb-hairline) solid var(--wb-border-default); border-radius: 8px; background: var(--wb-bg-primary); color: var(--wb-text-strong); font-size: 13px; }
+.pl-dev-input { min-width: 200px; }
+.pl-dev-input--desc { flex: 1 1 220px; min-width: 160px; }
+.pl-dev-draft { display: flex; align-items: center; gap: 10px; }
+.pl-dev-draft-main { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.pl-dev-draft-name { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--wb-text-strong); }
+.pl-dev-draft-path { font-family: var(--wb-font-code-family, monospace); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.pl-dev-validation { border: var(--wb-hairline) solid var(--wb-border-default); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.pl-dev-validation-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pl-dev-issue-msg { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--wb-text-strong); word-break: break-word; }
+.pl-tag--ok { background: rgba(34, 197, 94, 0.14); color: #15803d; }

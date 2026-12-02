@@ -12,14 +12,16 @@ import { InstallGateCard, findingsFromBlockedError, isBlockedError } from "./Ins
 import { PluginDetail } from "./PluginDetail";
 import { PluginMigrationBanner } from "./PluginMigrationBanner";
 import { PluginTemplatePicker } from "./PluginTemplatePicker";
+import { PluginDeveloperPanel } from "./PluginDeveloperPanel";
 import { GROUP_LABEL, groupPlugins, isBuiltinPlugin, pluginGroup, type PluginRow } from "./plugin-model";
 import "./plugins.css";
 
-type View = "installed" | "market" | "mine";
+type View = "installed" | "market" | "mine" | "dev";
 const VIEWS: { key: View; label: string }[] = [
   { key: "installed", label: "已安装" },
   { key: "market", label: "市场" },
   { key: "mine", label: "我创建的" },
+  { key: "dev", label: "开发" },
 ];
 
 /**
@@ -194,6 +196,7 @@ export function PluginsTab({ pills, onToast, sessionId, onGoHome, initialView = 
       return <PluginDetail plugin={current} onBack={() => setSelected(null)} onChanged={reload} onToast={onToast} legacyParts={legacy.parts} legacyTrust={legacy.trust} />;
     }
     if (picking) return <PluginTemplatePicker onClose={() => setPicking(false)} onGoHome={onGoHome} />;
+    if (view === "dev") return <PluginDeveloperPanel onToast={onToast} onGoHome={onGoHome} />;
     if (view === "market") return <MarketplacePanel sessionId={sessionId} onToast={onToast} />;
     return (
       <>
@@ -226,7 +229,7 @@ export function PluginsTab({ pills, onToast, sessionId, onGoHome, initialView = 
                     <RefreshCwIcon size="sm" />
                   </button>
                 )}
-                {addMenu}
+                {view !== "dev" && addMenu}
               </div>
             </div>
           )}

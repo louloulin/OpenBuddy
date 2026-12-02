@@ -1,9 +1,9 @@
 // 插件工作室 (20261130-buddy B2-6)、推荐「不再推荐」(B2-8)、发现页 (B4-4)、MCP 反向暴露 (B4-6)。
-import type { PluginStudioDraft, PluginStudioDraftSummary, PluginStudioFile } from "@openbuddy/protocol/plugin-studio";
+import type { PluginStudioDraft, PluginStudioDraftSummary, PluginStudioFile, PluginStudioTemplate } from "@openbuddy/protocol/plugin-studio";
 import type { DiscoverFeed, McpExposeStatus, RecommendKind } from "@openbuddy/protocol/discover";
 import { invoke } from "../ipc";
 
-export type { PluginStudioDraft, PluginStudioDraftSummary, PluginStudioFile, DiscoverFeed, McpExposeStatus, RecommendKind };
+export type { PluginStudioDraft, PluginStudioDraftSummary, PluginStudioFile, PluginStudioTemplate, DiscoverFeed, McpExposeStatus, RecommendKind };
 
 export interface PluginDraftValidation {
   ok: boolean;
@@ -19,6 +19,16 @@ export interface PluginDraftValidation {
 /** Drafts under `<appData>/plugins/drafts/`. */
 export async function pluginDraftsList(): Promise<PluginStudioDraftSummary[]> {
   return (await invoke<{ drafts: PluginStudioDraftSummary[] }>("plugin_drafts_list")).drafts;
+}
+
+/** 开发者面板：从模板脚手架一个新草稿（只写 `<appData>/plugins/drafts/`）。 */
+export async function pluginDraftCreate(input: {
+  name: string;
+  template: PluginStudioTemplate;
+  description?: string;
+  overwrite?: boolean;
+}): Promise<PluginStudioDraftSummary> {
+  return invoke<PluginStudioDraftSummary>("plugin_draft_create", input);
 }
 
 /** One draft with its file tree; `draft` is the plugin id or the absolute draft path. */

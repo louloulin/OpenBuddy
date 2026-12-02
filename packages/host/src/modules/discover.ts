@@ -2,6 +2,7 @@ import { dirname } from "node:path";
 import { RECOMMEND_KINDS, recommendKey, type RecommendKind } from "@openbuddy/protocol/discover";
 import { PluginCreator } from "@openbuddy/services/plugins/creator";
 import { PluginStudio } from "@openbuddy/services/plugins/studio";
+import type { PluginTemplate } from "@openbuddy/services/plugins/templates";
 import { buildExposeTools, writeExposeRuntime } from "@openbuddy/services/plugins/expose";
 import { discoverFeed } from "@openbuddy/services/evolution/weekly";
 import type { Handler, HostContext, HostModule } from "../module.js";
@@ -39,6 +40,14 @@ export function discoverModule(ctx: HostContext): HostModule {
   const draft = (p: Record<string, unknown>) => (p.draft ?? p.id) as string;
   const commands: Record<string, Handler> = {
     plugin_drafts_list: () => ({ drafts: studio().list() }),
+    /** 开发者面板：从模板脚手架一个草稿（只写 drafts）。 */
+    plugin_draft_create: (p) =>
+      studio().create({
+        template: String(p.template) as PluginTemplate,
+        name: String(p.name),
+        ...(typeof p.description === "string" && p.description ? { description: p.description } : {}),
+        overwrite: p.overwrite === true,
+      }),
     plugin_draft_get: (p) => studio().get(draft(p)),
     plugin_draft_read: (p) => studio().read(draft(p), p.path),
     plugin_draft_write: (p) => studio().write(draft(p), p.path, p.content),

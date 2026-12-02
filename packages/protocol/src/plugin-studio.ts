@@ -9,10 +9,17 @@
  */
 
 export const PLUGIN_STUDIO_COMMANDS = [
-  "plugin_drafts_list", "plugin_draft_get", "plugin_draft_read", "plugin_draft_write", "plugin_draft_validate",
+  "plugin_drafts_list", "plugin_draft_create", "plugin_draft_get", "plugin_draft_read", "plugin_draft_write", "plugin_draft_validate",
 ] as const;
 export type PluginStudioCommand = (typeof PLUGIN_STUDIO_COMMANDS)[number];
 export const isPluginStudioCommand = (value: string): value is PluginStudioCommand => (PLUGIN_STUDIO_COMMANDS as readonly string[]).includes(value);
+
+/**
+ * 开发者面板可选模板，与 `packages/services/src/plugins/templates.ts` 的 `PLUGIN_TEMPLATES` 一一对应。
+ * 协议不依赖 services，这里只保留 id 白名单；服务端 scaffold 会再次校验。
+ */
+export const PLUGIN_STUDIO_TEMPLATES = ["blank", "skill", "expert", "team", "connector", "command", "workflow", "app", "assistant"] as const;
+export type PluginStudioTemplate = (typeof PLUGIN_STUDIO_TEMPLATES)[number];
 
 export interface PluginStudioFileEntry {
   path: string;
@@ -54,6 +61,16 @@ const text = (value: unknown, key: string, max: number) => {
 
 export function pluginStudioPayload(command: PluginStudioCommand, payload: Payload) {
   if (command === "plugin_drafts_list") return;
+  if (command === "plugin_draft_create") {
+    text(payload.name, "name", 128);
+    if (!PLUGIN_STUDIO_TEMPLATES.includes(payload.template as PluginStudioTemplate)) fail("template");
+    if (payload.description !== undefined && payload.description !== null) {
+      // 空描述允许（等价于未填），只限制类型与长度。
+      if (typeof payload.description !== "string" || payload.description.length > 500 || payload.description.includes("\0")) fail("description");
+    }
+    if (payload.overwrite !== undefined && typeof payload.overwrite !== "boolean") fail("overwrite");
+    return;
+  }
   text(payload.draft, "draft", 4096);
   if (command === "plugin_draft_read" || command === "plugin_draft_write") {
     text(payload.path, "path", 512);

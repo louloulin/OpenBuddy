@@ -145,7 +145,7 @@ export const COMMANDS = [
   // 记忆导入与撤销 (20261130-buddy B3-8/B3-9, memory-import.ts).
   'memory_import_prompt', 'memory_import_apply', 'memory_remember_undo',
   // 插件工作室 (20261130-buddy B2-6, plugin-studio.ts): 只读写 plugins/drafts/<id>/。
-  'plugin_drafts_list', 'plugin_draft_get', 'plugin_draft_read', 'plugin_draft_write', 'plugin_draft_validate',
+  'plugin_drafts_list', 'plugin_draft_create', 'plugin_draft_get', 'plugin_draft_read', 'plugin_draft_write', 'plugin_draft_validate',
   // 对话中推荐「不再推荐」(B2-8)、发现页 (B4-4)、MCP 反向暴露开关 (B4-6)，见 discover.ts。
   'recommend_dismiss', 'discover_feed', 'mcp_expose_get', 'mcp_expose_set',
 ] as const;

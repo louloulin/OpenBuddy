@@ -1,7 +1,8 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { MAX_DRAFT_FILE_BYTES, MAX_DRAFT_TOTAL_BYTES, PluginCreator, type DraftValidation } from "./creator.js";
 import { isPluginId, readPluginManifest } from "./manifest.js";
+import type { PluginTemplate } from "./templates.js";
 
 /**
  * 插件工作室 (20261130-buddy §7.2 入口 C，B2-6) 的文件后端：只读写 `<plugins>/drafts/<id>/`。
@@ -123,6 +124,20 @@ export class PluginStudio {
       }
     }
     return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }
+
+  /**
+   * 开发者面板：从模板脚手架一个新的草稿（`plugin_draft_create`）。
+   * 复用 `PluginCreator.scaffold`，只写 `<plugins>/drafts/<id>/`，沿用其 id 校验与路径/大小防护。
+   */
+  create(input: { template: PluginTemplate; name: string; description?: string; overwrite?: boolean }): StudioDraftSummary {
+    const { path } = this.creator.scaffold({
+      template: input.template,
+      name: input.name,
+      ...(input.description ? { description: input.description } : {}),
+      overwrite: input.overwrite === true,
+    });
+    return this.summary(basename(path));
   }
 
   private summary(id: string, files?: StudioFileEntry[]): StudioDraftSummary {
