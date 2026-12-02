@@ -4,6 +4,7 @@
 > **参考实现**：`/Users/louloulin/pix/lumos`（插件页 / `PluginDeveloperPanel` / `NewPluginDialog` / `/api/plugins`）
 > **目标工程**：OpenBuddy `main`
 > **前序**：`20261130-buddy.md`（B1 统一插件体系、B2 Plugin Creator）
+> **实施状态（2026-12-02）**：✅ P1–P6 全部完成并通过真机 IPC 验证（见 §5）。
 
 ---
 
@@ -69,3 +70,42 @@ pnpm exec tsc --noEmit -p tsconfig.json
 pnpm exec tsc --noEmit -p apps/desktop/tsconfig.json
 pnpm build && node apps/desktop/scripts/build-electron.mjs
 ```
+
+---
+
+## §5 实施与验证结果（2026-12-02）
+
+### 5.1 落地文件
+
+| 动作 | 文件 |
+|---|---|
+| 修改 | `packages/protocol/src/plugin-studio.ts` — 新增 `plugin_draft_create`、`PLUGIN_STUDIO_TEMPLATES`、payload 校验 |
+| 修改 | `packages/protocol/src/commands.ts` — `COMMANDS` 增加 `plugin_draft_create` |
+| 修改 | `packages/services/src/plugins/studio.ts` — `PluginStudio.create()` 委托 `PluginCreator.scaffold()` |
+| 修改 | `packages/host/src/modules/discover.ts` — `plugin_draft_create` 宿主命令 |
+| 修改 | `packages/client/src/api/discover.ts` — `pluginDraftCreate()` + 导出 `PluginStudioTemplate` |
+| 新增 | `apps/web/src/features/experts/plugins/PluginDeveloperPanel.tsx` — 新建表单 / 草稿列表 / 校验结果面板 / 打开目录 |
+| 修改 | `apps/web/src/features/experts/plugins/PluginsTab.tsx` — 第四个页签「开发」 |
+| 修改 | `apps/web/src/features/experts/plugins/plugins.css` — 开发者面板样式 |
+| 新增 | `packages/protocol/test/plugin-studio.test.ts`（3 项） |
+| 修改 | `packages/host/src/modules/discover.test.ts` — 新增 create→list→validate→重复创建拒绝（1 项） |
+| 新增 | `apps/web/src/features/experts/plugins/__tests__/PluginDeveloperPanel.test.tsx`（3 项） |
+
+### 5.2 验证（真实执行）
+
+| 验证 | 结果 |
+|---|---|
+| 新功能单测（协议/宿主/UI） | ✅ 3 文件 / **11 tests passed** |
+| 插件相关回归（协议全量 + 插件服务 + 插件 UI） | ✅ 23 文件 / **130 tests passed** |
+| Web / Electron `tsc` | ✅ 0 错误 |
+| `pnpm build` + `build-electron.mjs` | ✅ 构建成功；`dist-electron/preload.cjs` 已含 `plugin_draft_create` |
+| **真机 Electron IPC 全链路** | ✅ `plugin_draft_create` → 落盘 `<appData>/plugins/drafts/ui-check-notes`；`plugin_drafts_list` 含该草稿；`plugin_draft_validate` **ok=true，0 errors / 0 warnings**；**PLUGIN_DEV_IPC_PASS** |
+
+### 5.3 使用方式
+
+插件页（专家·技能·连接器 → 插件）新增「开发」页签：
+- 填写插件名 / 选模板（9 种，与 AI 创建同源）/ 可选描述 → **创建草稿**（写入 `plugins/drafts/<id>/`）。
+- 草稿列表可 **校验**（复用创建器的规则：清单、front matter、名字冲突、文件大小、引用路径、安全扫描）与 **打开位置**。
+- 「用对话创建」继续走 AI 创建流程。
+
+> 与 lumos 的差异：lumos 用「注册 dev 目录」管理开发插件；OpenBuddy 以 `plugins/drafts/` 作为开发工作区，语义等价且不新增任意路径写入口。生产构建/打包后即可在真机使用。

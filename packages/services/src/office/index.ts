@@ -12,8 +12,8 @@ import { addAxisUnit, addReferenceLines, chartValueFormat, decorateChartXml, pre
 import { NOTE_LABEL, type PageItem, type PlannedPage, planDeckPages } from "./pages.js";
 import type { CardItem } from "./refine.js";
 import {
-  BADGE_H, BADGE_W, badgeFill, BODY_BOTTOM, BODY_PT, BODY_TOP, BODY_W, type Box, CARD_PAD, CARD_TITLE_PT, chartDecorations, chartSeriesColors, COLOR, DIVIDER_H, FONT, FOOTER_H, FOOTER_Y,
-  GAP, KICKER_H, KICKER_Y, lineHeight, MARGIN, navLayout, PAGE_NO_W, type Palette, POINT_BAR_W, type PptxTheme, SLIDE_H, SLIDE_W,
+  BADGE_H, BADGE_W, badgeFill, BODY_BOTTOM, BODY_PT, BODY_TOP, BODY_W, type Box, CARD_PAD, CARD_TITLE_PT, chartDecorations, chartSeriesColors, COLOR, COVER_METRIC_TOP, COVER_METRIC_W, COVER_METRIC_X, DIVIDER_H, FONT, FOOTER_H, FOOTER_Y,
+  GAP, KICKER_H, KICKER_Y, lineHeight, MARGIN, navLayout, PAGE_NO_W, type Palette, POINT_NUM_W, type PptxTheme, SLIDE_H, SLIDE_W, splitMetricValue,
   titleLayout,
 } from "./layout.js";
 
@@ -418,6 +418,20 @@ export function deckSpecToDocx(spec: PptxSpec): DocxSpec {
 const DECO = "ob-deco";
 const emu = (value: number): string => `${Math.max(0, Math.round(value))}emu`;
 
+/** Width estimate of a number run in ems, so a unit can sit right after it on the same line. */
+const textEmWidth = (value: string): number => {
+  let em = 0;
+  for (const glyph of String(value)) {
+    const code = glyph.codePointAt(0) ?? 0;
+    if (/\s/u.test(glyph)) em += 0.3;
+    else if (code >= 0x2e80) em += 1;
+    else if (/\d/u.test(glyph)) em += 0.58;
+    else if (/[.,%‰]/u.test(glyph)) em += 0.35;
+    else em += 0.55;
+  }
+  return em;
+};
+
 type PptxDoc = ReturnType<typeof officegen>;
 type SlideHandle = {
   addText(text: string, options: Record<string, unknown>): void;
@@ -545,24 +559,36 @@ const drawKpi = (state: RenderState, slide: SlideHandle, item: Extract<PageItem,
   const { y, h: height, items } = item;
   const cardW = Math.floor((BODY_W - GAP * (items.length - 1)) / items.length);
   const { palette, styled } = state;
+  // Sample-style KPI cards: no panel, a small label, a big number with its unit in the highlight colour,
+  // and the delta in the highlight colour below. A KPI page of its own prints the number at 52pt.
+  const tall = height >= 2_286_000;
+  const short = height < 1_097_280;
+  const valuePt = tall ? 52 : short ? 30 : 44;
+  const unitPt = Math.max(13, Math.round(valuePt * 0.5));
   items.forEach(({ value, label, delta }, index) => {
     const x = MARGIN + index * (cardW + GAP);
     if (!styled) {
       textBox(slide, [value, label, delta].filter(Boolean).join("\n"), x, y, cardW, height, { font_size: 18, bold: true, color: COLOR.accent, fill: COLOR.kpiFill, align: "center" });
       return;
     }
-    // Card: soft fill with an accent edge on the left; big value, then label and change in smaller type.
-    // The soft fill is its own shape: Keynote shrinks a filled text box to its text, leaving the bar bare.
-    decoRect(slide, x, y, cardW, height, palette.soft);
-    decoRect(slide, x, y, 54_864, height, palette.accent);
-    // Tall cards (a KPI page of its own) get sample-sized big numbers.
-    const tall = height >= 2_286_000;
-    const valueSize = value.length > 10 ? (tall ? 28 : 20) : tall ? 48 : 28;
-    const small = tall ? 16 : 12;
-    const runs = [{ text: value, size: valueSize, color: palette.accent, bold: true }];
-    if (label) runs.push({ text: label, size: small, color: COLOR.muted, bold: false });
-    if (delta) runs.push({ text: delta, size: small, color: palette.accent2, bold: true });
-    richBox(slide, runs, x + 54_864, y, cardW - 54_864, height, { align: tall ? "center" : "left", bodyProp: { anchor: "ctr", lIns: "137160emu" } });
+    // Hairline divider between cards, centred in the gap.
+    if (index > 0) decoRect(slide, x - Math.floor(GAP / 2), y + Math.floor(height * 0.18), 9_144, Math.floor(height * 0.64), "E5E7EB");
+    const pad = CARD_PAD;
+    const inner = cardW - pad * 2;
+    const labelH = 228_600;
+    const valueH = Math.round(valuePt * 12_700 * 1.05);
+    const deltaH = delta ? 228_600 : 0;
+    const contentH = labelH + valueH + deltaH;
+    const top = tall ? y + Math.floor((height - contentH) / 2) : y + 27_432;
+    if (label) textBox(slide, label, x + pad, top, inner, labelH, { font_size: 13, color: COLOR.muted });
+    const split = splitMetricValue(value);
+    const valueW = Math.min(inner, Math.round(textEmWidth(split.value) * valuePt * 12_700) + 27_432);
+    textBox(slide, split.value, x + pad, top + labelH, valueW, valueH, { font_size: valuePt, bold: true, color: palette.accent });
+    if (split.unit) {
+      const unitH = Math.round(unitPt * 12_700 * 1.5);
+      textBox(slide, split.unit, x + pad + valueW, top + labelH + valueH - unitH, Math.max(0, inner - valueW), unitH, { font_size: unitPt, bold: true, color: palette.highlight, bodyProp: { anchor: "b" } });
+    }
+    if (delta) textBox(slide, delta, x + pad, top + labelH + valueH, inner, deltaH, { font_size: 13, bold: true, color: palette.highlight });
   });
 };
 
@@ -692,11 +718,21 @@ const drawItem = (state: RenderState, slide: SlideHandle, item: PageItem): void 
   switch (item.kind) {
     case "bullets":
       if (item.points) {
-        item.points.rows.forEach((row, index) => {
+        // §12.7 #6: numbered judgment cards — ① in the highlight colour, a bold title, a muted support line.
+        const { points } = item;
+        points.rows.forEach((row) => {
           const y = item.y + row.y;
-          decoRect(slide, MARGIN, y, BODY_W, row.h, state.palette.soft);
-          decoRect(slide, MARGIN, y, POINT_BAR_W, row.h, state.palette.accent);
-          textBox(slide, item.items[index] ?? "", MARGIN + POINT_BAR_W + CARD_PAD, y, BODY_W - POINT_BAR_W - CARD_PAD * 2, row.h, { font_size: item.points!.fontPt, color: COLOR.ink, bodyProp: { anchor: "ctr" } });
+          textBox(slide, row.number, MARGIN, y, POINT_NUM_W - GAP, row.h, { font_size: points.fontPt, bold: true, color: palette.highlight, align: "right", bodyProp: { anchor: "ctr" } });
+          const x = MARGIN + POINT_NUM_W;
+          const w = BODY_W - POINT_NUM_W;
+          if (row.body) {
+            richBox(slide, [
+              { text: row.title, size: points.fontPt, color: palette.accent, bold: true },
+              { text: row.body, size: points.bodyPt, color: COLOR.muted, bold: false },
+            ], x, y, w, row.h, { bodyProp: { anchor: "ctr" } });
+          } else {
+            textBox(slide, row.title, x, y, w, row.h, { font_size: points.fontPt, bold: true, color: palette.accent, bodyProp: { anchor: "ctr" } });
+          }
         });
         return;
       }
@@ -872,14 +908,38 @@ const drawCover = (state: RenderState, slide: SlideHandle, page: PlannedPage, as
     if (lines.length) textBox(slide, lines.join("\n"), MARGIN, 3_200_400, BODY_W, 1_280_160, { font_size: 18, color: COLOR.muted, align: "center" });
     return;
   }
-  // Left-aligned title block beside a vertical accent bar on the theme's cover background.
+  // Left-aligned title block beside a vertical accent bar on the theme's cover background; the right column
+  // carries up to three big numbers (§12.7 #7), so the title block stops a GAP short of it.
   const { palette } = state;
   slide.back = palette.coverBg;
+  const metrics = page.coverMetrics ?? [];
   const left = MARGIN + 365_760;
+  const leftW = metrics.length ? COVER_METRIC_X - GAP - left : BODY_W - 365_760;
   decoRect(slide, MARGIN, 1_828_800, 91_440, 2_743_200, palette.coverAccent);
-  textBox(slide, title, left, 1_828_800, BODY_W - 365_760, 1_371_600, { font_size: 36, bold: true, color: palette.coverText, bodyProp: { anchor: "b" } });
-  if (details.length) textBox(slide, details.join("\n"), left, 3_291_840, BODY_W - 365_760, 1_280_160, { font_size: 18, color: palette.coverMuted });
-  if (asOf) textBox(slide, asOf, left, SLIDE_H - 1_005_840, BODY_W - 365_760, 365_760, { font_size: 14, color: palette.coverMuted });
+  textBox(slide, title, left, 1_828_800, leftW, 1_371_600, { font_size: 36, bold: true, color: palette.coverText, bodyProp: { anchor: "b" } });
+  if (details.length) textBox(slide, details.join("\n"), left, 3_291_840, leftW, 1_280_160, { font_size: 18, color: palette.coverMuted });
+  if (asOf) textBox(slide, asOf, left, SLIDE_H - 1_005_840, leftW, 365_760, { font_size: 14, color: palette.coverMuted });
+  // Right column: label 13pt above, number 64pt (first) / 32pt, unit 24pt / 16pt in the accent, delta 13pt.
+  let metricY = COVER_METRIC_TOP;
+  for (const metric of metrics) {
+    const valuePt = metric.hero ? 64 : 32;
+    const unitPt = metric.hero ? 24 : 16;
+    const labelH = 274_320;
+    const valueH = Math.round(valuePt * 12_700 * 1.05);
+    textBox(slide, metric.label, COVER_METRIC_X, metricY, COVER_METRIC_W, labelH, { font_size: 13, bold: true, color: palette.coverMuted });
+    const valueW = Math.min(COVER_METRIC_W, Math.round(textEmWidth(metric.value) * valuePt * 12_700) + 45_720);
+    textBox(slide, metric.value, COVER_METRIC_X, metricY + labelH, valueW, valueH, { font_size: valuePt, bold: true, color: palette.coverText });
+    if (metric.unit) {
+      const unitH = Math.round(unitPt * 12_700 * 1.5);
+      textBox(slide, metric.unit, COVER_METRIC_X + valueW, metricY + labelH + valueH - unitH, Math.max(0, COVER_METRIC_W - valueW), unitH, { font_size: unitPt, bold: true, color: palette.coverAccent, bodyProp: { anchor: "b" } });
+    }
+    let next = metricY + labelH + valueH;
+    if (metric.delta) {
+      textBox(slide, metric.delta, COVER_METRIC_X, next, COVER_METRIC_W, 274_320, { font_size: 13, color: palette.coverMuted });
+      next += 274_320;
+    }
+    metricY = next + 182_880;
+  }
 };
 
 const drawSection = (state: RenderState, slide: SlideHandle, page: PlannedPage): void => {

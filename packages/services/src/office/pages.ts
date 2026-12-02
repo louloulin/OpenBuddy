@@ -10,8 +10,8 @@
 import type { PptxBlock, PptxSlideSpec, PptxSpec } from "./index.js";
 import {
   type AgendaPlan, agendaLayout, BODY_BOTTOM, BODY_TOP, BODY_W, blockHeight, CAPTION_H, type CardsPlan, cardsLayout,
-  type ComparePlan, compareLayout, GAP, isNumericCell, MARGIN, normalizePieSlices, paletteOf, type Palette, type PointsPlan, pointsLayout, type SectionLayout, sectionLayout,
-  type SummaryPlan, summaryLayout, stackCardsLayout, tableFontSize, tableRowHeight,
+  type ComparePlan, compareLayout, type CoverMetric, GAP, isNumericCell, MARGIN, normalizePieSlices, paletteOf, type Palette, type PointsPlan, pointsLayout, type SectionLayout, sectionLayout,
+  splitMetricValue, type SummaryPlan, summaryLayout, stackCardsLayout, tableFontSize, tableRowHeight,
 } from "./layout.js";
 import { arrowSteps, type CardItem, type RefinedBlock, type RefinedSlide, refineSlide, refinementEnabled, translateEnums } from "./refine.js";
 import {
@@ -81,6 +81,8 @@ export interface PlannedPage {
   readonly section?: SectionDetail;
   /** D-9 navigation pages: the chapter titles and the 1-based chapter this page introduces. */
   readonly nav?: { readonly titles: readonly string[]; readonly current: number };
+  /** Cover only (§12.7 #7): up to three numeric KPIs from the deck's first KPI block, drawn in the right column. */
+  readonly coverMetrics?: readonly CoverMetric[];
 }
 
 export interface DeckPlanOptions {
@@ -451,7 +453,7 @@ class Cursor {
   }
 }
 
-const coverPage = (out: PlannedPage[], spec: PptxSpec, slideSpec: RefinedSlide | null, slide: number | null): void => {
+const coverPage = (out: PlannedPage[], spec: PptxSpec, slideSpec: RefinedSlide | null, slide: number | null, coverMetrics: readonly CoverMetric[]): void => {
   const details = [
     spec.subtitle ? stringOf(spec.subtitle, 200) : "",
     ...(slideSpec?.blocks ?? []).flatMap((block) => (block.kind === "paragraph" ? [stringOf(block.text, 400)] : block.kind === "bullets" ? block.items.map((item) => stringOf(String(item), 200)) : [])),
@@ -460,7 +462,31 @@ const coverPage = (out: PlannedPage[], spec: PptxSpec, slideSpec: RefinedSlide |
   out.push({
     number: out.length + 1, kind: "cover", slide, part: 1, title: stringOf(slideSpec?.title ?? spec.title ?? "", 200), kicker: "", takeaway: "",
     items: [], details, sourceIds: [], speakerNotes: slideSpec?.speakerNotes ? stringOf(slideSpec.speakerNotes, 8000) : "",
+    ...(coverMetrics.length ? { coverMetrics } : {}),
   });
+};
+
+/** First KPI block in the deck (preferring the cover slide's own), reduced to its first three numeric items. */
+const coverKpiMetrics = (cover: RefinedSlide | null, slides: readonly (RefinedSlide | null)[]): CoverMetric[] => {
+  const kpiOf = (item: RefinedSlide | null): Extract<RefinedBlock, { kind: "kpi" }> | null =>
+    item?.blocks?.find((block): block is Extract<RefinedBlock, { kind: "kpi" }> => Boolean(block) && block.kind === "kpi") ?? null;
+  const block = kpiOf(cover) ?? slides.map(kpiOf).find((candidate): candidate is Extract<RefinedBlock, { kind: "kpi" }> => candidate !== null) ?? null;
+  if (!block) return [];
+  const metrics: CoverMetric[] = [];
+  for (const item of block.items) {
+    const split = splitMetricValue(String(item?.value ?? ""));
+    // Non-numeric values (「成长期」, 「—」) get no big-number treatment.
+    if (!/^[-+]?\d/u.test(split.value)) continue;
+    metrics.push({
+      value: split.value,
+      unit: split.unit,
+      label: stringOf(item?.label, 60),
+      delta: item?.delta ? stringOf(item.delta, 80) : "",
+      hero: metrics.length === 0,
+    });
+    if (metrics.length === 3) break;
+  }
+  return metrics;
 };
 
 const SECTION_POINTS = 5;
@@ -512,6 +538,8 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
   const points = refine ? sectionPoints(rawSlides) : new Map<number, string[]>();
   const pages: PlannedPage[] = [];
   const hasCover = Boolean(slides[0] && slides[0].layout === "cover");
+  // §12.7 #7: the cover's right-hand numbers come from the deck's first KPI block (the cover's own first).
+  const coverMetrics = coverKpiMetrics(slides.find((item) => item && item.layout === "cover") ?? null, slides);
   const sectionIndexes = slides.flatMap((item, index) => (item && item.layout === "section" && stringOf(item.title, 80) ? [index] : []));
   const allSectionTitles = sectionIndexes.map((index) => stringOf(slides[index]!.title, 80));
   const sectionTitles = spec.agenda === true ? allSectionTitles : [];
@@ -553,14 +581,14 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
     cursor.close();
   };
   if (spec.title && !hasCover) {
-    coverPage(pages, spec, null, null);
+    coverPage(pages, spec, null, null, coverMetrics);
     agenda();
   }
   slides.forEach((item, index) => {
     if (!item || typeof item !== "object") return;
     if (item.layout !== "cover") agenda();
     if (item.layout === "cover") {
-      coverPage(pages, spec, item, index);
+      coverPage(pages, spec, item, index, coverMetrics);
       agenda();
       return;
     }

@@ -229,4 +229,19 @@ describe("OpenBuddy 官方内置市场 (B4-3)", () => {
     expect(service.scanSources()[0]!.plugins.find((plugin) => plugin.name === "example-skill")?.installStatus).toBe("installed");
     expect(() => service.removeSource(BUILTIN_MARKETPLACE_NAME)).toThrow(/marketplace_builtin/);
   });
+
+  it("内置 Dataflare 知识库插件可安装，带来技能与命令（20261202-dataflare-kb-plugin）", () => {
+    const files = builtinMarketplaceFiles();
+    expect(files["plugins/dataflare-kb/skills/dataflare-kb/SKILL.md"]).toContain("name: dataflare-kb");
+    expect(files["plugins/dataflare-kb/commands/dataflare-kb.md"]).toContain("description:");
+
+    const service = new PluginService(join(dir, "plugins"), undefined, { builtinMarketplace: true });
+    const record = service.installFromSource(BUILTIN_MARKETPLACE_NAME, "plugins/dataflare-kb");
+    expect(record).toMatchObject({ id: "dataflare-kb", version: "1.0.0", origin: { kind: "marketplace", marketplace: BUILTIN_MARKETPLACE_NAME } });
+    const manifest = service.manifest("dataflare-kb");
+    expect(manifest.skillNames).toContain("dataflare-kb");
+    expect(manifest.commandNames).toContain("dataflare-kb");
+    // 纯文本插件：无可执行部分，默认可信。
+    expect(record.trusted).toBe(true);
+  });
 });

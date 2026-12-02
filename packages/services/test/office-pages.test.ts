@@ -6,7 +6,7 @@ import { readWorkBuddyZip } from "../src/agents/workbuddy";
 import { buildPptx, type PptxSpec } from "../src/office/index";
 import { planDeckPages, type PlannedPage } from "../src/office/pages";
 import { arrowSteps, refineSlide, translateEnums } from "../src/office/refine";
-import { cardsLayout, pointsLayout, summaryLayout, BODY_W } from "../src/office/layout";
+import { cardsLayout, pointsLayout, splitMetricValue, splitPoint, summaryLayout, BODY_W } from "../src/office/layout";
 
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
 
@@ -33,7 +33,15 @@ function compare(pages: readonly PlannedPage[], slides: readonly string[]) {
     if (page.title) expect(xml).toContain(page.title.slice(0, 20));
     for (const item of page.items) {
       if (item.kind === "note") expect(xml).toContain(item.text.slice(0, 12));
-      if (item.kind === "kpi") expect(xml).toContain(item.items[0]!.value);
+      if (item.kind === "kpi") {
+        // KPI cards print the number and its unit as separate runs (§12.7 #7).
+        const split = splitMetricValue(item.items[0]!.value);
+        expect(xml).toContain(split.value);
+        if (split.unit) expect(xml).toContain(split.unit);
+      }
+      if (item.kind === "bullets" && item.points) {
+        for (const row of item.points.rows) expect(xml).toContain(row.title.slice(0, 12));
+      }
       if (item.kind === "chain") expect(xml).toContain(item.plan.boxes[0]!.text.split("\n")[0]!);
       if (item.kind === "timeline") expect(xml).toContain(item.plan.milestones[0]!.event.split("\n")[0]!);
     }
@@ -209,12 +217,62 @@ describe("#8 布局纯函数", () => {
     expect(plan.boxes.every((box) => box.h === plan.height)).toBe(true);
   });
 
-  it("point bands pick the largest size that fits and never exceed the room", () => {
-    const plan = pointsLayout(["第一点", "第二点"], 3_000_000)!;
-    expect(plan.fontPt).toBe(20);
+  it("numbered points split the judgment from its support line and never exceed the room", () => {
+    const plan = pointsLayout(["第一点", "产业趋势：需求扩张。渗透率仍低", "第三点"], 3_000_000)!;
+    expect(plan.fontPt).toBe(16);
+    expect(plan.bodyPt).toBe(13);
     expect(plan.height).toBeLessThanOrEqual(3_000_000);
+    expect(plan.rows.map((row) => row.number)).toEqual(["①", "②", "③"]);
+    expect(plan.rows[1]!.title).toBe("产业趋势");
+    expect(plan.rows[1]!.body).toBe("需求扩张。渗透率仍低");
     expect(pointsLayout(["很长".repeat(400)], 400_000)).toBeNull();
     expect(BODY_W).toBeGreaterThan(0);
+  });
+
+  it("splits a colon label first, then the first sentence, then keeps the whole bullet as the title", () => {
+    expect(splitPoint("趋势：需求扩张")).toEqual({ title: "趋势", body: "需求扩张" });
+    // A colon after a long opening is not a label; the first sentence wins.
+    expect(splitPoint("产业链各环节毛利率差异明显。中游代工最薄")).toEqual({ title: "产业链各环节毛利率差异明显。", body: "中游代工最薄" });
+    expect(splitPoint("只有一句没有标点")).toEqual({ title: "只有一句没有标点", body: "" });
+    // A long colon head is not a label either, so the sentence rule applies.
+    expect(splitPoint("这是一个很长很长的冒号前标题：后面的内容")).toEqual({ title: "这是一个很长很长的冒号前标题：后面的内容", body: "" });
+  });
+
+  it("derives cover metrics from the deck's first numeric KPI block and splits number / unit", () => {
+    const spec: PptxSpec = {
+      title: "金风科技", theme: "business",
+      slides: [
+        { title: "概览", layout: "cover", blocks: [{ kind: "paragraph", text: "全球风电整机龙头" }] },
+        { title: "经营", blocks: [{ kind: "kpi", items: [
+          { label: "营业收入", value: "150.7 亿美元", delta: "+12.4%" },
+          { label: "阶段", value: "成长期" },
+          { label: "净利率", value: "28.5%" },
+          { label: "装机", value: "12.8 GW", delta: "+9%" },
+        ] }] },
+        { title: "第四条", blocks: [{ kind: "kpi", items: [{ label: "不应入封面", value: "99%" }] }] },
+      ],
+    };
+    const plan = planDeckPages(spec);
+    const cover = plan.pages.find((page) => page.kind === "cover")!;
+    expect(cover.coverMetrics?.map((metric) => [metric.value, metric.unit, metric.label, metric.delta])).toEqual([
+      ["150.7", "亿美元", "营业收入", "+12.4%"],
+      ["28.5", "%", "净利率", ""],
+      ["12.8", "GW", "装机", "+9%"],
+    ]);
+    // Only the first numeric item is the hero.
+    expect(cover.coverMetrics?.map((metric) => metric.hero)).toEqual([true, false, false]);
+    // The cover itself's own KPI block wins over a later one.
+    const ownCover = planDeckPages({
+      theme: "business",
+      slides: [
+        { title: "封面", layout: "cover", blocks: [{ kind: "kpi", items: [{ label: "自有", value: "7 亿" }] }] },
+        { title: "正文", blocks: [{ kind: "kpi", items: [{ label: "后置", value: "9 亿" }] }] },
+      ],
+    } as PptxSpec);
+    expect(ownCover.pages.find((page) => page.kind === "cover")!.coverMetrics?.[0]).toMatchObject({ value: "7", unit: "亿", label: "自有" });
+    // Pages and buildPptx still agree on the count with cover metrics present.
+    expect(plan.pages.length).toBe(spec.slides.length + 1);
+    expect(splitMetricValue("成长期")).toEqual({ value: "成长期", unit: "" });
   });
 
   it("themed plan and XML agree on the new kinds and per-row table heights", async () => {

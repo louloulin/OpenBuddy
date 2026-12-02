@@ -24,6 +24,35 @@ export const KICKER_H = 320_040;
 export const TITLE_Y = KICKER_Y + KICKER_H;
 export const TITLE_H = 731_520;
 export const CAPTION_H = 274_320;
+/** Cover metric column on the right (reference decks: 3 big numbers beside the title). */
+export const COVER_METRIC_W = 2_286_000;
+export const COVER_METRIC_X = SLIDE_W - MARGIN - COVER_METRIC_W;
+export const COVER_METRIC_TOP = 1_212_000;
+
+/** One big number on the cover: the value split from its unit, a label above and a note below. */
+export interface CoverMetric {
+  /** Number part (「150.7」), printed large. */
+  readonly value: string;
+  /** Unit / suffix (「亿美元」「%」), printed in the highlight colour. */
+  readonly unit: string;
+  readonly label: string;
+  readonly delta: string;
+  /** First metric: printed at 64pt; the rest at 32pt. */
+  readonly hero: boolean;
+}
+
+/**
+ * Splits a KPI value into its number and unit so the cover / KPI cards can print the number large and
+ * the unit small («150.7 亿美元» → number 150.7, unit 亿美元; «28.5%» → 28.5, %). Values without a leading
+ * number come back whole with an empty unit.
+ */
+export const splitMetricValue = (value: string): { value: string; unit: string } => {
+  const match = /^\s*([-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(.*)$/u.exec(String(value ?? ""));
+  if (!match) return { value: String(value ?? "").trim(), unit: "" };
+  return { value: match[1]!, unit: (match[2] ?? "").trim() };
+};
+/** Short alias used by the tests / callers that split a KPI value into number + unit. */
+export const splitValue = splitMetricValue;
 /** Tallest diagram that still leaves room for its caption on an empty slide. */
 export const DIAGRAM_MAX_H = BODY_BOTTOM - BODY_TOP - CAPTION_H;
 /** Footer (sources, page number) baseline box. */
@@ -61,6 +90,8 @@ export interface Palette {
   readonly soft: string;
   readonly rowAlt: string;
   readonly link: string;
+  /** Emphasis colour for numbers / units / deltas (gold on the reference decks). */
+  readonly highlight: string;
   readonly series: readonly string[];
   readonly coverBg: string;
   readonly coverText: string;
@@ -75,24 +106,28 @@ export const THEMES: Readonly<Record<PptxTheme, Palette>> = {
   // The original navy palette; accent / soft / rowAlt / link are unchanged.
   business: {
     accent: COLOR.accent, accent2: "2E75B6", soft: COLOR.kpiFill, rowAlt: COLOR.rowAlt, link: COLOR.link,
+    highlight: "C8A45D",
     series: ["1F4E79", "2E75B6", "9DC3E6", "F4B183", "A9D18E", "FFD966"],
-    coverBg: "1F4E79", coverText: "FFFFFF", coverMuted: "D6E4F0", coverAccent: "F4B183",
+    coverBg: "1F4E79", coverText: "FFFFFF", coverMuted: "D6E4F0", coverAccent: "C8A45D",
     sectionBg: "EEF3F9", sectionText: "1F4E79", sectionMuted: COLOR.muted,
   },
   tech: {
     accent: "0369A1", accent2: "0891B2", soft: "E0F2FE", rowAlt: "F0F9FF", link: "7DD3FC",
+    highlight: "22D3EE",
     series: ["0369A1", "06B6D4", "8B5CF6", "22C55E", "F59E0B", "EC4899"],
     coverBg: "0F172A", coverText: "F8FAFC", coverMuted: "94A3B8", coverAccent: "22D3EE",
     sectionBg: "0F172A", sectionText: "F8FAFC", sectionMuted: "94A3B8",
   },
   academic: {
     accent: "7F1D1D", accent2: "B45309", soft: "F7F1EA", rowAlt: "FAF7F2", link: "D6B9A6",
+    highlight: "B45309",
     series: ["7F1D1D", "B45309", "4B5563", "15803D", "1D4ED8", "A16207"],
     coverBg: "FAF7F2", coverText: "7F1D1D", coverMuted: "57534E", coverAccent: "B45309",
     sectionBg: "FAF7F2", sectionText: "7F1D1D", sectionMuted: "57534E",
   },
   minimal: {
     accent: "111827", accent2: "4B5563", soft: "F3F4F6", rowAlt: "F9FAFB", link: "D1D5DB",
+    highlight: "2563EB",
     series: ["111827", "6B7280", "2563EB", "9CA3AF", "374151", "D1D5DB"],
     coverBg: "FFFFFF", coverText: "111827", coverMuted: COLOR.muted, coverAccent: "2563EB",
     sectionBg: "FFFFFF", sectionText: "111827", sectionMuted: COLOR.muted,
@@ -495,37 +530,87 @@ export const summaryLayout = (cards: readonly CardContent[], room?: number): Sum
   };
 };
 
+export interface PointRow {
+  readonly y: number;
+  readonly h: number;
+  /** Circled ordinal (「①」, 「②」 …; 「11.」 past ten). */
+  readonly number: string;
+  /** Bold judgment line. */
+  readonly title: string;
+  /** Supporting sentence; "" when the bullet has no second clause. */
+  readonly body: string;
+}
+
 export interface PointsPlan {
   readonly height: number;
+  /** Title size. */
   readonly fontPt: number;
+  /** Support-sentence size. */
+  readonly bodyPt: number;
   /** Row offsets from the block top, one per bullet. */
-  readonly rows: ReadonlyArray<{ readonly y: number; readonly h: number }>;
+  readonly rows: readonly PointRow[];
 }
 
 export const POINT_BAR_W = 54_864;
-const POINT_SIZES = [20, 18, 16, 15, 14];
+/** Left column of the circled ordinal on a numbered point card. */
+export const POINT_NUM_W = 457_200;
+const POINT_SIZES = [16, 15, 14];
+const CIRCLED = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"] as const;
+
+export const pointNumber = (index: number): string => CIRCLED[index] ?? `${index + 1}.`;
 
 /**
- * #8: a sparse bullets-only page as a stack of point bands (soft fill + accent bar) spread over `room`,
- * at the largest size whose text fits; null when even 14pt does not fit.
+ * Splits a bullet into a bold judgment line and its supporting sentence, the way the reference decks
+ * write numbered points («① 固执判断。支撑句带数字»). A short «标签：内容» split wins; otherwise the first
+ * sentence (≤32 chars) becomes the title; otherwise the whole bullet is the title.
+ */
+export const splitPoint = (value: string): { title: string; body: string } => {
+  const text = String(value ?? "").trim();
+  const colon = text.search(/[：:]/u);
+  if (colon > 0) {
+    const head = text.slice(0, colon).trim();
+    const rest = text.slice(colon + 1).trim();
+    if (head && head.length <= 12 && rest) return { title: head, body: rest };
+  }
+  const stop = text.search(/[。！？；]/u);
+  if (stop > 0) {
+    const head = text.slice(0, stop + 1).trim();
+    const rest = text.slice(stop + 1).trim();
+    if (head.length <= 32 && rest) return { title: head, body: rest };
+  }
+  return { title: text, body: "" };
+};
+
+/**
+ * 对标样例: a sparse bullets page as numbered judgments (① bold line + support sentence) spread over
+ * `room`, at the largest size whose text fits; null when even 14pt does not fit.
  */
 export const pointsLayout = (items: readonly string[], room: number): PointsPlan | null => {
   if (!items.length) return null;
-  const textW = BODY_W - POINT_BAR_W - CARD_PAD * 2;
+  const textW = BODY_W - POINT_NUM_W - CARD_PAD;
   const gaps = GAP * (items.length - 1);
   for (const fontPt of POINT_SIZES) {
-    const natural = items.map((item) => wrappedLines(item, textW, fontPt) * lineHeight(fontPt) + CARD_PAD * 2);
+    // Reference decks set the judgment at 16pt and its support sentence at 13pt; smaller titles step the body down.
+    const bodyPt = Math.max(12, Math.min(13, fontPt - 3));
+    const natural = items.map((item) => {
+      const point = splitPoint(item);
+      const title = wrappedLines(point.title, textW, fontPt) * lineHeight(fontPt);
+      const body = point.body ? GAP / 2 + wrappedLines(point.body, textW, bodyPt) * lineHeight(bodyPt) : 0;
+      return CARD_PAD * 2 + title + body;
+    });
     const used = natural.reduce((sum, h) => sum + h, 0) + gaps;
     if (used > room) continue;
-    // Each band may grow to twice its natural height so a two-item page does not become two slabs.
+    // Each card may grow to twice its natural height so a two-item page does not become two slabs.
     const extra = Math.floor((room - used) / items.length);
     let y = 0;
-    const rows = natural.map((h) => {
-      const row = { y, h: h + Math.min(extra, h) };
-      y += row.h + GAP;
+    const rows = items.map((item, index) => {
+      const point = splitPoint(item);
+      const h = natural[index]! + Math.min(extra, natural[index]!);
+      const row: PointRow = { y, h, number: pointNumber(index), title: point.title, body: point.body };
+      y += h + GAP;
       return row;
     });
-    return { height: y - GAP, fontPt, rows };
+    return { height: y - GAP, fontPt, bodyPt, rows };
   }
   return null;
 };
