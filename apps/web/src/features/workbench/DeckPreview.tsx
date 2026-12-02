@@ -220,6 +220,9 @@ export function parseRubric(raw: unknown): DeckRubric | undefined {
 /** The physical pages the PPTX export writes for this spec (same page count as the .pptx). */
 export const planDeck = (spec: DeckSpec): DeckPlan => planDeckPages(spec as PptxSpec);
 
+/** Original slide indices a planned page draws: two when compact.ts merged a thin table + its chart. */
+const slideIndexes = (page: PlannedPage): number[] => (page.slides ? [...page.slides] : page.slide !== null ? [page.slide] : []);
+
 /* ---------- D-4 quality sidebar ---------- */
 
 /** Field segments of run_industry_analysis gaps (upup report-spec MISSING_FIELD_LABELS), for display only. */
@@ -274,10 +277,17 @@ function QualityPanel({ spec, pages, current, onJump }: { spec: DeckSpec; pages:
     return [...CHAPTERS.map((chapter) => chapter.title), OTHER_CHAPTER].flatMap((title) => (byChapter.has(title) ? [{ title, gaps: byChapter.get(title)! }] : []));
   }, [gaps, pages]);
   const page = pages[current];
-  const slide = page && page.slide !== null ? spec.slides[page.slide] : undefined;
+  // A compacted page maps to two slides: every mapped slide's evidence counts (deduped by id).
+  const pageSlides = page ? slideIndexes(page).map((index) => spec.slides[index]).filter((slide): slide is DeckSlideSpec => Boolean(slide)) : [];
   const sources = new Map(spec.sources.map((source) => [source.id, source]));
   const pageSources = (page?.sourceIds ?? []).map((id) => sources.get(id)).filter((source): source is DeckSource => Boolean(source));
-  const evidence = (slide?.evidenceIds ?? []).map((id) => ({ id, sources: sources.has(id) ? [sources.get(id)!] : pageSources }));
+  const evidenceById = new Map<string, { id: string; sources: DeckSource[] }>();
+  for (const slide of pageSlides) {
+    for (const id of slide.evidenceIds ?? []) {
+      if (!evidenceById.has(id)) evidenceById.set(id, { id, sources: sources.has(id) ? [sources.get(id)!] : pageSources });
+    }
+  }
+  const evidence = [...evidenceById.values()];
 
   return (
     <aside className="deck-quality" aria-label="质检">
@@ -372,7 +382,9 @@ function Notes({ page, pages }: { page: PlannedPage; pages: readonly PlannedPage
 /** Mermaid blocks PPTX cannot draw natively (kept as a text note there); the preview renders them interactively. */
 function useFallbackDiagrams(spec: DeckSpec | null, plan: DeckPlan | null, page: PlannedPage | undefined): string[] {
   return useMemo(() => {
-    if (!spec || !plan || !page || page.slide === null || page.part !== 1) return [];
+    if (!spec || !plan || !page || page.part !== 1) return [];
+    const indexes = slideIndexes(page);
+    if (!indexes.length) return [];
     const native = (source: string) => {
       if (flowChain(source)) return true;
       const graph = flowGraph(source);
@@ -383,7 +395,7 @@ function useFallbackDiagrams(spec: DeckSpec | null, plan: DeckPlan | null, page:
       if (funnel && layoutFunnel(funnel, plan.palette)) return true;
       return mermaidTable(source) !== null;
     };
-    return (spec.slides[page.slide]?.blocks ?? []).flatMap((block) => (block.kind === "mermaid" && !native(block.source) ? [block.source] : []));
+    return indexes.flatMap((index) => (spec.slides[index]?.blocks ?? [])).flatMap((block) => (block.kind === "mermaid" && !native(block.source) ? [block.source] : []));
   }, [spec, plan, page]);
 }
 
@@ -393,12 +405,14 @@ function useFallbackDiagrams(spec: DeckSpec | null, plan: DeckPlan | null, page:
  * 每页质检条：论点是否给出、本页证据条数（evidenceIds）、证据密度（rubric，与导出同源）、本页缺口、口径脚注。
  * 只展示旁路文件里已有的数据与计数，不推断；上游字段未到货时显示占位（—）而不是假数据。
  */
-function PageMeta({ page, slide, gapCount, density, hasRubric, hasGapList }: {
-  page: PlannedPage; slide: DeckSlideSpec | undefined; gapCount: number;
+function PageMeta({ page, slides, gapCount, density, hasRubric, hasGapList }: {
+  page: PlannedPage; slides: readonly DeckSlideSpec[]; gapCount: number;
   density: number | undefined; hasRubric: boolean; hasGapList: boolean;
 }) {
-  const evidence = slide?.evidenceIds ? slide.evidenceIds.length : undefined;
-  const footnote = slide?.footnote ?? "";
+  // A compacted page maps to two slides: count every mapped slide's evidenceIds.
+  const counts = slides.map((slide) => slide.evidenceIds?.length).filter((count): count is number => typeof count === "number");
+  const evidence = counts.length ? counts.reduce((sum, count) => sum + count, 0) : undefined;
+  const footnote = slides.find((slide) => slide.footnote)?.footnote ?? "";
   return (
     <div className="deck-meta" data-testid="deck-page-meta" data-page={page.number} data-takeaway={page.takeaway || undefined}>
       <span className="deck-meta__page">第 {page.number} 页</span>
@@ -479,7 +493,7 @@ export function DeckPreview({ text }: { text: string }) {
         <div className="deck-stage">
           <PageMeta
             page={page}
-            slide={page.slide !== null ? spec.slides[page.slide] : undefined}
+            slides={slideIndexes(page).map((index) => spec.slides[index]).filter((slide): slide is DeckSlideSpec => Boolean(slide))}
             gapCount={gapCounts[index] ?? 0}
             density={spec.rubric?.evidenceDensity}
             hasRubric={Boolean(spec.rubric)}

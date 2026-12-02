@@ -14,6 +14,7 @@ import {
   splitMetricValue, type SummaryPlan, summaryLayout, stackCardsLayout, tableFontSize, tableRowHeight,
 } from "./layout.js";
 import { arrowSteps, type CardItem, type RefinedBlock, type RefinedSlide, refineSlide, refinementEnabled, translateEnums } from "./refine.js";
+import { compactSlides } from "./compact.js";
 import {
   type ChainPlan, chainLayout, type DiagramPlan, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey,
   mermaidTable, sankeyFlow, stringOf, type TimelinePlan, timelineLayout,
@@ -65,6 +66,8 @@ export interface PlannedPage {
   readonly kind: "cover" | "agenda" | "section" | "content" | "nav" | "disclaimer";
   /** Index into spec.slides, or null for the synthetic cover / 目录 / 导航 / 免责 pages. */
   readonly slide: number | null;
+  /** Original slide indices this page covers (two when compact.ts merged a thin table + its chart). */
+  readonly slides?: readonly number[];
   /** 1 for the first physical page of a slide, 2+ for continuation pages. */
   readonly part: number;
   readonly title: string;
@@ -137,7 +140,7 @@ class Cursor {
   private charted = false;
   private part = 0;
 
-  constructor(private readonly out: PlannedPage[], private readonly sources: ReadonlySet<string>, private readonly spec: SlideHead, private readonly slide: number | null, private readonly options: DeckPlanOptions & { readonly styled?: boolean; readonly figureLabels?: string[] } = {}) {}
+  constructor(private readonly out: PlannedPage[], private readonly sources: ReadonlySet<string>, private readonly spec: SlideHead, private readonly slide: number | null, private readonly indexes: readonly number[], private readonly options: DeckPlanOptions & { readonly styled?: boolean; readonly figureLabels?: string[] } = {}) {}
 
   private open() {
     if (this.page) return this.page;
@@ -233,6 +236,7 @@ class Cursor {
       details: [],
       sourceIds: [...this.page.sourceIds],
       speakerNotes: this.page.part === 1 && spec.speakerNotes ? stringOf(spec.speakerNotes, 8000) : "",
+      ...(this.indexes.length > 1 ? { slides: this.indexes } : {}),
     });
     this.page = null;
   }
@@ -534,16 +538,20 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
   const sources = new Set((Array.isArray(spec.sources) ? spec.sources : []).filter((source) => source && typeof source.id === "string").map((source) => source.id));
   const refine = refinementEnabled(spec);
   // #8: content-aware rewrite (refine.ts) before pagination; autoLayout: false keeps the plain layout.
-  const slides: Array<RefinedSlide | null> = rawSlides.map((item) => (item && typeof item === "object" ? (refine ? refineSlide(item, sources) : item) : null));
+  const refined: Array<RefinedSlide | null> = rawSlides.map((item) => (item && typeof item === "object" ? (refine ? refineSlide(item, sources) : item) : null));
+  // §12.7 #9: a thin 「表」 slide followed by its same-topic 「图」 slide becomes one page, so the deck
+  // loses the half-empty pages without dropping content. Every entry keeps its original slide indices.
+  const entries = compactSlides(refined);
+  const slides: Array<RefinedSlide | null> = entries.map((entry) => entry.slide);
   const points = refine ? sectionPoints(rawSlides) : new Map<number, string[]>();
   const pages: PlannedPage[] = [];
-  const hasCover = Boolean(slides[0] && slides[0].layout === "cover");
+  const hasCover = Boolean(entries[0]?.slide && entries[0].slide.layout === "cover");
   // §12.7 #7: the cover's right-hand numbers come from the deck's first KPI block (the cover's own first).
   const coverMetrics = coverKpiMetrics(slides.find((item) => item && item.layout === "cover") ?? null, slides);
-  const sectionIndexes = slides.flatMap((item, index) => (item && item.layout === "section" && stringOf(item.title, 80) ? [index] : []));
+  const sectionIndexes = entries.flatMap((entry, index) => (entry.slide && entry.slide.layout === "section" && stringOf(entry.slide.title, 80) ? [index] : []));
   const allSectionTitles = sectionIndexes.map((index) => stringOf(slides[index]!.title, 80));
   const sectionTitles = spec.agenda === true ? allSectionTitles : [];
-  const sectionNotes = sectionIndexes.map((index) => (points.get(index) ?? []).slice(0, 3).join("、"));
+  const sectionNotes = sectionIndexes.map((index) => (points.get(entries[index]!.indexes[0]!) ?? []).slice(0, 3).join("、"));
   // D-9: chapter ordinal per slide (0 for slides before the first section), for 「图 n-m」 numbering.
   const chapterOf = new Map<number, number>();
   let chapter = 0;
@@ -576,7 +584,7 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
   const agenda = () => {
     if (agendaDone) return;
     agendaDone = true;
-    const cursor = new Cursor(pages, sources, { title: "目录", kicker: "CONTENTS" }, null);
+    const cursor = new Cursor(pages, sources, { title: "目录", kicker: "CONTENTS" }, null, []);
     cursor.agenda(sectionTitles.slice(0, PAGE_LIMITS.agenda), sectionNotes);
     cursor.close();
   };
@@ -584,22 +592,24 @@ export function planDeckPages(spec: PptxSpec, options: DeckPlanOptions = {}): De
     coverPage(pages, spec, null, null, coverMetrics);
     agenda();
   }
-  slides.forEach((item, index) => {
+  entries.forEach((entry, index) => {
+    const item = entry.slide;
     if (!item || typeof item !== "object") return;
+    const first = entry.indexes[0] ?? null;
     if (item.layout !== "cover") agenda();
     if (item.layout === "cover") {
-      coverPage(pages, spec, item, index, coverMetrics);
+      coverPage(pages, spec, item, first, coverMetrics);
       agenda();
       return;
     }
     if (item.layout === "section") {
       const ordinal = sectionIndexes.indexOf(index) + 1 || 1;
       if (spec.navigation === true && allSectionTitles.length >= 2) navPage(ordinal);
-      sectionPage(pages, item, index, ordinal, points.get(index) ?? []);
+      sectionPage(pages, item, first ?? index, ordinal, points.get(first ?? index) ?? []);
       return;
     }
     const figureLabels = figureLabelsFor(item, index);
-    const cursor = new Cursor(pages, sources, item, index, { ...options, styled, ...(figureLabels ? { figureLabels } : {}) });
+    const cursor = new Cursor(pages, sources, item, first, entry.indexes, { ...options, styled, ...(figureLabels ? { figureLabels } : {}) });
     const blocks = Array.isArray(item.blocks) ? item.blocks.slice(0, PAGE_LIMITS.blocks) : [];
     const legacy = Array.isArray(item.bullets) ? item.bullets : [];
     if (legacy.length) cursor.bullets(legacy);

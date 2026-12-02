@@ -69,7 +69,8 @@ describe("报告规格预览 DeckPreview (P2-2, D-3/D-4/D-5)", () => {
     render(<DeckPreview text={fixture} />);
     const spec = parseDeckSpec(fixture).spec!;
     const pages = planDeck(spec).pages;
-    expect(pages.length).toBeGreaterThanOrEqual(spec.slides.length);
+    // The preview draws exactly the plan's physical pages (compact.ts may merge a thin table + chart page).
+    expect(pages.length).toBe(screen.getAllByRole("button").filter((button) => button.classList.contains("deck-thumb")).length);
     expect(screen.getByText(`1 / ${pages.length}`)).toBeInTheDocument();
     expect(within(slide()).getByRole("heading", { name: spec.slides[0]!.title })).toBeInTheDocument();
 

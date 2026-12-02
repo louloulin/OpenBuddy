@@ -7,6 +7,7 @@ import { buildPptx, type PptxSpec } from "../src/office/index";
 import { planDeckPages, type PlannedPage } from "../src/office/pages";
 import { arrowSteps, refineSlide, translateEnums } from "../src/office/refine";
 import { cardsLayout, pointsLayout, splitMetricValue, splitPoint, summaryLayout, BODY_W } from "../src/office/layout";
+import { canMergeTableChart, compactSlides, titleSimilar } from "../src/office/compact";
 
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
 
@@ -299,6 +300,85 @@ describe("#8 布局纯函数", () => {
       const rows = [...tableXml.matchAll(/<a:tr h="(\d+)"/g)].map((m) => Number(m[1]));
       expect(rows).toEqual([table.headerH, ...table.rowHeights]);
     }
+  });
+});
+
+describe("§12.7 #9 合并薄页（table + chart）", () => {
+  const table = (title: string, rows: string[][], kicker = "产业事实") => ({
+    title, layout: "table" as const, kicker,
+    blocks: [{ kind: "table" as const, headers: ["区域", "2022", "2023", "2024", "占比"], rows }],
+  });
+  const chart = (title: string, kicker = "产业事实") => ({
+    title, layout: "chart" as const, kicker,
+    blocks: [{ kind: "chart" as const, chartType: "column" as const, title, categories: ["2023", "2024"], series: [{ name: "规模", values: [100, 120] }] }],
+  });
+  // Five columns keep the table a table through refine (≤4 columns would become cards).
+  const threeRows = [["华东", "1", "2", "3", "40%"], ["华南", "2", "3", "4", "35%"], ["华北", "3", "4", "5", "25%"]];
+  const fourRows = [...threeRows, ["西北", "4", "5", "6", "10%"]];
+  const spec: PptxSpec = {
+    theme: "business",
+    slides: [
+      table("区域规模", threeRows),
+      chart("区域规模走势"),
+      table("企业分布", threeRows),
+      chart("外部环境"),
+      table("四行结构", fourRows),
+      chart("四行结构走势"),
+    ],
+  };
+
+  it("matches same-topic titles by CJK bigram or Latin token", () => {
+    expect(titleSimilar("区域规模", "区域规模走势")).toBe(true);
+    expect(titleSimilar("PE 估值", "PE 倍数")).toBe(true);
+    expect(titleSimilar("企业分布", "外部环境")).toBe(false);
+    // A title shorter than two characters cannot be judged and passes.
+    expect(titleSimilar("A", "完全不同的主题")).toBe(true);
+  });
+
+  it("merges a 1–3 row table with the same-topic chart after it; rejects other topics and 4-row tables", () => {
+    const entries = compactSlides(spec.slides.map((slide) => ({ ...slide } as never)));
+    expect(entries.map((entry) => entry.indexes)).toEqual([[0, 1], [2], [3], [4], [5]]);
+    expect(entries[0]!.slide!.title).toBe("区域规模");
+    expect(entries[0]!.slide!.blocks.map((block) => block.kind)).toEqual(["table", "chart"]);
+    const all = { table: table("区域规模", threeRows), chart: chart("区域规模走势"), other: chart("外部环境"), four: table("四行结构", fourRows) };
+    expect(canMergeTableChart(all.table as never, all.chart as never)).toBe(true);
+    expect(canMergeTableChart(all.table as never, all.other as never)).toBe(false);
+    expect(canMergeTableChart(all.four as never, all.chart as never)).toBe(false);
+    expect(canMergeTableChart({ ...all.table, kicker: "甲" } as never, { ...all.chart, kicker: "乙" } as never)).toBe(false);
+  });
+
+  it("plans the merged page with both items, two slide indexes and the same page count as buildPptx", async () => {
+    const plan = planDeckPages(spec);
+    // Six slides → one merged pair → five pages.
+    expect(plan.pages).toHaveLength(5);
+    const merged = plan.pages.find((page) => (page.slides?.length ?? 0) > 1)!;
+    expect(merged.slides).toEqual([0, 1]);
+    expect(merged.slide).toBe(0);
+    expect(merged.title).toBe("区域规模");
+    expect(merged.items.map((item) => item.kind)).toEqual(expect.arrayContaining(["table", "chart"]));
+    // Unmerged pages keep a single slide index.
+    expect(plan.pages.filter((page) => page.slides).every((page) => page.slides!.length === 2)).toBe(true);
+    expect(plan.pages.filter((page) => !page.slides)).toHaveLength(4);
+    const xml = await slidesOf(spec);
+    expect(xml).toHaveLength(plan.pages.length);
+    compare(plan.pages, xml);
+  });
+
+  it("merges with autoLayout off too and never drops the chart's speaker notes", () => {
+    const plain: PptxSpec = {
+      title: "合并样例",
+      autoLayout: false,
+      slides: [
+        { ...table("区域规模", threeRows), speakerNotes: "先看表" },
+        { ...chart("区域规模走势"), speakerNotes: "再看图" },
+      ],
+    };
+    const plan = planDeckPages(plain);
+    expect(plan.pages).toHaveLength(2); // cover + merged content page
+    const merged = plan.pages[1]!;
+    expect(merged.slides).toEqual([0, 1]);
+    expect(merged.speakerNotes).toBe("先看表\n再看图");
+    expect(merged.items.filter((item) => item.kind === "chart")).toHaveLength(1);
   });
 });
 

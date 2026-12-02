@@ -39,6 +39,7 @@ it("内置技能包：技能市场精选、技能列表 builtin tier、物化到
   const names = featured.map((s: { name: string }) => s.name);
   expect(names).toContain("sites");
   expect(names).toContain("workbuddy-pdf");
+  expect(names).toContain("workbuddy-pptx");
 
   // 技能列表：注册表把内置包列成 builtin tier。
   const list = await h.skills_list({ cwd });
