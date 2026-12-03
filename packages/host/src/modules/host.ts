@@ -1,13 +1,15 @@
 import { COMMANDS } from "@openbuddy/protocol/commands";
 import { EVENTS } from "@openbuddy/protocol/events";
 import { PROTOCOL_VERSION } from "@openbuddy/protocol/version";
-import type { HostCapabilities } from "@openbuddy/protocol/host";
+import type { HostCapabilities, HostStats } from "@openbuddy/protocol/host";
 import { buildDiagnostics, sanitizeDiagnostics } from "@openbuddy/services/support/diagnostics";
 import {
   appPackagesCheck, crashLogCheck, diskSpaceCheck, formatSelfCheckReport, runSelfCheck, saveSelfCheckReport,
   systemInfoCheck, writableCheck, type SelfCheckItem,
 } from "@openbuddy/services/support/self-check";
 import { readAppPackageMarker } from "@openbuddy/services/apps/app-package";
+import { statfsSync } from "node:fs";
+import * as os from "node:os";
 import { join, resolve } from "node:path";
 import { text } from "@openbuddy/services/settings/settings";
 import { getQuotaProviderForProvider } from "@openbuddy/services/usage/quota";
@@ -189,6 +191,51 @@ export function hostModule(ctx: HostContext): HostModule {
         }));
         const file = p.save === true ? await saveSelfCheckReport(join(dataDir, "diagnostics"), text) : undefined;
         return { ...report, results, report: text, ...(file ? { file } : {}) };
+      },
+      /**
+       * 资源监控 (20261202-buddy C5-11): one live sample of this computer for the settings
+       * panel. Read-only; nothing is persisted. Disk stats are best-effort — a filesystem
+       * without `statfs` support simply returns `disk: null`.
+       */
+      host_stats: () => {
+        const mem = process.memoryUsage();
+        const load = os.loadavg();
+        const cpus = os.cpus();
+        const mb = (bytes: number) => Math.round((bytes / 1048576) * 10) / 10;
+        let disk: HostStats["disk"] = null;
+        try {
+          const dir = ctx.options.userDataDir;
+          const fsStat = statfsSync(dir);
+          const total = Number(fsStat.blocks) * Number(fsStat.bsize);
+          const free = Number(fsStat.bavail) * Number(fsStat.bsize);
+          if (Number.isFinite(total) && total > 0) disk = { path: dir, freeMb: mb(free), totalMb: mb(total) };
+        } catch {
+          /* statfs is not supported on every volume; the panel hides the card instead */
+        }
+        return {
+          at: new Date().toISOString(),
+          process: {
+            rssMb: mb(mem.rss),
+            heapUsedMb: mb(mem.heapUsed),
+            heapTotalMb: mb(mem.heapTotal),
+            externalMb: mb(mem.external),
+          },
+          cpu: {
+            count: cpus.length,
+            load1: Math.round(load[0] * 100) / 100,
+            load5: Math.round(load[1] * 100) / 100,
+            load15: Math.round(load[2] * 100) / 100,
+            ...(cpus[0]?.model ? { model: cpus[0].model } : {}),
+          },
+          system: {
+            platform: process.platform,
+            arch: process.arch,
+            node: process.versions.node,
+            ...(process.versions.electron ? { electron: process.versions.electron } : {}),
+            uptimeSec: Math.round(os.uptime()),
+          },
+          disk,
+        } satisfies HostStats;
       },
       host_capabilities: () => {
         const platform = ctx.options.platform;

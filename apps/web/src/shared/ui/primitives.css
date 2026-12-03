@@ -53,6 +53,43 @@
   --ob-duration-fast: var(--wb-motion-duration-fast, 160ms);
   --ob-easing: var(--wb-motion-easing-standard, ease);
   --ob-focus-ring: 0 0 0 2px color-mix(in srgb, var(--ob-primary) 32%, transparent);
+
+  /* Component-level tokens (20261202-buddy C1-0 + 2026-12-03)：页面卡片 / 弹层 / 页签 /
+     表格 / 提示统一从这里取，不再各页写死圆角、内边距与边框。 */
+  --ob-space-1: var(--wb-spacing-1, 2px);
+  --ob-space-4: var(--wb-spacing-4, 12px);
+  --ob-card-bg: var(--ob-surface);
+  --ob-card-border: var(--ob-border-soft);
+  --ob-card-radius: var(--ob-radius-lg);
+  --ob-card-padding: var(--ob-space-5);
+  --ob-card-shadow: var(--wb-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.04));
+
+  --ob-modal-overlay: var(--wb-bg-mask, rgba(0, 0, 0, 0.4));
+  --ob-modal-radius: var(--wb-radius-xl, 12px);
+  --ob-modal-padding: var(--ob-space-5);
+
+  --ob-tabs-height: var(--ob-control-height-md);
+  --ob-tabs-indicator: var(--ob-primary);
+  --ob-tabs-label: var(--ob-text-muted);
+
+  --ob-table-border: var(--ob-border-soft);
+  --ob-table-header-bg: var(--ob-surface-sunken);
+  --ob-table-row-height: var(--ob-control-height-lg);
+
+  --ob-alert-radius: var(--ob-radius-lg);
+  --ob-alert-padding: var(--ob-space-4) var(--ob-space-5);
+
+  --ob-tag-radius: var(--ob-radius-sm);
+  --ob-tag-height: 20px;
+
+  /* semantic status surfaces (used by Tag / Alert) */
+  --ob-success-bg: var(--wb-status-success-soft, #f0fdf4);
+  --ob-info-bg: var(--wb-status-info-soft, #eff6ff);
+  --ob-danger-soft: var(--wb-status-error-soft, #fef2f2);
+  --ob-warning-border: color-mix(in srgb, var(--ob-warning) 24%, transparent);
+  --ob-success-border: color-mix(in srgb, var(--ob-success) 24%, transparent);
+  --ob-danger-border: color-mix(in srgb, var(--ob-danger) 24%, transparent);
+  --ob-info-border: color-mix(in srgb, var(--ob-info) 24%, transparent);
 }
 
 /* ------------------------------------------------------------------ Button */
@@ -186,20 +223,27 @@
 
 .ob-tag {
   display: inline-flex; align-items: center; gap: 4px;
-  height: 20px; padding: 0 8px; border-radius: var(--ob-radius-sm);
+  height: var(--ob-tag-height); padding: 0 8px; border-radius: var(--ob-tag-radius);
   font-size: var(--ob-font-caption); line-height: 1; white-space: nowrap;
   background: var(--ob-surface-sunken); color: var(--ob-text-muted);
 }
 .ob-tag--brand { background: color-mix(in srgb, var(--ob-primary) 14%, transparent); color: var(--ob-primary); }
 .ob-tag--warning { background: var(--ob-warning-bg); color: var(--ob-warning); }
+.ob-tag--success { background: var(--ob-success-bg); color: var(--ob-success); }
+.ob-tag--danger { background: var(--ob-danger-soft); color: var(--ob-danger); }
+.ob-tag--info { background: var(--ob-info-bg); color: var(--ob-info); }
 
 .ob-alert {
   display: flex; align-items: flex-start; gap: var(--ob-space-3);
-  padding: 10px 12px; border-radius: var(--ob-radius-lg);
+  padding: var(--ob-alert-padding); border-radius: var(--ob-alert-radius);
   border: var(--wb-hairline, 1px) solid var(--ob-border-soft);
   background: var(--ob-surface-sunken); color: var(--ob-text);
   font-size: var(--ob-font-body); line-height: var(--ob-line-body);
 }
+.ob-alert--info { background: var(--ob-info-bg); border-color: var(--ob-info-border); }
+.ob-alert--success { background: var(--ob-success-bg); border-color: var(--ob-success-border); }
+.ob-alert--warning { background: var(--ob-warning-bg); border-color: var(--ob-warning-border); }
+.ob-alert--danger { background: var(--ob-danger-soft); border-color: var(--ob-danger-border); }
 .ob-alert__body { min-width: 0; flex: 1; }
 .ob-alert__title { margin: 0 0 2px; font-weight: 600; font-size: var(--ob-font-body); }
 .ob-alert__content { color: var(--ob-text-muted); }
@@ -219,5 +263,21 @@ select:focus-visible,
 [tabindex]:not([tabindex="-1"]):focus-visible {
   outline: 2px solid var(--ob-primary);
   outline-offset: 2px;
+}
+
+/* 实验室·强焦点环 (C5-11)：更粗、对比更高，便于低视力用户定位控件。 */
+html[data-focus-ring="strong"] button:focus-visible,
+html[data-focus-ring="strong"] a[href]:focus-visible,
+html[data-focus-ring="strong"] input:focus-visible,
+html[data-focus-ring="strong"] textarea:focus-visible,
+html[data-focus-ring="strong"] select:focus-visible,
+html[data-focus-ring="strong"] [role="button"]:focus-visible,
+html[data-focus-ring="strong"] [role="tab"]:focus-visible,
+html[data-focus-ring="strong"] [role="menuitem"]:focus-visible,
+html[data-focus-ring="strong"] [role="treeitem"]:focus-visible,
+html[data-focus-ring="strong"] [tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 3px solid var(--ob-primary);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 1px var(--ob-surface);
 }
 

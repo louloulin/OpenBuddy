@@ -1,0 +1,158 @@
+/* 外部会话导入向导 (20261202-buddy C5-10): tokens only. */
+.import-wizard__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-space-5, 16px);
+  list-style: none;
+  margin: var(--ob-space-3, 8px) 0 0;
+  padding: 0;
+}
+.import-wizard__step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ob-space-2, 4px);
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+}
+.import-wizard__step-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: var(--ob-radius-pill, 9999px);
+  border: var(--wb-hairline, 1px) solid var(--ob-border-soft, #eee);
+  font-size: 0.6875rem;
+  line-height: 1;
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+  background: var(--ob-surface, #fff);
+}
+.import-wizard__step.is-active { color: var(--ob-text, #000); font-weight: 600; }
+.import-wizard__step.is-active .import-wizard__step-index {
+  border-color: var(--ob-primary, #00c29a);
+  background: var(--ob-primary, #00c29a);
+  color: var(--ob-primary-fg, #fff);
+}
+.import-wizard__step.is-done .import-wizard__step-index {
+  border-color: var(--ob-success, #16a83e);
+  color: var(--ob-success, #16a83e);
+}
+
+.import-wizard__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-space-3, 8px);
+  margin-top: var(--ob-space-3, 8px);
+}
+.import-wizard__hint {
+  margin: 0;
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+}
+.import-wizard__summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ob-space-2, 4px) var(--ob-space-3, 8px);
+}
+.import-wizard__count {
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text-muted, rgba(0, 0, 0, 0.7));
+}
+.import-wizard__select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ob-space-2, 4px);
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text-muted, rgba(0, 0, 0, 0.7));
+  cursor: pointer;
+}
+.import-wizard__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 15rem;
+  overflow: auto;
+  border-top: var(--wb-hairline, 1px) solid var(--ob-border-soft, #eee);
+}
+.import-wizard__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ob-space-4, 12px);
+  padding: var(--ob-space-2, 4px) 0;
+}
+.import-wizard__item + .import-wizard__item {
+  border-top: var(--wb-hairline, 1px) solid var(--ob-border-soft, #eee);
+}
+.import-wizard__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ob-space-3, 8px);
+  min-width: 0;
+  cursor: pointer;
+}
+.import-wizard__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  color: var(--ob-text, #000);
+}
+.import-wizard__meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ob-space-2, 4px);
+  flex: none;
+}
+.import-wizard__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ob-space-3, 8px);
+  margin-top: var(--ob-space-2, 4px);
+}
+.import-wizard__skipped {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text-muted, rgba(0, 0, 0, 0.7));
+}
+.import-wizard__history {
+  margin-top: var(--ob-space-3, 8px);
+  padding-top: var(--ob-space-4, 12px);
+  border-top: var(--wb-hairline, 1px) solid var(--ob-border-soft, #eee);
+}
+.import-wizard__history-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ob-space-2, 4px);
+  font-size: var(--ob-font-caption, 12px);
+  font-weight: 500;
+  color: var(--ob-text-muted, rgba(0, 0, 0, 0.7));
+}
+.import-wizard__history ul {
+  list-style: none;
+  margin: var(--ob-space-2, 4px) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-space-1, 2px);
+}
+.import-wizard__history li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ob-space-3, 8px);
+  min-width: 0;
+}
+.import-wizard__history-source {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text, #000);
+}

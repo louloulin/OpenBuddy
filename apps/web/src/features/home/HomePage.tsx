@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Composer } from "../composer/Composer";
 import { StartupSuggestions, STARTUP_SUGGESTION_LIMIT } from "./StartupSuggestions";
 import { HomeScheduleCard } from "./HomeScheduleCard";
+import { HomeResourceCard } from "./HomeResourceCard";
 import "./home-empty.css";
 import { useStatusStore } from "@/shared/state/status-store";
 import type { ModelOption } from "../models/ModelSelector";
@@ -17,6 +18,7 @@ import { usePendingExpertStore } from "@/features/experts/state/pending-expert-s
 import { HOME_MODES, getMode, type HomeModeId } from "../../shared/content/scenes";
 import { useSkillChipStore, type SkillChip } from "../composer/skill-chip-store";
 import { useUiPrefs } from "@/app/state/ui-prefs-store";
+import { useExperiments } from "@/app/state/experiments-store";
 
 /** 首页「最近任务」最多展示的条数（§9.2：最近 3 个任务的一行入口）。 */
 const RECENT_TASKS_LIMIT = 3;
@@ -116,6 +118,8 @@ export function HomePage({
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
   // 个性化 §8.4：首页任务推荐（启动建议卡）可按用户开关隐藏。
   const homeSuggestions = useUiPrefs((s) => s.homeSuggestions);
+  // 实验室 (C5-11)：首页资源快照卡，默认关闭。
+  const homeResource = useExperiments((s) => s.homeResource);
   // 首页草稿(哨兵 key):用户离开首页再回来,未发送的字还在。
   const homeDraft = useSessionsStore((s) => s.drafts[HOME_DRAFT_KEY] ?? "");
   const setDraft = useSessionsStore((s) => s.setDraft);
@@ -316,6 +320,8 @@ export function HomePage({
         </section>
 
         <HomeScheduleCard onOpenAutomation={onNavigate ? () => onNavigate("自动化") : undefined} />
+
+        {homeResource && <HomeResourceCard />}
 
         <section className="home__recent" aria-label={t("home.recent")}>
           <div className="home__recent-head">

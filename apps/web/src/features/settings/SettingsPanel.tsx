@@ -95,6 +95,8 @@ const SECTION_META: Record<string, { group: SettingsGroup; keywords: string[] }>
   conversation: { group: "feature", keywords: ["对话流", "工具展示", "简洁", "详细", "conversation", "tool display"] },
   "agent-mail": { group: "feature", keywords: ["邮箱", "通知", "mail", "notification"] },
   data: { group: "data", keywords: ["数据", "导入", "导出", "备份", "data", "export", "backup"] },
+  "resource-monitor": { group: "data", keywords: ["资源", "内存", "cpu", "磁盘", "监控", "性能", "memory", "disk", "performance"] },
+  laboratory: { group: "feature", keywords: ["实验室", "实验", "开关", "预览", "laboratory", "experiment"] },
   mobile: { group: "data", keywords: ["手机", "配对", "设备", "mobile", "pairing"] },
   help: { group: "about", keywords: ["帮助", "反馈", "日志", "help", "feedback", "logs"] },
   about: { group: "about", keywords: ["关于", "版本", "更新", "about", "version", "update"] },
@@ -255,6 +257,7 @@ export function SettingsPanel({
                               (active === item.id ? " settings-navigation__item--active" : "")
                             }
                             onClick={() => setActive(item.id)}
+                            aria-current={active === item.id ? "page" : undefined}
                           >
                             <span className="settings-navigation__icon">
                               <Icon size={16} strokeWidth={1.75} />

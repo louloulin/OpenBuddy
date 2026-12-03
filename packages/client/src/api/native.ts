@@ -40,6 +40,9 @@ export async function saveTextAs(defaultPath: string, text: string): Promise<str
 /** Saves an image on the clipboard as a granted attachment; null when there is none. */
 export const clipboardSaveImage = () => invoke<{ path: string; name: string; size: number } | null>("clipboard_save_image", {});
 
+/** Copy plain text to the system clipboard (desktop bridge; no-op-throws in a browser preview). */
+export const clipboardWriteText = (text: string) => invoke<void>("clipboard_write_text", { text });
+
 // ---------- tray (W4.4) ----------
 
 /** 托盘常驻当前是否开启；浏览器里为 false。 */

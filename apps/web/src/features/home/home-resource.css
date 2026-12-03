@@ -1,0 +1,46 @@
+/* 首页资源快照卡（实验室，C5-11）：tokens only. */
+.home-resource {
+  width: min(100%, 48rem);
+  margin: var(--ob-space-3, 8px) auto 0;
+  padding: var(--ob-space-4, 12px) var(--ob-space-5, 16px);
+  border: var(--wb-hairline, 1px) solid var(--ob-border-soft, #eee);
+  border-radius: var(--ob-card-radius, 8px);
+  background: var(--ob-card-bg, #fff);
+}
+.home-resource__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ob-space-3, 8px);
+}
+.home-resource__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ob-space-2, 4px);
+  font-size: var(--ob-font-caption, 12px);
+  font-weight: 500;
+  color: var(--ob-text-muted, rgba(0, 0, 0, 0.7));
+}
+.home-resource__actions { display: inline-flex; align-items: center; gap: var(--ob-space-1, 2px); }
+.home-resource__grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-space-3, 8px) var(--ob-space-5, 16px);
+  list-style: none;
+  margin: var(--ob-space-2, 4px) 0 0;
+  padding: 0;
+}
+.home-resource__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ob-space-2, 4px);
+  min-width: 0;
+}
+.home-resource__icon { display: inline-flex; align-self: center; color: var(--ob-primary, #00c29a); }
+.home-resource__label { font-size: var(--ob-font-caption, 12px); color: var(--ob-text-weak, rgba(0, 0, 0, 0.5)); }
+.home-resource__value {
+  font-size: var(--ob-font-body, 14px);
+  font-weight: 600;
+  color: var(--ob-text, #000);
+  font-variant-numeric: tabular-nums;
+}

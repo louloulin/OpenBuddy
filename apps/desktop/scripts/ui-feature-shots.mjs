@@ -23,6 +23,7 @@ const profile = join(temp, 'profile');
 const harness = join(temp, 'bootstrap');
 const skillDir = join(temp, 'skills', 'weekly-report');
 const appDir = join(temp, 'apps', 'research-app');
+const exportFile = join(temp, 'chatgpt-export.json');
 await mkdir(profile, { recursive: true });
 await mkdir(harness, { recursive: true });
 await mkdir(skillDir, { recursive: true });
@@ -34,6 +35,13 @@ await writeFile(join(appDir, 'package.json'), JSON.stringify({
   pi: { app: { kind: 'app', tagline: '行业研究助手', category: 'research', scenes: './scenes.json', toolPolicy: { readonly: ['market_data_quote', 'web_search'], deny: ['place_trade_order'] } } },
 }));
 await writeFile(join(appDir, 'scenes.json'), JSON.stringify([{ id: 'industry', name: '行业速览', prompt: '帮我快速梳理这个行业的关键公司' }]));
+// 导入向导 fixture：两个同名会话 + 一个超大会话，用来展示冲突 / 风险提示。
+const bigMessages = Array.from({ length: 205 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: `第 ${i + 1} 条消息：整理本周的行业数据与结论。` }));
+await writeFile(exportFile, JSON.stringify([
+  { id: 'c1', title: '季度复盘', messages: bigMessages },
+  { id: 'c2', title: '季度复盘', messages: [{ role: 'user', content: '帮我把复盘的结论压缩成三条' }, { role: 'assistant', content: '好的。' }] },
+  { id: 'c3', title: '行业速览', messages: [{ role: 'user', content: '这个行业的关键公司有哪些？' }, { role: 'assistant', content: '主要有三家。' }] },
+]));
 await writeFile(join(harness, 'package.json'), JSON.stringify({ name: 'openbuddy-ui-shots', main: 'bootstrap.cjs' }));
 await writeFile(join(harness, 'bootstrap.cjs'), `
 const {app}=require('electron');
@@ -122,6 +130,40 @@ await page.getByRole('menuitem', { name: '应用', exact: true }).click();
 await page.getByText('research-app', { exact: true }).first().waitFor({ timeout: 20000 });
 await page.screenshot({ path: 'release/ui-app-permissions.png' });
 console.log('SHOT_APP_PERMISSIONS', JSON.stringify((await page.getByText('research-app', { exact: true }).first().locator('xpath=ancestor::article').innerText()).split('\n').slice(0, 8)));
+
+// 5) 设置 · 资源监控（C5-11）：真实进程内存 / 负载 / 磁盘
+const monitor = await openSettings({ app, page, section: '资源监控' });
+await monitor.page.getByText('进程内存', { exact: true }).first().waitFor({ timeout: 30000 });
+await monitor.page.getByRole('button', { name: /刷新/ }).click();
+await monitor.page.waitForTimeout(500);
+await monitor.page.screenshot({ path: 'release/ui-resource-monitor.png' });
+console.log('SHOT_RESOURCE_MONITOR', JSON.stringify((await monitor.page.locator('.resource-grid').innerText()).split('\n').slice(0, 12)));
+await closeSettings({ mainPage: page, settingsPage: monitor.page, separate: monitor.separate });
+
+// 6) 设置 · 数据管理 → 导入向导审阅步骤（C5-10）
+const data = await openSettings({ app, page, section: '数据管理' });
+const pathInput = data.page.getByRole('textbox', { name: '会话导出文件路径' });
+await pathInput.waitFor({ timeout: 30000 });
+await pathInput.fill(exportFile);
+await data.page.getByRole('button', { name: '读取', exact: true }).click();
+await data.page.getByRole('list', { name: '待导入会话' }).waitFor({ timeout: 20000 });
+await data.page.screenshot({ path: 'release/ui-import-wizard.png' });
+console.log('SHOT_IMPORT_WIZARD', JSON.stringify((await data.page.getByRole('list', { name: '待导入会话' }).innerText()).split('\n').slice(0, 12)));
+await closeSettings({ mainPage: page, settingsPage: data.page, separate: data.separate });
+
+// 7) 设置 · 实验室（C5-11）：真实可回滚的实验开关
+const lab = await openSettings({ app, page, section: '实验室' });
+await lab.page.getByText('关于实验特性', { exact: true }).first().waitFor({ timeout: 30000 });
+await lab.page.screenshot({ path: 'release/ui-laboratory.png' });
+console.log('SHOT_LABORATORY', JSON.stringify((await lab.page.locator('.settings-section__body').innerText()).split('\n').slice(0, 12)));
+// 打开「首页资源快照卡」实验，回到首页看效果。
+await lab.page.getByRole('switch', { name: '首页资源快照卡' }).check({ force: true });
+await closeSettings({ mainPage: page, settingsPage: lab.page, separate: lab.separate });
+await page.getByRole('button', { name: '新建任务', exact: true }).first().click();
+await page.locator('.home-resource').waitFor({ state: 'visible', timeout: 30000 });
+await page.waitForTimeout(600);
+await page.screenshot({ path: 'release/ui-home-resource.png' });
+console.log('SHOT_HOME_RESOURCE', JSON.stringify((await page.locator('.home-resource').innerText()).split('\n').slice(0, 10)));
 
 console.log('UI_FEATURE_SHOTS_DONE', JSON.stringify({ errors }));
 await app.close();

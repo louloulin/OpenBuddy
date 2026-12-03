@@ -14,6 +14,7 @@ import { webMarkdownHost } from "../shared/markdown-host";
 import { PairingGate } from "./h5/PairingGate";
 import { installPairing, isBrowserHost, savedPairing } from "./h5/boot";
 import { applyUiPreferences } from "../features/settings/preferences";
+import { applyExperiments } from "./state/experiments-store";
 import { applyLocale } from "../shared/i18n";
 import { installTerminalBridge } from "../features/chat/state/terminal-bridge";
 import { installWebVoiceProviders } from "../features/composer/voice-web";
@@ -24,6 +25,7 @@ import { rememberArtifactRoute } from "@/shared/state/artifact-window-route";
 const SettingsWindow = lazy(() => import("./settings/SettingsWindow").then((m) => ({ default: m.SettingsWindow })));
 
 applyUiPreferences();
+applyExperiments();
 applyLocale();
 // Background sessions' command output is cached app-wide so the sidebar and
 // task overview can read it without a feature dependency.

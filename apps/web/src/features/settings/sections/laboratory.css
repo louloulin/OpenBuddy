@@ -1,0 +1,8 @@
+/* 实验室 (20261202-buddy C5-11): tokens only. */
+.laboratory__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ob-space-3, 8px);
+  margin-top: var(--ob-space-3, 8px);
+}

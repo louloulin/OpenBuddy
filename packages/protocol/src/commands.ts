@@ -90,7 +90,10 @@ export const COMMANDS = [
   'notification_prefs_get', 'notification_prefs_set', 'agent_set_queue',
   // G4-3 外部会话导入 (WorkBuddy / ChatGPT / Claude → 工作区 Markdown).
   'data_import_scan', 'data_import_apply',
-  'host_capabilities', 'session_search',
+  'host_capabilities',
+  // 资源监控 (20261202-buddy C5-11): 本机内存 / 负载 / 磁盘快照，设置页只读展示。
+  'host_stats',
+  'session_search',
   // 反馈诊断 (20261116-pii W6.5): local preview only, never uploaded.
   'agent_diagnose',
   // 启动自检 (20261127-upup §1.18): local checks, optional one-request model probe; never uploaded.

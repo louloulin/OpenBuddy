@@ -7,6 +7,7 @@ import { DecisionDock } from "../../decisions";
 import { PlanPanel } from "../PlanPanel";
 import { BackgroundTaskCapsule } from "../BackgroundTaskCapsule";
 import { SkillRecommendBar } from "./SkillRecommendBar";
+import { useExperiments } from "@/app/state/experiments-store";
 import type { ModelOption } from "../../models/ModelSelector";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
@@ -66,6 +67,8 @@ export function ChatFooter({
   draft, setDraft, resendText, resendNonce, onSelectMode, onSelectExpert, onNavigateConnectors, activeEntry, messagesCount,
   lastUserText, planReady, runPlan, setPlanDismissed, lastUserId,
 }: ChatFooterProps) {
+  // 实验室开关 (C5-11)：关掉后不再渲染技能推荐栏。
+  const skillRecommend = useExperiments((s) => s.skillRecommend);
   return (
     <div className="chatview__footer">
       {/* Anchored to the footer's top edge, so a taller footer (approval, plan bar, queue) never covers it. */}
@@ -88,7 +91,7 @@ export function ChatFooter({
       {sessionId && <QueuePanel key={sessionId} sessionId={sessionId} onEdit={putInComposer} />}
       {sessionId && <PlanPanel sessionId={sessionId} running={streaming} onModify={putInComposer} onDismiss={() => setPlanDismissed(lastUserId)} />}
       <BackgroundTaskCapsule currentSessionId={sessionId ?? undefined} onOpenSession={onOpenSession} onToast={toast} />
-      <SkillRecommendBar lastUserText={lastUserText} cwd={cwd} onPick={putInComposer} disabled={streaming} />
+      {skillRecommend && <SkillRecommendBar lastUserText={lastUserText} cwd={cwd} onPick={putInComposer} disabled={streaming} />}
       <Composer
         streaming={streaming}
         onSend={sendWithMode}

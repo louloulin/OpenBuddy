@@ -1,14 +1,23 @@
 // §5.3 `host` module: host_capabilities (20261115-md R1/R4, pii W0.1).
-import type { HostCapabilities } from "@openbuddy/protocol/host";
+import type { HostCapabilities, HostStats } from "@openbuddy/protocol/host";
 import { invoke } from "../ipc";
 
-export type { HostCapabilities };
+export type { HostCapabilities, HostStats };
 
 /** What the connected host serves: command and event names, protocol version, platform kind. */
 export async function hostCapabilities(): Promise<HostCapabilities> {
   const caps = await invoke<HostCapabilities>("host_capabilities");
   if (!caps || !Array.isArray(caps.commands) || !Array.isArray(caps.events)) throw new Error("invalid_payload: host_capabilities");
   return caps;
+}
+
+// ---------- 资源监控 (20261202-buddy C5-11): a live, read-only sample ----------
+
+/** One live sample of this computer: process memory, CPU load, disk space and versions. */
+export async function hostStats(): Promise<HostStats> {
+  const stats = await invoke<HostStats>("host_stats");
+  if (!stats || !stats.process || !stats.cpu || !stats.system) throw new Error("invalid_payload: host_stats");
+  return stats;
 }
 
 // ---------- 反馈诊断 (pii W6.5): local preview only ----------

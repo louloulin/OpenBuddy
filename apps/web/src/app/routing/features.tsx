@@ -1,4 +1,4 @@
-import { Bot, Brain, Cpu, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "@/shared/icons/lucide";
+import { Bot, Brain, Cpu, FlaskConical, Gauge, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "@/shared/icons/lucide";
 import {
   LibraryIcon, MoreMenuImaKnowledgeIcon, MoreMenuInspirationIcon, MoreMenuTencentDocsIcon, MoreMenuTencentLexiangIcon, MyFilesIconV2,
   WbAssistantNavIcon, WbAutomationNavIcon, WbExpertNavIcon, WbProjectNavIcon,
@@ -56,6 +56,9 @@ const PersonalizeSettingsPanel = lazyPanel(() => sections().then((m) => m.Person
 const SecuritySettingsPanel = lazyPanel(() => sections().then((m) => m.SecuritySettingsPanel));
 const ShortcutsSettingsPanel = lazyPanel(() => sections().then((m) => m.ShortcutsSettingsPanel));
 const ConversationFlowPanel = lazyPanel(() => sections().then((m) => m.ConversationFlowPanel));
+// 资源监控 (20261202-buddy C5-11): 本机内存 / 负载 / 磁盘只读快照。
+const ResourceMonitorPanel = lazyPanel(() => import("../../features/settings/sections/ResourceMonitorPanel").then((m) => m.ResourceMonitorPanel));
+const LaboratoryPanel = lazyPanel(() => import("../../features/settings/sections/LaboratoryPanel").then((m) => m.LaboratoryPanel));
 
 /** What PlaceholderPage hands to a feature's route (everything the App wires into panels). */
 export interface FeatureRouteProps {
@@ -243,6 +246,10 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
   { id: "settings-assistant", settingsSections: [{ id: "assistant", label: "助理设置", icon: Bot, order: 30, render: () => <AssistantSettingsPanel /> }], requires: ["agents_defaults_get"] },
   // pii W0.4: 智能体 = persisted Pi settings (settings_agent_*); its old sub-agent / web-search block stays switched off inside the panel.
   { id: "settings-agent", settingsSections: [{ id: "agent-settings", label: "智能体", icon: Settings2, order: 40, render: () => <AgentSettingsPanel /> }], requires: ["settings_agent_get", "settings_agent_set"] },
+  // 资源监控 (20261202-buddy C5-11): 宿主提供 host_stats 才出现；浏览器预览不亮。
+  { id: "settings-resource-monitor", settingsSections: [{ id: "resource-monitor", label: "资源监控", icon: Gauge, order: 45, render: () => <ResourceMonitorPanel /> }], requires: ["host_stats"] },
+  // 实验室 (20261202-buddy C5-11): 本机实验开关，默认值与正式功能不同，可回滚。
+  { id: "settings-laboratory", settingsSections: [{ id: "laboratory", label: "实验室", icon: FlaskConical, order: 47, render: () => <LaboratoryPanel /> }], requires: [] },
   { id: "settings-security", settingsSections: [{ id: "security", label: "安全中心", icon: Shield, order: 50, render: () => <SecuritySettingsPanel /> }], requires: ["permission_list"] },
   { id: "settings-personalize", settingsSections: [{ id: "personalize", label: "个性化", icon: Palette, order: 60, render: () => <PersonalizeSettingsPanel /> }], requires: [] },
   { id: "settings-memory", settingsSections: [{ id: "memory", label: "记忆", icon: Brain, order: 70, render: () => <MemorySettingsPanel /> }], requires: ["memory_list", "memory_rewrite"] },
