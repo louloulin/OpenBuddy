@@ -9,7 +9,7 @@ import { useLocale } from "@/shared/i18n";
  * 数据来自主进程写的 JSONL（OpenBuddy 数据目录下的 `security/audit.jsonl`），这里只读不写；
  * 导出会把当前视图原样存成 JSON，方便用户自己归档。
  */
-type Filter = "all" | "deny" | "policy" | "resolve";
+type Filter = "all" | "deny" | "policy" | "resolve" | "injection";
 
 const ACTION_LABEL: Record<string, string> = {
   "tool-allow": "security.audit.action.allow",
@@ -19,6 +19,8 @@ const ACTION_LABEL: Record<string, string> = {
   "policy-deny": "security.audit.action.policy",
   "policy-change": "security.audit.action.change",
   "skill-review": "security.audit.action.skill",
+  "tool-content-blocked": "security.audit.action.injection",
+  "tool-content-allowed": "security.audit.action.injectionAllowed",
 };
 
 export function SecurityAuditTab() {
@@ -48,8 +50,14 @@ export function SecurityAuditTab() {
     if (filter === "all") return events;
     if (filter === "deny") return events.filter((event) => event.action === "tool-deny");
     if (filter === "policy") return events.filter((event) => event.action === "policy-deny" || event.action === "policy-change");
+    if (filter === "injection") return events.filter((event) => event.action === "tool-content-blocked" || event.action === "tool-content-allowed");
     return events.filter((event) => event.action === "tool-resolve" || event.action === "tool-allow");
   }, [events, filter]);
+
+  const injectionBlocked = useMemo(
+    () => events.filter((event) => event.action === "tool-content-blocked").length,
+    [events],
+  );
 
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(shown, null, 2)], { type: "application/json" });
@@ -71,12 +79,18 @@ export function SecurityAuditTab() {
         <div className="sec-card__hint">{t("security.audit.hint")}</div>
       </div>
       {error && <div className="sec-error">{error}</div>}
+      <div className="sec-muted">
+        {injectionBlocked > 0
+          ? t("security.audit.injectionSummary", { count: injectionBlocked })
+          : t("security.audit.injectionNone")}
+      </div>
       <div className="sec-add">
         <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label={t("security.audit.filter")}>
           <option value="all">{t("security.audit.filter.all")}</option>
           <option value="deny">{t("security.audit.filter.deny")}</option>
           <option value="policy">{t("security.audit.filter.policy")}</option>
           <option value="resolve">{t("security.audit.filter.resolve")}</option>
+          <option value="injection">{t("security.audit.filter.injection")}</option>
         </select>
         <button type="button" className="sec-btn" onClick={() => void load()}>
           {t("security.audit.refresh")}

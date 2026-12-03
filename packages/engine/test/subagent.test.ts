@@ -64,6 +64,27 @@ describe("子代理 ob_subagent (pii W3.4)", () => {
     expect(await f.call("tasks_list")).toEqual([]);
   });
 
+  it("runs up to five parallel children in one batch (2026-12-03)", async () => {
+    const five = ["子任务 1：调研", "子任务 2：核对", "子任务 3：写作", "子任务 4：审阅", "子任务 5：汇总"];
+    const f = await sdkFixture((request) => {
+      const text = lastUser(request);
+      if (text.includes("子任务")) return { text: `子代理答案：${text.slice(0, 20)}` };
+      if (hasToolResult(request)) return { text: "五个子代理已汇总" };
+      return { toolCalls: [{ id: "sub-five", name: "ob_subagent", arguments: { mode: "parallel", tasks: five } }] };
+    }, cleanups);
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "派五个子代理并行跑" });
+    await until(() => f.events.some((e) => e.name === "agent://permission" && e.payload.toolKind === "ob_subagent"));
+    const request = f.events.find((e) => e.name === "agent://permission" && e.payload.toolKind === "ob_subagent")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+
+    const started = f.events.filter((e) => e.name === "agent://subagent" && e.payload.status === "started");
+    const finished = f.events.filter((e) => e.name === "agent://subagent" && e.payload.status === "done");
+    expect(started).toHaveLength(5);
+    expect(finished).toHaveLength(5);
+    expect(JSON.stringify(f.requests.at(-1))).toContain("子代理答案");
+  });
+
   it("reports a child failure without failing the parent turn", async () => {
     const f = await sdkFixture((request) => {
       const text = lastUser(request);

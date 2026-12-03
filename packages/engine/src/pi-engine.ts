@@ -101,7 +101,8 @@ export class PiEngine {
     emit: Emit,
     openUrl: (url: string) => Promise<void>,
     /** @internal */ public extensionFactories: ExtensionFactory[] = [],
-    readonly limits: PoolLimits = { maxLive: 6, maxRunning: 3, idleMs: 15 * 60_000 },
+    /** 2026-12-03: 并行子代理上限 5，父会话 + 5 子会话需要 6 个 running 槽位。 */
+    readonly limits: PoolLimits = { maxLive: 8, maxRunning: 6, idleMs: 15 * 60_000 },
     /** The host's `HostShell.trash` (desktop: Electron `shell.trashItem`), injected so the engine never imports electron (R2). */
     private readonly hostTrash?: HostShell["trash"],
   ) {

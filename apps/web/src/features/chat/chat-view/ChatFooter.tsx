@@ -6,6 +6,7 @@ import { usePiQueueStore } from "@/features/composer/state/pi-queue-store";
 import { DecisionDock } from "../../decisions";
 import { PlanPanel } from "../PlanPanel";
 import { BackgroundTaskCapsule } from "../BackgroundTaskCapsule";
+import { SkillRecommendBar } from "./SkillRecommendBar";
 import type { ModelOption } from "../../models/ModelSelector";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
@@ -50,6 +51,8 @@ export interface ChatFooterProps {
   onNavigateConnectors?: () => void;
   activeEntry?: { expertName?: string; expertAvatar?: string };
   messagesCount: number;
+  /** Last user message text, used by the skill recommendation bar (C5-6). */
+  lastUserText?: string;
   planReady: boolean;
   runPlan: () => Promise<void>;
   setPlanDismissed: (id: string) => void;
@@ -61,7 +64,7 @@ export function ChatFooter({
   streaming, showJump, unseen, grew, jumpToBottom, extensionUi, sessionId, putInComposer, onOpenSession, toast,
   sendWithMode, mode, changeMode, onCancel, modelId, models, onModelChange, cwd, workspaces, onSelectWorkspace, onToast,
   draft, setDraft, resendText, resendNonce, onSelectMode, onSelectExpert, onNavigateConnectors, activeEntry, messagesCount,
-  planReady, runPlan, setPlanDismissed, lastUserId,
+  lastUserText, planReady, runPlan, setPlanDismissed, lastUserId,
 }: ChatFooterProps) {
   return (
     <div className="chatview__footer">
@@ -85,6 +88,7 @@ export function ChatFooter({
       {sessionId && <QueuePanel key={sessionId} sessionId={sessionId} onEdit={putInComposer} />}
       {sessionId && <PlanPanel sessionId={sessionId} running={streaming} onModify={putInComposer} onDismiss={() => setPlanDismissed(lastUserId)} />}
       <BackgroundTaskCapsule currentSessionId={sessionId ?? undefined} onOpenSession={onOpenSession} onToast={toast} />
+      <SkillRecommendBar lastUserText={lastUserText} cwd={cwd} onPick={putInComposer} disabled={streaming} />
       <Composer
         streaming={streaming}
         onSend={sendWithMode}

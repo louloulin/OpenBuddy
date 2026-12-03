@@ -46,7 +46,7 @@ beforeEach(() => {
       id: "upup", name: "upup", kind: "app", source: "pi", packageSource: "/repo/upup",
       tagline: "证券智能投研助手", category: "finance",
       sceneList: [{ id: "deep", name: "个股深研", prompt: "/invest 600519.SH" }],
-      toolPolicy: { deny: ["place_trade_order"] },
+      toolPolicy: { readonly: ["market_data_quote"], deny: ["place_trade_order"] },
     },
     { id: "pi-memory", name: "pi-memory", kind: "extension", source: "pi", installedPath: "/r/pi-memory" },
   ]);
@@ -81,7 +81,7 @@ describe("应用页 (UP-2.4)", () => {
     expect(await screen.findByText("upup")).toBeInTheDocument();
     expect(screen.getByText("证券智能投研助手")).toBeInTheDocument();
     expect(screen.getByText("finance")).toBeInTheDocument();
-    expect(screen.getByText("已拒绝 place_trade_order")).toBeInTheDocument();
+    expect(screen.getByText("工具权限：只读 1 · 拒绝 place_trade_order")).toBeInTheDocument();
     expect(screen.getByText("扩展包")).toBeInTheDocument();
     expect(screen.getByText("pi-memory")).toBeInTheDocument();
   });

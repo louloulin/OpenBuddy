@@ -271,6 +271,22 @@ export function AgentSettingsPanel() {
         </div>
       </details>
 
+      {/* 并行子代理上限（2026-12-03）：引擎一次最多同时跑 5 个。 */}
+      <details className="agent-section" open>
+        <summary className="agent-section__title">{t("agent.runtime.parallel.name")}</summary>
+        <div className="agent-section__body">
+          <div className="agent-runtime-row">
+            <div className="agent-runtime-row__label">
+              <span className="agent-runtime-row__name">{t("agent.runtime.parallel.name")}</span>
+              <span className="agent-runtime-row__hint">{t("agent.runtime.parallel.hint")}</span>
+            </div>
+            <div className="agent-runtime-row__control">
+              <span style={{ fontSize: 13, color: "var(--wb-text-medium)" }}>5</span>
+            </div>
+          </div>
+        </div>
+      </details>
+
       {/* 运行时配置：子代理深度 + Web 搜索 (off until the host serves them, see RUNTIME_CONFIG_AVAILABLE) */}
       {RUNTIME_CONFIG_AVAILABLE && <details className="agent-section" open>
         <summary className="agent-section__title">{t("agent.runtime.title")}</summary>

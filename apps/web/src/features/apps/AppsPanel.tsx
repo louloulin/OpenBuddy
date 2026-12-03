@@ -251,6 +251,7 @@ export function AppsPanel({
 
   const real = apps.filter((app) => app.kind !== "extension");
   const extensions = apps.filter((app) => app.kind === "extension");
+  const enabledReal = real.filter((app) => app.enabled !== false).length;
   // 是否已装 UpUp（按包 id/source 判断；Git 源同样会出现在 apps_list 里）。
   const hasUpup = apps.some(
     (app) => app.source === "pi" && (/^upup$/i.test(app.id) || /upup/i.test(app.packageSource ?? "")),
@@ -261,7 +262,9 @@ export function AppsPanel({
       <header className="apps-page__head">
         <div>
           <h1 className="apps-page__title">应用</h1>
-          <p className="apps-page__sub">已安装的应用与扩展。应用带场景与工具策略；扩展包只提供工具/技能。</p>
+          <p className="apps-page__sub">
+            已安装的应用与扩展。{loaded ? `已启用 ${enabledReal} / ${real.length} 个应用；` : ""}应用带场景与工具策略；扩展包只提供工具/技能。
+          </p>
         </div>
         <button type="button" className="apps-page__refresh" onClick={() => void installFromFile()} disabled={gitBusy === "package"} aria-label="从文件安装应用" title="从文件安装应用（.obapp）">
           <FolderInput size={15} />
@@ -435,8 +438,13 @@ export function AppsPanel({
                           ))}
                         </div>
                       )}
-                      {app.toolPolicy?.deny?.length ? (
-                        <p className="app-card__policy">已拒绝 {app.toolPolicy.deny.join("、")}</p>
+                      {(app.toolPolicy?.readonly?.length || app.toolPolicy?.deny?.length) ? (
+                        <p className="app-card__policy" title={[...(app.toolPolicy?.readonly ?? []), ...(app.toolPolicy?.deny ?? [])].join("、")}>
+                          工具权限：
+                          {app.toolPolicy?.readonly?.length ? `只读 ${app.toolPolicy.readonly.length}` : ""}
+                          {app.toolPolicy?.readonly?.length && app.toolPolicy?.deny?.length ? " · " : ""}
+                          {app.toolPolicy?.deny?.length ? `拒绝 ${app.toolPolicy.deny.join("、")}` : ""}
+                        </p>
                       ) : null}
                     </article>
                   );

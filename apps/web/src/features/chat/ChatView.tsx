@@ -77,6 +77,12 @@ export function ChatView({
   const toast = useStableCallback((msg: string) => onToast?.(msg));
   const codeAutoPreview = useUiPrefs((s) => s.codeAutoPreview);
   const messages = useSessionStore((s) => s.messages);
+  const lastUserText = useMemo(() => {
+    const last = [...messages].reverse().find((message) => message.role === "user");
+    if (!last) return "";
+    const raw = last.parts.filter((part) => part.kind === "text").map((part) => part.text).join(" ");
+    return parseUserText(raw).text;
+  }, [messages]);
   const streaming = useSessionStore((s) => s.streaming);
   const error = useSessionStore((s) => s.error);
   const retry = useSessionStore((s) => s.retry);
@@ -605,6 +611,7 @@ export function ChatView({
           onNavigateConnectors={onNavigateConnectors}
           activeEntry={activeEntry}
           messagesCount={messages.length}
+          lastUserText={lastUserText}
           planReady={planReady}
           runPlan={runPlan}
           setPlanDismissed={setPlanDismissed}

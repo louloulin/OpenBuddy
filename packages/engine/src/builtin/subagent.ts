@@ -19,8 +19,8 @@ import { setSessionExpert } from "../features/expert.js";
  */
 
 export const SUBAGENT_TOOL = "ob_subagent";
-/** Children allowed to run at the same time (pii W3.4: default 3). */
-export const SUBAGENT_LIMIT = 3;
+/** Children allowed to run in one parallel batch (2026-12-03: 3 → 5). */
+export const SUBAGENT_LIMIT = 5;
 /** Child turns are bounded: a sub-agent must not run away with the parent's budget. */
 const CHILD_TIMEOUT_MS = 10 * 60_000;
 
@@ -30,7 +30,7 @@ const PARAMETERS = {
     mode: { type: "string", enum: ["single", "parallel", "chain"], description: "single: one task; parallel: independent tasks at once; chain: each task sees the previous answer" },
     agent: { type: "string", description: "Optional expert id or name applied to every child (ignored when steps set their own agent)." },
     task: { type: "string", description: "The task for mode=single." },
-    tasks: { type: "array", items: { type: "string" }, description: "The tasks for mode=parallel or chain (1–3 independent items, or ordered steps)." },
+    tasks: { type: "array", items: { type: "string" }, description: "The tasks for mode=parallel or chain (1–5 independent items, or ordered steps)." },
     steps: {
       type: "array",
       description: "Per-step work. Each item may name its own expert and role — use this for team pipelines.",
