@@ -150,6 +150,19 @@ OPENBUDDY_E2E_GATEWAY='{"url":"https://ai.loulou.world:8787/openbuddy","adminTok
 排错：`journalctl -u openbuddy-gateway -f`；Caddy 路由用
 `curl -I https://ai.loulou.world:8787/openbuddy/health` 看是否落到 18788。
 
+### 7.1 重新部署记录（2026-12-03）
+
+把当前仓库 `packages/gateway`（src + package.json + bun.lock + tsconfig + Dockerfile）同步到
+`/opt/openbuddy-gateway/app`，先备份为 `app-backup-<时间戳>.tar.gz`（排除 node_modules），
+再 `bun install --production --frozen-lockfile` 与 `systemctl restart openbuddy-gateway`。
+
+- 远端 Bun 1.4.4，服务 `active`，`http://127.0.0.1:18788/health` = `{"status":"ok","ok":true}`
+- 公网 `https://ai.loulou.world:8787/openbuddy/health` = 200
+- 本机对远端跑 `OPENBUDDY_E2E_GATEWAY='{"url":"…/openbuddy",…}' node scripts/run-desktop-bridge-e2e.mjs`：**13/13 PASS**
+- 同时修正网关包 `tsc --noEmit` 的两个既有类型错误（`AgentSocket` 导入、`bufferedAmount`）与 `tests/push.test.ts` 的空值收窄；`bun test` 364 通过，`bun run smoke` PASS
+
+回滚：`cd /opt/openbuddy-gateway && tar xzf app-backup-<时间戳>.tar.gz && systemctl restart openbuddy-gateway`。
+
 ## 8. 排错
 
 | 现象 | 多半是 |

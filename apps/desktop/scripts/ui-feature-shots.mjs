@@ -165,6 +165,18 @@ await page.waitForTimeout(600);
 await page.screenshot({ path: 'release/ui-home-resource.png' });
 console.log('SHOT_HOME_RESOURCE', JSON.stringify((await page.locator('.home-resource').innerText()).split('\n').slice(0, 10)));
 
+// 8) 设置 · 设备连接（C5-8）：本机 + 手机 + 浏览器操控状态
+// 先写入一个 Playwright MCP，让浏览器操控卡展示真实「已启用」状态。
+await call('mcp_config_save', {
+  content: JSON.stringify({ mcpServers: { playwright: { command: 'npx', args: ['@playwright/mcp'] } } }, null, 2),
+}).catch(() => {});
+const devices = await openSettings({ app, page, section: '设备连接' });
+await devices.page.getByText('浏览器操控', { exact: true }).first().waitFor({ timeout: 30000 });
+await devices.page.waitForTimeout(400);
+await devices.page.screenshot({ path: 'release/ui-device-connections.png' });
+console.log('SHOT_DEVICE_CONNECTIONS', JSON.stringify((await devices.page.locator('.settings-section__body').innerText()).split('\n').slice(0, 16)));
+await closeSettings({ mainPage: page, settingsPage: devices.page, separate: devices.separate });
+
 console.log('UI_FEATURE_SHOTS_DONE', JSON.stringify({ errors }));
 await app.close();
 server.closeAllConnections();

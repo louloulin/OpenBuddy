@@ -43,6 +43,26 @@ export const clipboardSaveImage = () => invoke<{ path: string; name: string; siz
 /** Copy plain text to the system clipboard (desktop bridge; no-op-throws in a browser preview). */
 export const clipboardWriteText = (text: string) => invoke<void>("clipboard_write_text", { text });
 
+// ---------- 设备连接 (20261202-buddy C5-8): paired phones ----------
+
+export interface MobileDevice {
+  id: string;
+  name: string;
+  platform: string;
+  createdAt?: string;
+  lastSeenAt?: string | null;
+  revokedAt?: string | null;
+}
+
+export interface MobileDevicesAnswer {
+  configured: boolean;
+  gatewayUrl: string | null;
+  devices: MobileDevice[];
+}
+
+/** Phones paired with this computer (read-only; the pairing flow lives in 手机接入). */
+export const mobileDevicesList = () => invoke<MobileDevicesAnswer>("mobile_devices_list");
+
 // ---------- tray (W4.4) ----------
 
 /** 托盘常驻当前是否开启；浏览器里为 false。 */

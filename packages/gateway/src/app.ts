@@ -21,7 +21,7 @@ import {
 } from './auth.js'
 import type { GatewayConfig } from './config.js'
 import { createDeviceRelay } from './relay/deviceRelay.js'
-import { AgentHub, LEGACY_ROUTE, TunnelBackpressureError } from './relay/hub.js'
+import { AgentHub, LEGACY_ROUTE, TunnelBackpressureError, type AgentSocket } from './relay/hub.js'
 import {
   BodyTooLargeError,
   DesktopOfflineError,
@@ -792,7 +792,7 @@ export function createGateway(
       return { onOpen: (_event, ws) => ws.close(4401, 'unauthorized') }
     }
     const route = desktop?.id ?? LEGACY_ROUTE
-    let socket: { send: (data: string) => void; close: (code?: number, reason?: string) => void } | null = null
+    let socket: AgentSocket | null = null
 
     return {
       onOpen: (_event, ws) => {
@@ -839,7 +839,7 @@ export function createGateway(
     const { token: socketToken } = wsCredential(c)
     let device = authenticateToken(socketToken ?? null, store)
     let relay: ReturnType<typeof createDeviceRelay> | null = null
-    let socket: { send: (data: string) => void; close: (code?: number, reason?: string) => void } | null = null
+    let socket: AgentSocket | null = null
 
     let untrack: (() => void) | null = null
 

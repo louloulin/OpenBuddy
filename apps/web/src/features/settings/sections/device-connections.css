@@ -1,0 +1,17 @@
+/* 设备连接 (20261202-buddy C5-8): tokens only. */
+.device-connections__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-space-3, 8px);
+  margin-bottom: var(--ob-space-3, 8px);
+}
+.device-connections__error {
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-danger, #d92d20);
+}
+.device-connections__footnote {
+  margin: var(--ob-space-3, 8px) 0 0;
+  font-size: var(--ob-font-caption, 12px);
+  line-height: var(--ob-line-caption, 18px);
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+}

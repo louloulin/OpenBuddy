@@ -1,4 +1,4 @@
-import { Bot, Brain, Cpu, FlaskConical, Gauge, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "@/shared/icons/lucide";
+import { Bot, Brain, Cpu, FlaskConical, Gauge, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, MonitorSmartphone, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "@/shared/icons/lucide";
 import {
   LibraryIcon, MoreMenuImaKnowledgeIcon, MoreMenuInspirationIcon, MoreMenuTencentDocsIcon, MoreMenuTencentLexiangIcon, MyFilesIconV2,
   WbAssistantNavIcon, WbAutomationNavIcon, WbExpertNavIcon, WbProjectNavIcon,
@@ -59,6 +59,8 @@ const ConversationFlowPanel = lazyPanel(() => sections().then((m) => m.Conversat
 // 资源监控 (20261202-buddy C5-11): 本机内存 / 负载 / 磁盘只读快照。
 const ResourceMonitorPanel = lazyPanel(() => import("../../features/settings/sections/ResourceMonitorPanel").then((m) => m.ResourceMonitorPanel));
 const LaboratoryPanel = lazyPanel(() => import("../../features/settings/sections/LaboratoryPanel").then((m) => m.LaboratoryPanel));
+// 设备连接 (20261202-buddy C5-8): 本机 + 手机 + 浏览器 / 桌面操控状态。
+const DeviceConnectionsPanel = lazyPanel(() => import("../../features/settings/sections/DeviceConnectionsPanel").then((m) => m.DeviceConnectionsPanel));
 
 /** What PlaceholderPage hands to a feature's route (everything the App wires into panels). */
 export interface FeatureRouteProps {
@@ -260,6 +262,8 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
   { id: "settings-data", settingsSections: [{ id: "data", label: "数据管理", icon: HardDrive, order: 90, render: () => <DataSettingsPanel /> }], requires: [] },
   // 手机接入 (20261115-mobile §4.4): 桌面宿主提供 mobile_pair_* 才出现；浏览器预览不亮。
   { id: "settings-mobile", settingsSections: [{ id: "mobile", label: "手机接入", icon: Smartphone, order: 92, render: () => <MobileAccessPanel /> }], requires: ["mobile_pair_start"] },
+  // 设备连接 (20261202-buddy C5-8): 只在能读到本机信息时出现；手机卡按 mobile 能力单独显示。
+  { id: "settings-device-connections", settingsSections: [{ id: "device-connections", label: "设备连接", icon: MonitorSmartphone, order: 93, render: () => <DeviceConnectionsPanel /> }], requires: ["host_stats"] },
   { id: "settings-help", settingsSections: [{ id: "help", label: "帮助与反馈", icon: HelpCircle, order: 95, render: () => <HelpSettingsPanel /> }], requires: [] },
   { id: "settings-about", settingsSections: [{ id: "about", label: "关于", icon: Info, order: 100, render: () => <AboutSettingsPanel /> }], requires: [] },
 ];

@@ -1468,6 +1468,6 @@ describe('expo provider', () => {
       }) as unknown as typeof fetch,
     })
     await provider.send(message)
-    expect(header).toBe('Bearer expo-secret')
+    expect(header ?? '').toBe('Bearer expo-secret')
   })
 })

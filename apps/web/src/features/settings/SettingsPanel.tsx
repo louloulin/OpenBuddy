@@ -97,6 +97,7 @@ const SECTION_META: Record<string, { group: SettingsGroup; keywords: string[] }>
   data: { group: "data", keywords: ["数据", "导入", "导出", "备份", "data", "export", "backup"] },
   "resource-monitor": { group: "data", keywords: ["资源", "内存", "cpu", "磁盘", "监控", "性能", "memory", "disk", "performance"] },
   laboratory: { group: "feature", keywords: ["实验室", "实验", "开关", "预览", "laboratory", "experiment"] },
+  "device-connections": { group: "data", keywords: ["设备", "连接", "手机", "浏览器", "扩展", "device", "browser", "phone"] },
   mobile: { group: "data", keywords: ["手机", "配对", "设备", "mobile", "pairing"] },
   help: { group: "about", keywords: ["帮助", "反馈", "日志", "help", "feedback", "logs"] },
   about: { group: "about", keywords: ["关于", "版本", "更新", "about", "version", "update"] },
@@ -197,6 +198,16 @@ export function SettingsPanel({
     const has = (id?: string) => !!id && ids.split(" ").includes(id);
     setActive(has(initialSection) ? initialSection! : has("model") ? "model" : ids.split(" ")[0] ?? "model");
   }, [open, initialSection, ids]);
+
+  // Deep links from inside a panel (e.g. 设备连接 → 手机接入) switch sections in place.
+  useEffect(() => {
+    const onSection = (event: Event) => {
+      const id = (event as CustomEvent<{ section?: string }>).detail?.section;
+      if (id && ids.split(" ").includes(id)) setActive(id);
+    };
+    window.addEventListener("openbuddy:settings-section", onSection);
+    return () => window.removeEventListener("openbuddy:settings-section", onSection);
+  }, [ids]);
 
   // 独立窗口里关闭就是关掉这个窗口；遮罩模式照旧回调 onClose。
   const closePanel = () => { if (windowMode) window.close(); else onClose(); };
