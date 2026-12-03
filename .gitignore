@@ -64,5 +64,8 @@ screenshot.png
 # Plan iteration screenshots (dev artifacts, ~1.3GB)
 docs/plan/shots-*/
 
+# Generated pitch decks (binary artifacts, kept locally)
+docs/pptx/
+
 # 旧版内置 UpUp 产物（已废弃，见 docs/plan/20261130-upup-dynamic.md）
 /vendor/
