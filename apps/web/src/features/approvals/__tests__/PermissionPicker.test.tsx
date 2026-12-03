@@ -33,10 +33,12 @@ it("switching to a safer mode needs no confirmation", async () => {
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });
 
-it("home trigger shows only the icon in the default mode and the mode name once relaxed (B0-1 / §8.1)", async () => {
+it("home trigger keeps a short label in the default mode and expands to the full mode name once relaxed (B0-1 / §8.1)", async () => {
   render(<><PermissionPicker compactWhenDefault /><AppDialogHost /></>);
-  const trigger = await screen.findByRole("button", { name: /审批模式/ });
+  const trigger = await screen.findByRole("button", { name: /权限模式：审批模式/ });
   expect(trigger).toHaveClass("permission-picker__trigger--compact");
+  // 紧凑态不再是一个孤立图标：可见文字「审批」必须存在。
+  expect(trigger.textContent).toContain("审批");
   fireEvent.click(trigger);
   fireEvent.click(screen.getByRole("menuitemradio", { name: /自动模式/ }));
   await waitFor(() => expect(permissionModeSet).toHaveBeenCalledWith("auto"));

@@ -589,8 +589,6 @@ export function ChatView({
           extensionUi={extensionUi}
           sessionId={sessionId}
           putInComposer={putInComposer}
-          onOpenSession={onOpenSession}
-          toast={toast}
           sendWithMode={sendWithMode}
           mode={mode}
           changeMode={changeMode}

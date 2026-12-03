@@ -13,6 +13,7 @@ import { runSettingsFlows } from './lib/settings-flows.mjs';
 import { openSettings, closeSettings } from './lib/settings-window.mjs';
 import { runPluginFlows } from './lib/plugin-flows.mjs';
 import { runCreatorFlows } from './lib/creator-flows.mjs';
+import { assertCompactPermission, assertLibraryAlignment } from './lib/ui-polish-flows.mjs';
 import { runAppFlows } from './lib/app-flows.mjs';
 import { runWave2Flows } from './lib/wave2-flows.mjs';
 import { createUiFixtureServer } from './lib/ui-fixture-server.mjs';
@@ -213,6 +214,8 @@ try {
   await more.hover(); await page.getByRole('menuitem', { name: '通知渠道', exact: true }).click();
   await page.getByText('渠道由主进程发送：审批请求、后台任务完成与失败都会推送到已启用的渠道。', { exact: true }).waitFor();
   checkpoint('notification channels state host-side delivery for enabled channels', {});
+  // 20261202-buddy：资料库记忆页左基线与三个页签的内边距叠加。
+  await assertLibraryAlignment({ page, assert, checkpoint });
 
   await runAutomationFlows({ page, call, checkpoint, assert, init });
 
@@ -345,9 +348,21 @@ try {
       inputFont: inputStyle?.fontSize ?? '',
       inputLineHeight: inputStyle?.lineHeight ?? '',
       placeholder: input?.getAttribute('placeholder') ?? '',
+      tray: !!document.querySelector('.wb-composer-tray--chat'),
+      permissionInCard: !!document.querySelector('.wb-composer__footer .permission-picker'),
+      permissionBelow: !!document.querySelector('.wb-composer-meta--permission .permission-picker'),
+      modelProviderShown: (() => {
+        const provider = document.querySelector('.wb-composer__footer .model-selector__selected-provider');
+        return provider ? getComputedStyle(provider).display !== 'none' : false;
+      })(),
     };
   });
-  assert.match(composerSkin.cardRadius, /^16px/);
+  // 2026-12-03 对齐新版 WorkBuddy 聊天输入区：灰托盘里的无边框圆角卡，权限行在卡片下方。
+  assert.match(composerSkin.cardRadius, /^20px/);
+  assert.equal(composerSkin.tray, true, '聊天页输入卡应包在 .wb-composer-tray--chat 托盘里');
+  assert.equal(composerSkin.permissionInCard, false, '权限选择器不再挤在卡片底栏');
+  assert.equal(composerSkin.permissionBelow, true, '权限选择器应落在卡片下方');
+  assert.equal(composerSkin.modelProviderShown, false, '底栏只显示模型名，provider 全名留在菜单里');
   // WorkBuddy's chat card is exactly 800px wide, centred in the content area.
   assert.equal(composerSkin.cardWidth, 800);
   assert.equal(composerSkin.slotFill, 'rgba(0, 0, 0, 0)');
@@ -408,6 +423,8 @@ try {
   assert.ok(b09.bodyFont.startsWith('"PingFang SC"') || b09.bodyFont.startsWith('PingFang SC'), `中文字体应苹方优先，实测 ${b09.bodyFont}`);
   await page.screenshot({ path: 'release/ui-composer-home.png' });
   checkpoint('B0-9 numbers: nav 32/r8/14, home input line-height 26, send 32, PingFang first', b09);
+  // 20261202-buddy C3-1：首页权限模式的紧凑态不能只剩一个孤立图标。
+  await assertCompactPermission({ page, assert, checkpoint });
   // 20261128-ui §7.6: a tool row expands in place; the right panel never opens for it.
   {
     const priorMode = await call('permission_mode_get').catch(() => null);

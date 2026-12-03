@@ -16,8 +16,6 @@ const MODES: { id: PermissionMode; label: string; desc: string }[] = [
   { id: "always-approve", label: "完全访问", desc: "不再询问：改文件、删文件、运行命令都自动执行" },
 ];
 
-/** Visually hidden but still read by screen readers and text queries. */
-const SR_ONLY = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
 
 export function PermissionPicker({
   onToast,
@@ -96,7 +94,18 @@ export function PermissionPicker({
   );
 
   const current = MODES.find((m) => m.id === mode) ?? MODES[0];
+  /**
+   * 首页紧凑态（20261128 §9 / 20261130-buddy §8.1）：默认审批模式只占很小一块。
+   * 早先这里把文字整个藏起来只留盾牌，实际界面里成了右下一个「孤零零的图标」——
+   * 用户看不出它是什么、也想不到能点。现在保留一个短标签「审批」，
+   * 放宽权限时再展开成完整模式名提醒用户。
+   */
   const compact = !!compactWhenDefault && !triggerLabel && mode === "ask";
+  const compactLabel = compact ? (
+    <span className="permission-picker__compact-label">审批</span>
+  ) : (
+    (triggerLabel ?? current.label)
+  );
 
   return (
     <div className="permission-picker" ref={popRef}>
@@ -104,11 +113,14 @@ export function PermissionPicker({
         type="button"
         className={"wb-composer-meta__btn" + (mode === "always-approve" ? " permission-picker__trigger--full" : "") + (compact ? " permission-picker__trigger--compact" : "")}
         onClick={() => setOpen((v) => !v)}
-        title={`权限模式 · ${current.desc}`}
+        title={`权限模式 · ${current.label}：${current.desc}`}
+        aria-label={`权限模式：${current.label}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
         data-permission-mode={mode}
       >
         <ShieldCheckIcon size="sm" />
-        {compact ? <span style={SR_ONLY}>{current.label}</span> : (triggerLabel ?? current.label)}
+        {compactLabel}
         {!compact && <ChevronDownIcon size="sm" />}
       </button>
       {open && (

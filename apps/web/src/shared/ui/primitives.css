@@ -265,6 +265,17 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
+/* Composer: the editor is one large control, not a standalone field. A ring drawn on the
+   textarea reads as a stray box inside the card (visible as the teal rectangle), so the
+   card itself carries the focus affordance instead. The element selector above outranks
+   the component's `outline: none`, hence this more specific reset. */
+textarea.wb-composer__input:focus-visible { outline: none; }
+html[data-focus-ring="strong"] textarea.wb-composer__input:focus-visible { outline: none; }
+html[data-focus-ring="strong"] .wb-composer:has(.wb-composer__input:focus-visible) {
+  outline: 3px solid var(--ob-primary);
+  outline-offset: 3px;
+}
+
 /* 实验室·强焦点环 (C5-11)：更粗、对比更高，便于低视力用户定位控件。 */
 html[data-focus-ring="strong"] button:focus-visible,
 html[data-focus-ring="strong"] a[href]:focus-visible,

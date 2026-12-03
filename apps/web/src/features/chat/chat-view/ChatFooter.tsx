@@ -5,7 +5,6 @@ import { QueuePanel } from "../../composer/QueuePanel";
 import { usePiQueueStore } from "@/features/composer/state/pi-queue-store";
 import { DecisionDock } from "../../decisions";
 import { PlanPanel } from "../PlanPanel";
-import { BackgroundTaskCapsule } from "../BackgroundTaskCapsule";
 import { SkillRecommendBar } from "./SkillRecommendBar";
 import { useExperiments } from "@/app/state/experiments-store";
 import type { ModelOption } from "../../models/ModelSelector";
@@ -30,8 +29,6 @@ export interface ChatFooterProps {
   extensionUi?: ChatFooterExtensionUi;
   sessionId: string | null;
   putInComposer: (text: string) => void;
-  onOpenSession?: (sessionId: string) => void;
-  toast: (msg: string) => void;
   sendWithMode: (text: string, attachments?: { path: string }[]) => void | Promise<void>;
   mode: AgentMode;
   changeMode: (mode: AgentMode) => void;
@@ -62,7 +59,7 @@ export interface ChatFooterProps {
 
 /** Chat footer: jump button, extension status, queue/plan, composer and the decision dock (§7.4). */
 export function ChatFooter({
-  streaming, showJump, unseen, grew, jumpToBottom, extensionUi, sessionId, putInComposer, onOpenSession, toast,
+  streaming, showJump, unseen, grew, jumpToBottom, extensionUi, sessionId, putInComposer,
   sendWithMode, mode, changeMode, onCancel, modelId, models, onModelChange, cwd, workspaces, onSelectWorkspace, onToast,
   draft, setDraft, resendText, resendNonce, onSelectMode, onSelectExpert, onNavigateConnectors, activeEntry, messagesCount,
   lastUserText, planReady, runPlan, setPlanDismissed, lastUserId,
@@ -90,7 +87,6 @@ export function ChatFooter({
       )}
       {sessionId && <QueuePanel key={sessionId} sessionId={sessionId} onEdit={putInComposer} />}
       {sessionId && <PlanPanel sessionId={sessionId} running={streaming} onModify={putInComposer} onDismiss={() => setPlanDismissed(lastUserId)} />}
-      <BackgroundTaskCapsule currentSessionId={sessionId ?? undefined} onOpenSession={onOpenSession} onToast={toast} />
       {skillRecommend && <SkillRecommendBar lastUserText={lastUserText} cwd={cwd} onPick={putInComposer} disabled={streaming} />}
       <Composer
         streaming={streaming}
@@ -110,7 +106,7 @@ export function ChatFooter({
         workspaces={workspaces}
         onSelectWorkspace={onSelectWorkspace}
         showDisclaimer
-        permissionInline
+        permissionBelow
         onToast={onToast}
         draft={draft}
         draftKey={sessionId ?? undefined}

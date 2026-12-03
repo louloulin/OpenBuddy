@@ -34,8 +34,6 @@ describe("Electron first launch", () => {
     expect(await screen.findByText("请先配置 API Key 开始使用")).toBeInTheDocument();
     expect(screen.getByRole("textbox")).toBeDisabled();
     await waitFor(() => expect(requests).toContain("providers_list"));
-    // 运行中 (W4.5): the sidebar asks for running tasks on mount; it stays empty here.
-    expect(requests.filter(command => command === "tasks_list")).toEqual(["tasks_list"]);
     // C5-9: the home schedule card reads the automation snapshot once on mount.
     expect(requests.filter(command => command === "automations_snapshot")).toEqual(["automations_snapshot"]);
     expect(requests.filter(command => /experts|agents_list|team_|marketplace|plugins|memory|prompt_history/.test(command))).toEqual([]);

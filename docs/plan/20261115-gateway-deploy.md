@@ -163,6 +163,9 @@ OPENBUDDY_E2E_GATEWAY='{"url":"https://ai.loulou.world:8787/openbuddy","adminTok
 
 回滚：`cd /opt/openbuddy-gateway && tar xzf app-backup-<时间戳>.tar.gz && systemctl restart openbuddy-gateway`。
 
+> 拓扑：145 上是独立服务/进程（Bun，127.0.0.1:18788），但**不是独立公网网关**；
+> 它与 lumos 网关共用 `ai.loulou.world:8787` 的 TLS 入口，靠 Caddy `/openbuddy/*` 路径前缀区分。
+
 ## 8. 排错
 
 | 现象 | 多半是 |

@@ -36,7 +36,6 @@ import { SessionContextMenu } from "./sidebar-parts/SessionContextMenu";
 import { MoreDropdown } from "./sidebar-parts/MoreDropdown";
 import { useLocale } from "../../shared/i18n";
 import { ListChecks } from "@/shared/icons/lucide";
-import { TasksPanel } from "./TasksPanel";
 import { useSidebarActions } from "./sidebar-parts/use-sidebar-actions";
 
 /** 「最近」列表一屏显示的条数；超出折叠为「查看更多」（WorkBuddy 对齐）。 */
@@ -343,9 +342,6 @@ export function Sidebar({
         ))}
         {moreItems.length > 0 && <MoreDropdown items={moreItems} onNavigate={onNavigate} activeNav={activeNav} />}
       </nav>
-
-      {/* 运行中 (pii W4.5): automation / 子代理 / 命令 / 普通回合，含用时与待确认数。 */}
-      <TasksPanel />
 
       {pinnedSessions.length > 0 && (
         <div className="sidebar__pinned-section">

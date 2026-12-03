@@ -24,9 +24,11 @@ describe("Composer", () => {
   });
 
   it("showMeta 时渲染权限模式选择器（PermissionPicker）", () => {
-    // 默认 ask → 触发器显示"审批模式"。
+    // 首页紧凑态：可见短标签「审批」，完整模式名在 aria-label 上。
     render(<Composer {...base} showMeta onPlaceholder={vi.fn()} />);
-    expect(screen.getByText(/审批模式/)).toBeInTheDocument();
+    const picker = screen.getByRole("button", { name: /权限模式：审批模式/ });
+    expect(picker).toBeInTheDocument();
+    expect(picker.textContent).toContain("审批");
   });
 
   it("未传 workspaces / models 时不渲染只弹 toast 的兜底按钮 (pii W0.3)", () => {

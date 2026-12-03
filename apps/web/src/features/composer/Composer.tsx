@@ -371,16 +371,19 @@ export function Composer({
     showMeta && "wb-composer--home",
     bash.bang && "wb-composer--bash",
   ].filter(Boolean).join(" ");
+  // 聊天页：灰托盘包住无边框输入卡，权限行落在卡片下方（对齐 WorkBuddy project-detail 输入区）。
+  const chatChrome = !showMeta && !permissionInline;
 
   return (
     <div
       className={
-        "wb-composer-wrap" + (showMeta ? " wb-composer-wrap--home" : "")
+        "wb-composer-wrap" + (showMeta ? " wb-composer-wrap--home" : chatChrome ? " wb-composer-wrap--chat" : "")
       }
     >
-      {/* WorkBuddy 的招牌：输入卡片右上角探出的小机器人（仅首页渲染，下半部被卡片挡住）。 */}
-      {showMeta && <img className="wb-composer__mascot" src={mascotUrl} alt="" aria-hidden="true" draggable={false} />}
+      {/* WorkBuddy 的招牌：输入卡片右上角探出的小机器人（首页与聊天页都有）。 */}
+      {!permissionInline && <img className={"wb-composer__mascot" + (showMeta ? "" : " wb-composer__mascot--chat")} src={mascotUrl} alt="" aria-hidden="true" draggable={false} />}
       <div className="wb-composer-dock" data-testid="composer-dock">{dockSlot}</div>
+      <div className={"wb-composer-tray" + (chatChrome ? " wb-composer-tray--chat" : "")}>
       <section
         className={composerCls}
         onDragOver={event => { event.preventDefault(); if (apiReady && !disabled && (!streaming || onEnqueue)) setDragActive(true); }}
@@ -622,6 +625,20 @@ export function Composer({
           </div>
         </div>
       </section>
+      {/* 聊天页：权限/工作空间行放在卡片下方，卡片内只留 + / 模型 / 麦克风 / 发送（对齐 WorkBuddy）。 */}
+      {permissionBelow && !permissionInline && (
+        <div className="wb-composer-meta wb-composer-meta--permission">
+          {showWorkspacePicker && (
+            <WorkspacePicker
+              cwd={cwd}
+              workspaces={workspaces!}
+              onSelectWorkspace={onSelectWorkspace!}
+            />
+          )}
+          <PermissionPicker onToast={onToast} />
+        </div>
+      )}
+      </div>
       {/* WB: meta 行在白卡外下方,透明背景,与卡片间距4px(仅首页) */}
       {showMeta && !permissionInline && (
         <div className="wb-composer-meta">
@@ -633,12 +650,6 @@ export function Composer({
             />
           ) : null /* pii W0.3: no toast-only workspace fallback without a workspace list */}
           <PermissionPicker onToast={onToast} compactWhenDefault />
-        </div>
-      )}
-      {/* 聊天页：权限行放在卡片下方，卡片内只留 + / 模型 / 麦克风 / 发送（对齐 WorkBuddy）。 */}
-      {permissionBelow && !permissionInline && (
-        <div className="wb-composer-meta wb-composer-meta--permission">
-          <PermissionPicker onToast={onToast} />
         </div>
       )}
       {showDisclaimer && (

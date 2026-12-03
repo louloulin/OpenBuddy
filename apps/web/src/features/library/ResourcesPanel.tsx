@@ -140,7 +140,7 @@ export function ResourcesPanel({ cwd, onToast }: ResourcesPanelProps) {
   if (tab === "knowledge") return <div className="resources-panel">{tabsRow}<KnowledgeBasePanel onToast={onToast} /></div>;
 
   return (
-    <div className="resources-panel">
+    <div className="resources-panel resources-panel--memory">
       {tabsRow}
       <div className="resources-panel__header">
         <h2 className="resources-panel__title">资料库</h2>
@@ -149,7 +149,9 @@ export function ResourcesPanel({ cwd, onToast }: ResourcesPanelProps) {
               className="resources-panel__action-btn"
               onClick={handleRewrite}
               disabled={busy}
+              type="button"
               title="把全局记忆合并去重到 MEMORY.md"
+              aria-label="整理记忆"
             >
               <SparklesIcon size="sm" /> 整理
             </button>
@@ -157,42 +159,46 @@ export function ResourcesPanel({ cwd, onToast }: ResourcesPanelProps) {
               className="resources-panel__action-btn"
               onClick={reload}
               disabled={loading}
+              type="button"
               title="刷新"
+              aria-label="刷新记忆列表"
             >
               <RefreshCwIcon size="sm" /> 刷新
             </button>
           </div>
       </div>
 
-      <div className="resources-panel__search">
-        <SearchIcon size="md" className="resources-panel__search-icon" />
-        <input
-          type="text"
-          className="resources-panel__search-input"
-          placeholder="搜索记忆…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+      {/* 记忆工具条：搜索、计数、新建放在同一行，避免搜索框悬空、三个元素各自错位。 */}
+      <div className="resources-panel__toolbar">
+        <div className="resources-panel__search">
+          <SearchIcon size="md" className="resources-panel__search-icon" />
+          <input
+            type="text"
+            className="resources-panel__search-input"
+            placeholder="搜索记忆…"
+            aria-label="搜索记忆"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        <div className="resources-panel__stats">
+          <span>全局记忆 {globalCount} 条</span>
+          {cwd && <span>· 工作区记忆 {workspaceCount} 条</span>}
+        </div>
+        <button
+          className="resources-panel__create-btn"
+          onClick={() =>
+            setEditing({
+              scope: "global",
+              path: "",
+              content: "# 新记忆\n\n",
+              isNew: true,
+            })
+          }
+        >
+          <AddIcon size="sm" /> 新建记忆
+        </button>
       </div>
-
-      <div className="resources-panel__stats">
-        <span>全局记忆 {globalCount} 条</span>
-        {cwd && <span>· 工作区记忆 {workspaceCount} 条</span>}
-      </div>
-
-      <button
-        className="resources-panel__create-btn"
-        onClick={() =>
-          setEditing({
-            scope: "global",
-            path: "",
-            content: "# 新记忆\n\n",
-            isNew: true,
-          })
-        }
-      >
-        <AddIcon size="sm" /> 新建记忆
-      </button>
 
       <div className="resources-panel__list">
         {filtered.length === 0 && !loading && (
@@ -235,14 +241,18 @@ export function ResourcesPanel({ cwd, onToast }: ResourcesPanelProps) {
                     isNew: false,
                   })
                 }
+                type="button"
                 title="编辑"
+                aria-label={`编辑记忆 ${entry.path}`}
               >
                 <EditToolIcon size="sm" />
               </button>
               <button
                 className="resources-panel__icon-btn resources-panel__icon-btn--danger"
                 onClick={() => handleDelete(entry)}
+                type="button"
                 title="删除"
+                aria-label={`删除记忆 ${entry.path}`}
               >
                 <DeleteIcon size="sm" />
               </button>

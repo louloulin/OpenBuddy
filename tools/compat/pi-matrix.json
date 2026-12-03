@@ -3,7 +3,7 @@
   "recordedAt": "2026-11-27",
   "sdk": {
     "package": "@earendil-works/pi-coding-agent",
-    "version": "1.6.1"
+    "version": "1.8.0"
   },
   "packages": [
     {

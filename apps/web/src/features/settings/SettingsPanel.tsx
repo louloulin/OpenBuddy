@@ -76,7 +76,8 @@ export interface SettingsSection {
 type SettingsGroup = "settings" | "feature" | "data" | "about" | "developer";
 const GROUP_ORDER: SettingsGroup[] = ["settings", "feature", "data", "about", "developer"];
 const GROUP_FALLBACK: Record<SettingsGroup, string> = {
-  settings: "设置",
+  // 分组名不能再叫「设置」：它是导航顶部的窗口标题，重复后分组标签等于没说。
+  settings: "常用",
   feature: "功能",
   data: "数据与安全",
   about: "关于",

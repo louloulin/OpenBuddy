@@ -1010,34 +1010,9 @@ body.bench-resizing iframe { pointer-events: none; }
 .policy-panel__input-row button:active:not(:disabled) { scale: 0.97; translate: 0 0; }
 .notify-panel__add-btn:disabled { opacity: 0.45; cursor: default; }
 
-/* 侧栏「运行中」：与卡片语言一致，行悬停，停止键不抢眼 */
-.tasks-panel {
-  margin: 4px 10px 10px;
-  padding: 10px;
-  border: var(--wb-hairline) solid var(--ob-card-border);
-  border-radius: 14px;
-  background: var(--ob-card);
-  box-shadow: var(--ob-shadow-card);
-  animation: ob-pop-in var(--ob-dur) var(--ob-ease-out) both;
-}
-.tasks-panel__header { margin-bottom: 6px; }
-.tasks-panel__title { font-size: 12px; letter-spacing: -0.01em; }
-.tasks-panel__refresh { border-radius: 8px; }
-.tasks-panel__refresh:hover { background: var(--ob-hover); }
-.tasks-panel__item {
-  padding: 6px 8px;
-  border-radius: 10px;
-  background: transparent;
-  transition: background var(--ob-dur-fast) var(--ob-ease);
-}
-.tasks-panel__item:hover { background: var(--ob-hover); }
-.tasks-panel__kill { border-radius: 8px; color: var(--wb-text-tertiary); }
-.tasks-panel__kill:hover { background: var(--ob-active); color: var(--wb-text-strong); }
-
 /* 暗色：面板边缘与悬停更柔和，避免纯白卡片在深色背景上过亮 */
 [data-theme="dark"] .notify-panel,
-[data-theme="dark"] .policy-panel,
-[data-theme="dark"] .tasks-panel {
+[data-theme="dark"] .policy-panel {
   background: var(--ob-card);
   border-color: var(--ob-card-border);
 }

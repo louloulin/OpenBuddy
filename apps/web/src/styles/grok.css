@@ -220,59 +220,6 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
 }
 .home__onboarding-action--primary:hover { opacity: 0.86; }
 
-/* Running tasks · inline terminal output (WorkBuddy terminal module parity). */
-.tasks-panel__output-toggle {
-  margin-left: 0.25rem;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--wb-text-medium);
-  font-size: 0.75rem;
-  text-decoration: underline;
-  text-underline-offset: 0.125rem;
-  cursor: pointer;
-  transition: color var(--ob-dur-fast) var(--ob-ease);
-}
-.tasks-panel__output-toggle:hover { color: var(--wb-text-strong); }
-.tasks-panel__terminals { display: grid; gap: 0.25rem; margin-top: 0.375rem; }
-.tasks-panel__terminal {
-  border: 0.0625rem solid var(--grok-line);
-  border-radius: var(--wb-radius-md);
-  background: var(--grok-surface);
-}
-.tasks-panel__terminal-summary {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.375rem 0.5rem;
-  color: var(--wb-text-medium);
-  font-size: 0.75rem;
-  list-style: none;
-  cursor: pointer;
-}
-.tasks-panel__terminal-summary::-webkit-details-marker { display: none; }
-.tasks-panel__terminal-command {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tasks-panel__terminal-status { flex: none; color: var(--wb-text-tertiary); }
-.tasks-panel__terminal-output {
-  max-height: 9rem;
-  overflow: auto;
-  margin: 0;
-  padding: 0.5rem;
-  border-top: 0.0625rem solid var(--grok-line);
-  color: var(--wb-text-strong);
-  font-family: var(--wb-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 0.6875rem;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
 /* Home · recent tasks + empty state illustration. */
 .home__recent {
   margin-top: 2.5rem;

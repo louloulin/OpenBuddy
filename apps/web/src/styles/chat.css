@@ -476,22 +476,6 @@
 .turn-followups__chip:hover { background: var(--grok-hover, var(--wb-bg-hover)); color: var(--wb-text-strong); }
 .turn-followups__close { position: absolute; top: 0; left: calc(100% + 0.25rem); border: none; background: none; color: var(--wb-text-tertiary); cursor: pointer; padding: 0 0.25rem; font-size: 0.9rem; }
 
-.background-tasks {
-  margin: 0 0 0.4rem; padding: 0.4rem 0.6rem;
-  border: 0.0625rem solid var(--grok-line, var(--wb-border-default)); border-radius: 0.7rem;
-  background: var(--wb-bg-secondary);
-}
-.background-tasks__head { display: flex; gap: 0.6rem; align-items: center; font-size: 0.74rem; color: var(--wb-text-medium); }
-.background-tasks__done { color: var(--wb-text-tertiary); }
-.background-tasks__list { margin: 0.3rem 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }
-.background-tasks__item { display: flex; align-items: center; gap: 0.45rem; min-width: 0; }
-.background-tasks__kind { flex: none; font-size: 0.68rem; color: var(--wb-text-tertiary); border: 0.0625rem solid var(--grok-line, var(--wb-border-default)); border-radius: 0.35rem; padding: 0 0.3rem; }
-.background-tasks__title { flex: 1; min-width: 0; border: none; background: none; padding: 0; text-align: left; font-size: 0.76rem; color: var(--wb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.background-tasks__title:disabled { cursor: default; color: var(--wb-text-medium); }
-.background-tasks__stop { flex: none; border: none; background: none; color: var(--wb-text-tertiary); font-size: 0.72rem; cursor: pointer; }
-.background-tasks__stop:hover { color: #b42318; }
-.background-tasks__item--done .background-tasks__title { color: var(--wb-text-tertiary); }
-
 /* 工具内容注入审查卡 (G2-7)：引擎拦下工具输出时的提示。 */
 .tool-risk {
   border: var(--wb-hairline) solid var(--wb-border-default);

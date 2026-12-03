@@ -346,8 +346,8 @@
   text-decoration: underline;
 }
 .chatview__footer {
-  /* WorkBuddy 实机：输入卡 800 宽（内容区居中）。 */
-  max-width: 53rem;
+  /* WorkBuddy 实机：输入卡 800 宽（内容区居中）。聊天页外层托盘左右各 4px，故 footer 多留 8px。 */
+  max-width: 53.5rem;
   width: 100%;
   margin: 0 auto;
   padding: 8px 24px 20px;
@@ -4477,6 +4477,16 @@ button.diff__path {
 .wb-composer-meta__btn:hover {
   background: rgba(0, 0, 0, 0.04);
 }
+/* 首页紧凑态（§8.1）：只给短标签「审批」+ 盾牌，宽度更小但不至于变成孤立图标。 */
+.permission-picker__trigger--compact {
+  gap: 0.1875rem;
+  padding: 0 0.375rem;
+  font-size: 0.75rem;
+}
+.permission-picker__compact-label {
+  color: var(--wb-text-weak);
+  line-height: 1;
+}
 .wb-composer__disclaimer {
   text-align: center;
   font-size: 12px;
@@ -7250,15 +7260,27 @@ button.diff__path {
   overflow-y: auto;
   background: transparent;
   padding: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+}
+/* 记忆 tab 的正文块自己带 24px 水平内边距：tabs 行是资料库共用的全宽页签条自带 padding，
+   不能在外层统一加，否则页签会双倍缩进、底边框也不贴边。 */
+.resources-panel--memory {
+  gap: 1rem;
+}
+.resources-panel--memory > .resources-panel__header {
+  padding: 1rem 1.5rem 0;
+}
+.resources-panel--memory > .resources-panel__toolbar,
+.resources-panel--memory > .resources-panel__list {
+  padding: 0 1.5rem;
 }
 .resources-panel__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 16px 24px 0;
+  padding: 16px 0 0;
 }
 .resources-panel__title {
   margin: 0;
@@ -7273,7 +7295,10 @@ button.diff__path {
 }
 .resources-panel__search {
   position: relative;
-  width: 200px;
+  /* 搜索框自适应：在工具条里占据剩余宽度，最宽 360px，不再固定 200px 悬在左边。 */
+  flex: 1 1 auto;
+  min-width: 12rem;
+  max-width: 22.5rem;
 }
 .resources-panel__search-icon {
   position: absolute;
@@ -8310,123 +8335,6 @@ button.diff__path {
 }
 
 /* ========================================================================
- * TasksPanel — 运行中任务浮层
- * ===================================================================== */
-/* 运行中 (pii W4.5): an inline sidebar section above the 任务 list, hidden when idle. */
-.tasks-panel {
-  margin: 2px 8px 8px;
-  padding: 8px;
-  background: var(--wb-bg-secondary);
-  border: var(--wb-hairline) solid var(--wb-border-default);
-  border-radius: 10px;
-}
-.tasks-panel__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-.tasks-panel__title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--wb-text-strong);
-}
-.tasks-panel__refresh {
-  border: none;
-  background: transparent;
-  color: var(--wb-text-weak);
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-}
-.tasks-panel__refresh:hover {
-  color: var(--wb-text-strong);
-}
-.tasks-panel__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.tasks-panel__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 8px;
-  background: var(--wb-bg-primary);
-  border-radius: 8px;
-}
-.tasks-panel__kind {
-  padding: 0 6px;
-  border-radius: var(--wb-radius-pill);
-  font-size: 10px;
-  line-height: 16px;
-  background: var(--wb-bg-secondary);
-  color: var(--wb-text-weak);
-}
-.tasks-panel__kind--automation {
-  color: #7c5cff;
-  background: rgba(124, 92, 255, 0.12);
-}
-.tasks-panel__kind--subagent {
-  color: #0f9d76;
-  background: rgba(15, 157, 118, 0.12);
-}
-.tasks-panel__pending {
-  color: #d97706;
-}
-.tasks-panel__item-icon {
-  color: var(--wb-brand);
-}
-.tasks-panel__item-body {
-  flex: 1;
-  min-width: 0;
-}
-.tasks-panel__item-desc {
-  font-size: 12px;
-  color: var(--wb-text-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tasks-panel__item-meta {
-  font-size: 10px;
-  color: var(--wb-text-weak);
-  margin-top: 2px;
-  display: flex;
-  gap: 6px;
-}
-.tasks-panel__item-id {
-  font-family: ui-monospace, monospace;
-}
-.tasks-panel__kill {
-  border: none;
-  background: transparent;
-  color: var(--wb-text-weak);
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  border-radius: 4px;
-}
-.tasks-panel__kill:hover {
-  color: #e54848;
-  background: rgba(229, 72, 72, 0.1);
-}
-.tasks-panel__loading {
-  font-size: 12px;
-  color: var(--wb-text-weak);
-  padding: 8px;
-}
-
-/* ========================================================================
  * SecondarySidebar — 右侧助理 peek 面板
  * ===================================================================== */
 .secondary-sidebar__trigger {
@@ -8824,6 +8732,14 @@ button.diff__path {
   border-radius: 10px;
   align-self: flex-start;
 }
+/* 记忆工具条：搜索 + 计数 + 新建一行排布，计数靠右对齐。 */
+.resources-panel__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.resources-panel__toolbar .resources-panel__stats { margin-left: auto; }
 .resources-panel__tab {
   display: flex;
   align-items: center;
@@ -8843,12 +8759,15 @@ button.diff__path {
 .resources-panel__stats {
   font-size: 12px;
   color: var(--wb-text-medium);
+  display: flex;
+  gap: 0.25rem;
+  white-space: nowrap;
 }
 .resources-panel__create-btn {
   display: flex;
   align-items: center;
   gap: 6px;
-  align-self: flex-start;
+  align-self: center;
   padding: 8px 14px;
   border: var(--wb-hairline) dashed var(--wb-border-default);
   border-radius: 8px;
@@ -8856,6 +8775,7 @@ button.diff__path {
   color: var(--wb-brand);
   font-size: 12px;
   cursor: pointer;
+  white-space: nowrap;
 }
 .resources-panel__create-btn:hover {
   border-color: var(--wb-brand);
