@@ -71,6 +71,28 @@ export const trayGet = () => invoke<{ enabled: boolean }>("tray_get", {});
 /** 开关托盘常驻；主进程写入 userData/tray.json，下次启动仍生效。 */
 export const traySet = (enabled: boolean) => invoke<{ enabled: boolean }>("tray_set", { enabled });
 
+// ---------- 电脑操控 (20261204-cu) ----------
+
+export interface ComputerUseStatus {
+  enabled: boolean;
+  /** 原生运行时是否可用（组件存在且系统权限满足）。 */
+  available: boolean;
+  reason: string | null;
+  message?: string;
+  platform: string;
+  /** 已授权应用的规范化名称。 */
+  grants: string[];
+  busy: boolean;
+}
+export interface ComputerUseApp { name: string; bundleId: string; pid: number; running: boolean }
+
+export const computerUseStatus = () => invoke<ComputerUseStatus>("computer_use_status");
+export const computerUseSetEnabled = (enabled: boolean) => invoke<ComputerUseStatus>("computer_use_set_enabled", { enabled });
+export const computerUseSetGrant = (app: string, granted: boolean) => invoke<ComputerUseStatus>("computer_use_set_grant", { app, granted });
+export const computerUseListApps = () => invoke<ComputerUseApp[]>("computer_use_list_apps");
+export const computerUseRequestAccess = () => invoke<{ launched: boolean; message?: string }>("computer_use_request_access");
+export const computerUseStop = () => invoke<{ stopped: boolean }>("computer_use_stop");
+
 // ---------- 窗口与唤起 (pii W7) ----------
 
 /** 在独立窗口打开一个会话（主进程按 `#/session/<id>` 路由新建窗口）。 */

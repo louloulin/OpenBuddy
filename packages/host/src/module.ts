@@ -3,6 +3,7 @@ import type { PiEngine } from "@openbuddy/engine/pi-engine";
 import type { PluginService } from "@openbuddy/services/plugins/service";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type { Emit, HostShell, SafeStorage } from "@openbuddy/kernel";
+import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 export interface EngineOptions {
   userDataDir: string;
   emit: Emit;
@@ -17,6 +18,8 @@ export interface EngineOptions {
   fetchImpl?: typeof fetch;
   /** Trusted host-provided extensions; never accepted in renderer IPC. */
   extensionFactories?: ExtensionFactory[];
+  /** 电脑操控 (20261204-cu)：桌面宿主注入的原生端口；其它宿主不提供。 */
+  computerUse?: ComputerUsePort;
   /** App version for the update check (desktop: `app.getVersion()`). */
   appVersion?: string;
   /**

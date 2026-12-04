@@ -110,7 +110,8 @@ export async function open(
   // Persisted Pi settings (pi-settings.json, 20261116-pii W0.4); project settings still need trust.
   const sdkSettings = engine.settings.pi.manager(trusted);
   const sessionId = manager.getSessionId();
-  const builtinEnabled = (id: string) => engine.settings.pi.builtinEnabled(id);
+  // 电脑操控 (20261204-cu)：宿主未提供端口或用户未启用时，这个内置项不注册、其工具名也不进允许列表。
+  const builtinEnabled = (id: string) => engine.settings.pi.builtinEnabled(id) && (id !== "computer-use" || engine.computerUse?.isAvailable() === true);
   // 项目说明 (W5.4): a project bound to this cwd appends its instructions to the system prompt.
   // Read at session open; edits apply to the next open (the live session keeps its prompt).
   const projectPrompt = engine.projects.instructionsFor(cwd);

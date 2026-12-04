@@ -20,6 +20,8 @@ const DENIED_COMMANDS = new Set([
   // Pairing management belongs to the desktop window, not to a paired phone.
   'mobile_pair_start', 'mobile_devices_list', 'mobile_device_revoke',
   'reveal_in_folder', 'clipboard_write_text', 'clipboard_save_image',
+  // 电脑操控 (20261204-cu)：开关、授权与停止只属于持有桌面的这台电脑；手机批准也不能驱动本机。
+  'computer_use_status', 'computer_use_set_enabled', 'computer_use_set_grant', 'computer_use_list_apps', 'computer_use_request_access', 'computer_use_stop',
   // Management surfaces the admin console or desktop settings own.
   'mcp_config_path', 'mcp_auth_trigger',
   // Filesystem writes stay on the machine that owns the disk. v1 is read-only

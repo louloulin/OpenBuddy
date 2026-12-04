@@ -10,8 +10,20 @@ vi.mock("@openbuddy/client/api/host", async () => {
   const actual = await vi.importActual<typeof import("@openbuddy/client/api/host")>("@openbuddy/client/api/host");
   return { ...actual, hostStats: (...args: unknown[]) => hostStats(...args) };
 });
+const computerUseStatus = vi.fn();
+const computerUseSetEnabled = vi.fn();
+const computerUseSetGrant = vi.fn();
+const computerUseListApps = vi.fn();
+const computerUseRequestAccess = vi.fn();
+
 vi.mock("@openbuddy/client/api/native", () => ({
   mobileDevicesList: (...args: unknown[]) => mobileDevicesList(...args),
+  computerUseStatus: (...args: unknown[]) => computerUseStatus(...args),
+  computerUseSetEnabled: (...args: unknown[]) => computerUseSetEnabled(...args),
+  computerUseSetGrant: (...args: unknown[]) => computerUseSetGrant(...args),
+  computerUseListApps: (...args: unknown[]) => computerUseListApps(...args),
+  computerUseRequestAccess: (...args: unknown[]) => computerUseRequestAccess(...args),
+  computerUseStop: vi.fn(),
 }));
 vi.mock("@openbuddy/client/api/mcp", () => ({
   mcpList: (...args: unknown[]) => mcpList(...args),
@@ -50,7 +62,7 @@ function grant() {
   useCapabilitiesStore.getState().apply({
     protocolVersion: 1,
     platform: "desktop",
-    commands: ["host_stats", "mobile_pair_start", "mobile_devices_list"],
+    commands: ["host_stats", "mobile_pair_start", "mobile_devices_list", "computer_use_status", "computer_use_set_enabled", "computer_use_set_grant", "computer_use_list_apps", "computer_use_request_access", "computer_use_stop"],
     events: [],
     features: [],
   } as never);
@@ -61,6 +73,11 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     hostStats.mockReset().mockResolvedValue(stats);
     mobileDevicesList.mockReset().mockResolvedValue(devices);
     mcpList.mockReset().mockResolvedValue([playwright]);
+    computerUseStatus.mockReset().mockResolvedValue({ enabled: false, available: false, reason: "binary_missing", platform: "darwin", grants: [], busy: false });
+    computerUseSetEnabled.mockReset().mockResolvedValue({ enabled: true, available: false, reason: "accessibility_denied", platform: "darwin", grants: [], busy: false });
+    computerUseSetGrant.mockReset().mockResolvedValue({ enabled: true, available: true, reason: null, platform: "darwin", grants: ["textedit"], busy: false });
+    computerUseListApps.mockReset().mockResolvedValue([{ name: "TextEdit", bundleId: "com.apple.TextEdit", pid: 42, running: true }]);
+    computerUseRequestAccess.mockReset().mockResolvedValue({ launched: true });
   });
   afterEach(() => {
     cleanup();
@@ -85,7 +102,32 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     expect(screen.getByText("1 台可用")).toBeTruthy();
     expect(screen.getByText("已启用")).toBeTruthy();
     expect(screen.getByText(/已运行 2 小时/)).toBeTruthy();
-    expect(screen.getByText("暂未开放")).toBeTruthy();
+    expect(screen.getByText("未启用")).toBeTruthy();
+    expect(screen.queryByText("暂未开放")).toBeNull();
+  });
+
+  it("enables computer use, then authorizes and revokes an application", async () => {
+    grant();
+    const user = userEvent.setup();
+    render(<DeviceConnectionsPanel />);
+    await waitFor(() => expect(screen.getByText("未启用")).toBeTruthy());
+
+    await user.click(screen.getByRole("button", { name: "开启" }));
+    expect(computerUseSetEnabled).toHaveBeenCalledWith(true);
+    await waitFor(() => expect(screen.getByText("需要系统权限")).toBeTruthy());
+    expect(screen.getByText("需要在「系统设置 › 隐私与安全性 › 辅助功能」中允许 OpenBuddy。")).toBeTruthy();
+
+    // 授权向导返回后重新读一次状态；此时系统权限已授予。
+    computerUseStatus.mockResolvedValue({ enabled: true, available: true, reason: null, platform: "darwin", grants: [], busy: false });
+    await user.click(screen.getByRole("button", { name: "打开授权向导" }));
+    expect(computerUseRequestAccess).toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText("已启用 · 未授权应用")).toBeTruthy());
+
+    await user.click(screen.getByRole("button", { name: "授权 TextEdit" }));
+    expect(computerUseSetGrant).toHaveBeenCalledWith("TextEdit", true);
+    await waitFor(() => expect(screen.getByRole("button", { name: "撤销 TextEdit" })).toBeTruthy());
+    await user.click(screen.getByRole("button", { name: "撤销 TextEdit" }));
+    expect(computerUseSetGrant).toHaveBeenLastCalledWith("TextEdit", false);
   });
 
   it("jumps to 手机接入 without opening a second settings window", async () => {

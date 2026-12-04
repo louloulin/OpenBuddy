@@ -11,6 +11,11 @@ files:
   - packages/services/builtin-skills/**/*
   # B0-6：调试用 source map 不进安装包。
   - "!**/*.map"
+# 电脑操控 (20261204-cu)：随包的 agent-desktop CLI 与许可文件，放在 Resources/agent-desktop（不进 asar）。
+extraResources:
+  - from: apps/desktop/resources/agent-desktop
+    to: agent-desktop
+    filter: ["**/*"]
 asar: true
 asarUnpack:
   - node_modules/@earendil-works/**/dist/**/*

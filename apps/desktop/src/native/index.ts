@@ -17,6 +17,8 @@ export const NATIVE_COMMANDS = [
   'tray_get', 'tray_set',
   // 手机接入 (20261115-mobile.md §4.4): pairing code + device list + revoke.
   'mobile_pair_start', 'mobile_devices_list', 'mobile_device_revoke',
+  // 电脑操控 (20261204-cu): settings, grants and stop for the imported agent-desktop runtime.
+  'computer_use_status', 'computer_use_set_enabled', 'computer_use_set_grant', 'computer_use_list_apps', 'computer_use_request_access', 'computer_use_stop',
 ] as const;
 /** Events sent by apps/desktop itself (window resize, notification click → focus session). */
 export const DESKTOP_EVENTS = ['window://resized', 'app://focus-session'] as const;

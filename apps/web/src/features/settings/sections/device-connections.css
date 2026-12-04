@@ -15,3 +15,11 @@
   line-height: var(--ob-line-caption, 18px);
   color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
 }
+/* 电脑操控 (20261204-cu): 状态徽标与操作并排，窄宽度下换行。 */
+.device-connections__computer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ob-space-2, 6px);
+}

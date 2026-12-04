@@ -207,6 +207,8 @@ export class Permissions {
     const config = this.settings.config.read();
     const rule = this.rule(toolName, input);
     if (rule?.action === "deny") return false;
+    // 电脑操控 (20261204-cu)：annotated alwaysConfirm, every call asks — no rule, mode or grant bypasses it.
+    if (toolHint(sessionId, toolName)?.alwaysConfirm) return undefined;
     // B1-9: a tool annotated destructiveHint always asks — only the unattended automation grant skips it.
     const hint = toolHint(sessionId, toolName);
     if (hint?.destructive) return this.sessionAll.has(sessionId) ? true : undefined;
@@ -281,7 +283,7 @@ export class Permissions {
     }
     // A destructiveHint tool gets the destructive card (no 始终允许).
     const destructive = destructiveInfo(toolName, input) ?? (toolHint(sessionId, toolName)?.destructive ? {} : undefined);
-    return this.ask(sessionId, toolCallId, toolName, input, destructive);
+    return this.ask(sessionId, toolCallId, toolName, input, destructive, false, toolHint(sessionId, toolName)?.alwaysConfirm === true);
   }
   /** The path / command a call touches, for the audit log. */
   private subjectOf(toolName: string, input: unknown): string {
@@ -313,7 +315,7 @@ export class Permissions {
     if (risk.level === "low" && !opts.strong) return { allow: true };
     return this.ask(sessionId, requestKey, "bash", input, { command, paths: risk.deletes ?? [] }, true);
   }
-  private ask(sessionId: string, toolCallId: string, toolName: string, input: unknown, destructive: ReturnType<typeof destructiveInfo>, userCommand = false): Promise<Decision> {
+  private ask(sessionId: string, toolCallId: string, toolName: string, input: unknown, destructive: ReturnType<typeof destructiveInfo>, userCommand = false, perCall = false): Promise<Decision> {
     const requestId = randomUUID();
     return new Promise((resolve) => {
       const timer = this.timeoutMs > 0 ? setTimeout(() => finish(false, "timeout"), this.timeoutMs) : undefined;
@@ -352,7 +354,8 @@ export class Permissions {
         ] : [
           { optionId: "allow", kind: "allow_once", title: "允许本次" },
           { optionId: "allow_session", kind: "allow_always", title: "本任务允许" },
-          ...(destructive ? [] : [{ optionId: "allow_always", kind: "allow_always", title: "始终允许" }]),
+          // 电脑操控 (20261204-cu) 与破坏性工具一样不给「始终允许」。
+          ...(destructive || perCall ? [] : [{ optionId: "allow_always", kind: "allow_always", title: "始终允许" }]),
           { optionId: "deny", kind: "reject_once", title: "拒绝" },
         ],
       };

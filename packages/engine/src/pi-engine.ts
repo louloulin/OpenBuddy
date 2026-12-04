@@ -20,6 +20,7 @@ import { BudgetService } from "@openbuddy/services/usage/budgets";
 import { ProjectsService } from "@openbuddy/services/projects/projects";
 import type { AppUsageStore } from "@openbuddy/services/apps/usage";
 import type { Settings } from "@openbuddy/services/settings/settings";
+import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 import { Permissions, type Emit } from "./permissions/permissions.js";
 import { AuditLog } from "./permissions/audit-log.js";
 import { FolderTrustRequests } from "./folder-trust-requests.js";
@@ -105,6 +106,8 @@ export class PiEngine {
     readonly limits: PoolLimits = { maxLive: 8, maxRunning: 6, idleMs: 15 * 60_000 },
     /** The host's `HostShell.trash` (desktop: Electron `shell.trashItem`), injected so the engine never imports electron (R2). */
     private readonly hostTrash?: HostShell["trash"],
+    /** 电脑操控 (20261204-cu)：桌面宿主注入的原生端口。 */
+    readonly computerUse?: ComputerUsePort,
   ) {
     this.emit = (name, payload) => {
       if (name === "agent://model-state") {

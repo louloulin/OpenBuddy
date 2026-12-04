@@ -8,6 +8,7 @@ import { windowCommands } from '../native/window.js';
 import { dialogCommands } from '../native/dialog.js';
 import { trayCommands } from '../native/tray.js';
 import { mobileAccessCommands } from '../native/mobile-access.js';
+import { computerUseCommands } from '../native/computer-use.js';
 
 /**
  * Register the single `openbuddy:invoke` handler for every app window (20261116-pii W7.1).
@@ -37,7 +38,7 @@ export function registerIpc(windows: () => BrowserWindow[], handlers: CommandHan
     },
     fileAccess, exportGrants, workspaces, options,
   };
-  const local: CommandHandlers = { ...exportCommands(native), ...clipboardCommands(native), ...windowCommands(native), ...dialogCommands(native), ...trayCommands(native), ...mobileAccessCommands(native) };
+  const local: CommandHandlers = { ...exportCommands(native), ...clipboardCommands(native), ...windowCommands(native), ...dialogCommands(native), ...trayCommands(native), ...mobileAccessCommands(native), ...computerUseCommands(native) };
   ipcMain.handle('openbuddy:invoke', async (event, command: unknown, input: unknown) => {
     assertSender(event);
     if (!isCommand(command)) throw new Error(`not_implemented: ${String(command).slice(0, 128)}`);

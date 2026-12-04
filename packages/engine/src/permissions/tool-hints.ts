@@ -7,11 +7,13 @@
 export interface ToolHint {
   readOnly?: boolean;
   destructive?: boolean;
+  /** 每次调用都必须询问：允许规则、完全访问与自动化全量授权都不放行（20261204-cu 电脑操控）。 */
+  alwaysConfirm?: boolean;
 }
 
 interface AnnotatedTool {
   name: string;
-  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; alwaysConfirm?: boolean };
 }
 
 const bySession = new Map<string, Map<string, ToolHint>>();
@@ -23,10 +25,11 @@ export function recordToolHints(sessionId: string, tools: readonly AnnotatedTool
     const annotations = tool.annotations;
     if (!annotations) continue;
     const hint: ToolHint = {};
+    if (annotations.alwaysConfirm === true) hint.alwaysConfirm = true;
     if (annotations.readOnlyHint === true) hint.readOnly = true;
     // MCP: destructiveHint is meaningful only when the tool is not read-only.
     else if (annotations.destructiveHint === true) hint.destructive = true;
-    if (hint.readOnly || hint.destructive) hints.set(tool.name, hint);
+    if (hint.readOnly || hint.destructive || hint.alwaysConfirm) hints.set(tool.name, hint);
   }
   if (hints.size) bySession.set(sessionId, hints);
   else bySession.delete(sessionId);

@@ -43,6 +43,12 @@ describe('scopes', () => {
     expect(isAllowedCommand('write_text_file')).toBe(false)
   })
 
+  test('computer use stays on the machine that owns the desktop (20261204-cu)', () => {
+    for (const command of ['computer_use_status', 'computer_use_set_enabled', 'computer_use_set_grant', 'computer_use_list_apps', 'computer_use_request_access', 'computer_use_stop']) {
+      expect(isAllowedCommand(command)).toBe(false)
+    }
+  })
+
   test('reads need read scope, writes need write, approvals need approve', () => {
     expect(scopeForCommand('agent_list_sessions')).toBe('sessions:read')
     expect(scopeForCommand('agent_send')).toBe('sessions:write')

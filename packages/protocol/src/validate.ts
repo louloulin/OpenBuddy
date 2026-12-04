@@ -97,6 +97,12 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   if (command === 'notification_prefs_set' && typeof payload.system !== 'boolean') throw new Error('invalid_payload: system');
   // 托盘常驻 (W4.4).
   if (command === 'tray_set' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
+  // 电脑操控 (20261204-cu)：只接受开关、授权与停止，执行本身不经过 IPC。
+  if (command === 'computer_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
+  if (command === 'computer_use_set_grant') {
+    if (typeof payload.app !== 'string' || payload.app.length === 0 || payload.app.length > 200) throw new Error('invalid_payload: app');
+    if (typeof payload.granted !== 'boolean') throw new Error('invalid_payload: granted');
+  }
   // 窗口与唤起 (W7).
   if (command === 'window_open_session') string('sessionId', 256);
   if (command === 'window_open_artifact') { string('sessionId', 256); string('path', 4096); }

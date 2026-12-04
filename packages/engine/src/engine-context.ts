@@ -21,6 +21,7 @@ import type { SessionSearchIndex } from "./session-search.js";
 import type { Emit, Permissions } from "./permissions/permissions.js";
 import type { AgentMode, PoolLimits, PromptImages, SessionRunStatus, Slot, ThinkingLevel } from "./types.js";
 import type { SessionModelState } from "@openbuddy/protocol/agent-settings";
+import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 import type { AppEntry } from "@openbuddy/services/apps/manifest";
 import type { InstalledPackage } from "@openbuddy/services/apps/catalog";
 
@@ -52,6 +53,8 @@ export interface EngineContext {
   readonly projects: ProjectsService;
   readonly checkpoints: CheckpointStore;
   extensionFactories: ExtensionFactory[];
+  /** 电脑操控 (20261204-cu)：桌面宿主注入；其它宿主不提供，对应内置工具不注册。 */
+  readonly computerUse?: ComputerUsePort;
   modes: Map<string, AgentMode>;
   slots: Map<string, Slot>;
   focusedId?: string;

@@ -19,6 +19,10 @@ import { WorkspaceAccess } from '@openbuddy/host/security/workspace-access';
 import { createEngineHandlers } from '@openbuddy/host';
 import type { HostShell } from '@openbuddy/kernel';
 import { NATIVE_COMMANDS, DESKTOP_EVENTS } from '../native/index.js';
+import { createAgentDesktopBridge } from '../native/agent-desktop/agentDesktopBridge.js';
+import { resolveAgentDesktopBinary } from '../native/agent-desktop/agentDesktopBinary.js';
+import { computerUseStatePath, createComputerUseStore } from '../native/computer-use.js';
+import { createComputerUse } from '../native/computer-use-service.js';
 import { PREVIEW_SCHEME, previewResponse } from '@openbuddy/services/preview/preview';
 import { StructuredLogger } from '@openbuddy/services/support/logger';
 import { KNOWLEDGE_BASE_ORIGIN } from '@openbuddy/protocol/knowledge-base';
@@ -267,10 +271,25 @@ app.whenReady().then(async () => {
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy;
   if (proxy) await session.defaultSession.setProxy({ proxyRules: proxy, proxyBypassRules: '127.0.0.1,localhost,::1' });
 
+  // 电脑操控 (20261204-cu)：原生能力来自导入的 native/agent-desktop。默认关闭；每次调用在派发前由本机确认。
+  const resolveComputerUseBinary = () => resolveAgentDesktopBinary({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, projectRoot: app.getAppPath() });
+  const computerUse = createComputerUse({
+    bridge: createAgentDesktopBridge({ stateRoot: join(app.getPath('userData'), 'agent-desktop'), resolveBinary: resolveComputerUseBinary }),
+    store: createComputerUseStore(computerUseStatePath(app.getPath('userData'))),
+    resolveBinary: resolveComputerUseBinary,
+    confirm: async (title, detail) => {
+      const options = { type: 'warning' as const, title, message: title, detail, buttons: ['取消', '允许本次'], defaultId: 0, cancelId: 0 };
+      const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+      const answer = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
+      return answer.response === 1;
+    },
+    log: (event, data) => log().info('computer-use', event, data),
+  });
   // One engine for every window (W7.1): events fan out to all of them, notifications use the main window.
   const hostShell: HostShell = { openPath: path => shell.openPath(path), openExternal: url => shell.openExternal(url), showItemInFolder: path => shell.showItemInFolder(path), trash: path => shell.trashItem(path) };
   engine = await createEngineHandlers({
     userData: app.getPath('userData'), safeStorage, shell: hostShell,
+    computerUse,
     // Electron's net.fetch follows the session proxy above; the runtime fetch does not.
     fetchImpl: ((input: string | URL | Request, init?: RequestInit) => net.fetch(input as string, init)) as typeof fetch,
     platform: { kind: 'desktop', commands: NATIVE_COMMANDS, events: DESKTOP_EVENTS },
@@ -292,7 +311,7 @@ app.whenReady().then(async () => {
   previewRoots = engine.previewRoots;
   notificationsEnabled = engine.notificationsEnabled;
   cleanup = undefined;
-  shutdown = async () => { await engine!.shutdown(); };
+  shutdown = async () => { await computerUse.dispose(); await engine!.shutdown(); };
   // 应用包 (20261130-upup-dynamic)：UpUp 不再随安装包分发。清掉旧版内置副本留下的登记（目录已随旧版删除），
   // 用户之后在应用页「从文件安装」.obapp。
   try {
@@ -326,6 +345,8 @@ app.whenReady().then(async () => {
       attachmentsDir: join(app.getPath('userData'), 'attachments'),
       exportHtml: engine.exportHtml,
       tray: { get: () => tray!.enabled, set: enabled => tray!.setEnabled(enabled) },
+      computerUse,
+      reloadSessions: () => engine!.reload(),
       ...(mobileGateway ? { mobileGateway } : {}),
       // 独立窗口 (W7.1) + 全局快速输入 (W7.2).
       openSessionWindow: (sessionId: string) => { void createWindow(`/session/${encodeURIComponent(sessionId)}`); },

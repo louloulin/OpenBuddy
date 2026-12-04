@@ -67,6 +67,7 @@ export async function createEngineHandlers(options: EngineOptions) {
     [...(options.extensionFactories ?? []), pluginRuntimeExtension({ resources: () => rankedPluginResources(), mcp: () => plugins().pluginMcpServers(), hooks: () => plugins().hookRunner(), sessionOffPlugins: (id) => sessionOffOf(settings.config, id).plugins, usage: (event) => plugins().usage().record(event) }), toolHintsExtension(), sessionTogglesExtension(sessionOff)],
     undefined, // default pool limits
     options.shell.trash ? (path: string) => options.shell.trash!(path) : undefined,
+    options.computerUse,
   );
   // Skills 打通 (B1-10 运行时收尾): 输给同名另一份的技能目录不进会话，运行时与 skills_list 的「生效」一致。
   engine.skillShadows = (cwd) => shadowedSkillDirs(plugins(), plugins().resources(), engine.skills.list(cwd), { cwd, builtinRoots });
@@ -94,5 +95,5 @@ export async function createEngineHandlers(options: EngineOptions) {
         throw Error(String(settings.secrets.redact(message)));
       }
     };
-  return { handlers, dispose: () => engine.shutdown(), previewRoots: () => engine.previewRoots(), exportHtml: (id: string, path: string) => engine.exportHtml(id, path), notificationsEnabled: () => settings.config.read().notifyPrefs?.system !== false };
+  return { handlers, reload: () => engine.reload(), dispose: () => engine.shutdown(), previewRoots: () => engine.previewRoots(), exportHtml: (id: string, path: string) => engine.exportHtml(id, path), notificationsEnabled: () => settings.config.read().notifyPrefs?.system !== false };
 }

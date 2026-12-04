@@ -1,0 +1,154 @@
+// @vitest-environment node
+import { afterEach, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { sdkFixture, until, type FixtureRequest } from "../../../packages/engine/test/helpers/sdk-fixture.js";
+import { createAgentDesktopBridge } from "../src/native/agent-desktop/agentDesktopBridge.js";
+import { resolveAgentDesktopBinary } from "../src/native/agent-desktop/agentDesktopBinary.js";
+import { createComputerUse } from "../src/native/computer-use-service.js";
+
+/**
+ * 电脑操控端到端 (20261204-cu)：真实 Pi 会话 + 真实 agent-desktop 进程 + 真实权限门。
+ * 只用不需要系统授权的命令（list-apps）验证整条链路；需要辅助功能授权的 snapshot
+ * 验证原生错误能原样回到模型。
+ */
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+});
+
+const binary = resolveAgentDesktopBinary({ projectRoot: resolve(".") });
+const context = { sessionId: "session-e2e", toolCallId: "call-e2e" };
+const envelopeOf = (result: { content: Array<{ type: string; text?: string }> }) => JSON.parse(result.content[0]!.text!);
+const describeNative = process.platform === "darwin" && binary ? describe : describe.skip;
+
+function service() {
+  const stateRoot = mkdtempSync(join(tmpdir(), "openbuddy-cu-e2e-"));
+  cleanups.push(async () => rmSync(stateRoot, { recursive: true, force: true }));
+  const native = (args: string[]) => execFileSync(binary!, args, { env: { ...process.env, AGENT_DESKTOP_HOME: stateRoot }, encoding: "utf8" });
+  const state = { enabled: true, grants: [] as string[] };
+  const confirmations: string[] = [];
+  const computerUse = createComputerUse({
+    bridge: createAgentDesktopBridge({ stateRoot, resolveBinary: () => binary }),
+    store: { read: () => state, write: (next) => Object.assign(state, next) },
+    confirm: async (_title, detail) => { confirmations.push(detail); return true; },
+    resolveBinary: () => binary,
+  });
+  cleanups.push(() => computerUse.dispose());
+  return { computerUse, state, confirmations, stateRoot, native };
+}
+
+/** Text of the tool result the model received in this request (Pi stores it as a toolResult message). */
+function toolResultText(request: FixtureRequest | undefined): string {
+  const messages = (request?.messages ?? []) as Array<{ role?: string; content?: unknown }>;
+  const tool = [...messages].reverse().find((message) => message.role === "toolResult" || message.role === "tool");
+  return JSON.stringify(tool?.content ?? "");
+}
+
+describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () => {
+  it("runs a batch of permission-free commands and returns every result", async () => {
+    const { computerUse } = service();
+    const result = await computerUse.execute({ command: "batch", args: [JSON.stringify([{ command: "list-apps" }, { command: "list-displays" }])] }, context);
+    const envelope = envelopeOf(result);
+    expect(result.isError).toBeUndefined();
+    expect(envelope.ok).toBe(true);
+    expect(envelope.data.results.map((entry: { command: string; ok: boolean }) => [entry.command, entry.ok])).toEqual([["list-apps", true], ["list-displays", true]]);
+  }, 30000);
+
+  it("rejects a whole batch before anything runs when one entry needs a permission the machine lacks", async () => {
+    const { computerUse, state } = service();
+    state.grants = ["finder"];
+    const result = await computerUse.execute({ command: "batch", args: [JSON.stringify([{ command: "list-apps" }, { command: "snapshot", args: { app: "Finder" } }])] }, context);
+    const envelope = envelopeOf(result);
+    expect(result.isError).toBe(true);
+    expect(envelope.ok).toBe(false);
+    expect(envelope.error.code).toBe("PERM_DENIED");
+    expect(envelope.error.details).toMatchObject({ batch_command: "snapshot", batch_index: 1 });
+    expect(envelope.error.disposition).toEqual({ delivery: "not_delivered", retry: "safe" });
+  }, 30000);
+
+  it("stop() aborts a native command in flight and reports the outcome as uncertain", async () => {
+    const { computerUse } = service();
+    // A 64-entry batch of permission-free commands runs for about ten seconds, long enough to stop it mid-flight.
+    const entries = Array.from({ length: 64 }, () => ({ command: "list-apps" }));
+    const startedAt = Date.now();
+    const pending = computerUse.execute({ command: "batch", args: [JSON.stringify(entries)] }, context);
+    const running = () => {
+      try { execFileSync("pgrep", ["-f", "agent-desktop .*batch"], { stdio: "ignore" }); return true; } catch { return false; }
+    };
+    await until(running, 8000);
+    computerUse.stop();
+    const result = await pending;
+    expect(Date.now() - startedAt).toBeLessThan(8000);
+    const envelope = envelopeOf(result);
+    expect(result.isError).toBe(true);
+    expect(envelope.error.disposition).toEqual({ delivery: "delivery_uncertain", retry: "unsafe" });
+    expect(running()).toBe(false);
+  }, 30000);
+
+  it("seals every native session it started when the host shuts down", async () => {
+    const { computerUse, stateRoot, native } = service();
+    await computerUse.execute({ command: "list-apps" }, context);
+    const open = JSON.parse(native(["session", "list"])).data.sessions as Array<{ ended_at: number | null }>;
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.every((session) => session.ended_at === null)).toBe(true);
+    await computerUse.dispose();
+    const sealed = JSON.parse(native(["session", "list"])).data.sessions as Array<{ ended_at: number | null }>;
+    expect(sealed.every((session) => session.ended_at !== null)).toBe(true);
+    expect(existsSync(join(stateRoot, "artifacts"))).toBe(false);
+  }, 30000);
+});
+
+describeNative("电脑操控端到端（真实 Pi + 真实原生进程）", () => {
+  it("offers the tool, asks on this machine, runs a real native command and returns its result to the model", async () => {
+    const { computerUse, confirmations } = service();
+    const f = await sdkFixture((request, index) => {
+      if (index === 0) return { toolCalls: [{ id: "cu-1", name: "ob_computer_use", arguments: { command: "list-apps" } }] };
+      return { text: "已列出应用" };
+    }, cleanups, { computerUse });
+
+    // The tool is part of the session's tool set only because the host reports it available.
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "列出本机应用" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use")!.payload;
+    expect(request.rawInput).toEqual({ command: "list-apps" });
+    expect(request.options.map((option: { optionId: string }) => option.optionId)).toEqual(["allow", "allow_session", "deny"]);
+    expect(confirmations).toHaveLength(0); // nothing reaches the host before the user decides
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+
+    expect(confirmations).toHaveLength(1);
+    const result = toolResultText(f.requests[1]);
+    expect(result).toContain('list-apps');
+    expect(result).toContain('ok');
+    expect(result).toMatch(/com\.apple\.[a-z.]+/);
+    expect(f.events.some((event) => event.name === "agent://error")).toBe(false);
+  }, 30000);
+
+  it("delivers a native permission refusal to the model and stops offering the tool once disabled", async () => {
+    const { computerUse, state } = service();
+    state.grants = ["finder"];
+    const f = await sdkFixture((request, index) => {
+      if (index === 0) return { toolCalls: [{ id: "cu-1", name: "ob_computer_use", arguments: { command: "snapshot", args: ["--app", "Finder", "-i"] } }] };
+      return { text: "无法读取界面" };
+    }, cleanups, { computerUse });
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "读一下 Finder 的界面" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+    // Without Accessibility the native runtime refuses; the model sees the native error, not a crash.
+    const result = toolResultText(f.requests[1]);
+    expect(result).toContain("snapshot");
+    expect(result).toMatch(/PERM_DENIED|ACTION_FAILED|TIMEOUT/);
+
+    await computerUse.setEnabled(false);
+    expect(computerUse.isAvailable()).toBe(false);
+    const sid = (await f.call("agent_new_session", { cwd: f.root, modelId: "fixture" })) as string;
+    await f.call("agent_send", { sessionId: sid, text: "再列一次应用" });
+    const offered = JSON.stringify(f.requests.at(-1));
+    expect(offered).not.toContain("ob_computer_use");
+  }, 30000);
+});

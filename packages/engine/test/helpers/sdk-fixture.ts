@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer } from "node:http";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
+import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 import { createEngineHandlers } from "@openbuddy/host/handlers";
 
 export interface FixtureRequest { messages: Array<{ role: string; content?: unknown }>; [key: string]: unknown }
@@ -22,7 +23,7 @@ export async function sdkFixture(
   reply: (request: FixtureRequest, index: number) => FixtureReply | Promise<FixtureReply>,
   cleanups: Array<() => Promise<unknown>>,
   /** `trash`: the host's HostShell.trash (files a checkpoint restore removes go there). */
-  options: { trash?: (path: string) => Promise<void>; extensionFactories?: ExtensionFactory[] } = {},
+  options: { trash?: (path: string) => Promise<void>; extensionFactories?: ExtensionFactory[]; computerUse?: ComputerUsePort } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "openbuddy-w1-"));
   // Some stores (checkpoints) finish writes after the turn resolves; a recursive rm can race a
@@ -71,6 +72,7 @@ export async function sdkFixture(
     emit: (name, payload) => events.push({ name, payload }),
     shell: { openPath: async () => "", openExternal: async () => {}, showItemInFolder: () => {}, ...(options.trash ? { trash: options.trash } : {}) },
     extensionFactories: options.extensionFactories,
+    ...(options.computerUse ? { computerUse: options.computerUse } : {}),
   });
   cleanups.push(engine.dispose);
   const call = async (name: string, payload: Record<string, unknown> = {}) => engine.handlers[name]!(payload);

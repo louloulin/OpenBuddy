@@ -8,7 +8,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { MonitorSmartphone, RefreshCw, ShieldQuestion, Smartphone } from "@/shared/icons/lucide";
 import { hostStats, type HostStats } from "@openbuddy/client/api/host";
-import { mobileDevicesList, type MobileDevicesAnswer } from "@openbuddy/client/api/native";
+import {
+  computerUseListApps,
+  computerUseRequestAccess,
+  computerUseSetEnabled,
+  computerUseSetGrant,
+  computerUseStatus,
+  computerUseStop,
+  mobileDevicesList,
+  type ComputerUseApp,
+  type ComputerUseStatus,
+  type MobileDevicesAnswer,
+} from "@openbuddy/client/api/native";
 import { mcpList } from "@openbuddy/client/api/mcp";
 import type { McpServerEntry } from "@openbuddy/protocol/dto";
 import { useCapability } from "@/app/state/capabilities-store";
@@ -45,6 +56,32 @@ function relative(iso: string | null | undefined): string {
   return `${Math.floor(delta / 86_400_000)} 天前`;
 }
 
+/** 电脑操控状态徽标 (20261204-cu)：只描述用户能改变的事实。 */
+export function computerUseBadge(status: ComputerUseStatus | null): { label: string; tone: "default" | "success" | "warning" } {
+  if (!status) return { label: "不可用", tone: "default" };
+  if (!status.enabled) return { label: "未启用", tone: "default" };
+  if (!status.available) return { label: "需要系统权限", tone: "warning" };
+  return { label: status.grants.length ? `已启用 · ${status.grants.length} 个应用` : "已启用 · 未授权应用", tone: status.grants.length ? "success" : "warning" };
+}
+
+/** 为什么原生运行时还不可用；文案只指向用户能做的下一步。 */
+export function computerUseReason(status: ComputerUseStatus | null): string {
+  if (!status || !status.enabled) return "默认关闭。开启后可以授权本机应用，由 AI 读界面并执行点击、输入；每次调用都在这台电脑上确认，界面内容会发送给当前模型。";
+  if (status.available) return status.grants.length ? "已授权的应用可以被观察和操作；每次调用仍需在本机确认。" : "运行时已就绪。再授权至少一个应用后才能操作。";
+  switch (status.reason) {
+    case "binary_missing":
+      return "没有找到本机组件 agent-desktop。请重新安装应用，或在开发环境先构建原生组件。";
+    case "accessibility_denied":
+      return "需要在「系统设置 › 隐私与安全性 › 辅助功能」中允许 OpenBuddy。";
+    case "accessibility_bus_unavailable":
+      return "系统的辅助功能接口暂时不可用，稍后重试。";
+    case "session_storage_unavailable":
+      return status.message ?? "原生会话目录不可写，无法安全运行。";
+    default:
+      return status.message ?? `原生运行时不可用（${status.reason ?? "未知原因"}）。`;
+  }
+}
+
 /** Switch to another settings section in the same window (no second settings window). */
 function openSection(section: string) {
   window.dispatchEvent(new CustomEvent("openbuddy:settings-section", { detail: { section } }));
@@ -53,6 +90,10 @@ function openSection(section: string) {
 export function DeviceConnectionsPanel() {
   const hasStats = useCapability("host_stats");
   const hasMobile = useCapability("mobile_pair_start");
+  const hasComputerUse = useCapability("computer_use_status");
+  const [computer, setComputer] = useState<ComputerUseStatus | null>(null);
+  const [computerApps, setComputerApps] = useState<ComputerUseApp[]>([]);
+  const [computerBusy, setComputerBusy] = useState(false);
   const [stats, setStats] = useState<HostStats | null>(null);
   const [mobile, setMobile] = useState<MobileDevicesAnswer | null>(null);
   const [connectors, setConnectors] = useState<McpServerEntry[]>([]);
@@ -69,13 +110,32 @@ export function DeviceConnectionsPanel() {
       } catch {
         setConnectors([]);
       }
+      if (hasComputerUse) {
+        const status = await computerUseStatus();
+        setComputer(status);
+        setComputerApps(status.enabled ? await computerUseListApps().catch(() => []) : []);
+      }
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setBusy(false);
     }
-  }, [hasStats, hasMobile]);
+  }, [hasStats, hasMobile, hasComputerUse]);
+
+  const runComputer = useCallback(async (action: () => Promise<ComputerUseStatus>) => {
+    setComputerBusy(true);
+    try {
+      const status = await action();
+      setComputer(status);
+      setComputerApps(status.enabled ? await computerUseListApps().catch(() => []) : []);
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setComputerBusy(false);
+    }
+  }, []);
 
   useEffect(() => {
     void load();
@@ -84,6 +144,9 @@ export function DeviceConnectionsPanel() {
   const browser = browserConnector(connectors);
   const browserBadge = connectorStatus(browser);
   const phones = activeDevices(mobile);
+  const computerTone = computerUseBadge(computer);
+  const grantedApps = new Set(computer?.grants ?? []);
+  const visibleApps = computerApps.filter((app) => app.running || grantedApps.has(app.name.trim().toLowerCase()));
 
   return (
     <SectionShell
@@ -167,12 +230,93 @@ export function DeviceConnectionsPanel() {
           }
           control={<Tag tone={browserBadge.tone}>{browserBadge.label}</Tag>}
         />
-        <SettingRow
-          icon={<ShieldQuestion size={16} />}
-          title="电脑操控"
-          desc="需要独立的受控 MCP，默认关闭、逐次确认。当前版本不提供，也不在后台开启任何屏幕权限。"
-          control={<Tag>暂未开放</Tag>}
-        />
+        {hasComputerUse ? (
+          <>
+            <SettingRow
+              icon={<ShieldQuestion size={16} />}
+              title="电脑操控"
+              desc={computerUseReason(computer)}
+              control={
+                <div className="device-connections__computer-actions">
+                  <Tag tone={computerTone.tone}>{computerTone.label}</Tag>
+                  {computer?.enabled ? (
+                    <Button size="sm" variant="ghost" loading={computerBusy} onClick={() => void runComputer(() => computerUseSetEnabled(false))}>
+                      关闭
+                    </Button>
+                  ) : (
+                    <Button size="sm" loading={computerBusy} onClick={() => void runComputer(() => computerUseSetEnabled(true))}>
+                      开启
+                    </Button>
+                  )}
+                </div>
+              }
+            />
+            {computer?.enabled && (
+              <>
+                <SettingRow
+                  title="系统权限"
+                  desc="辅助功能与屏幕录制由系统授予，OpenBuddy 不会代你确认。"
+                  control={
+                    <Button size="sm" loading={computerBusy} onClick={() => void runComputer(async () => {
+                      await computerUseRequestAccess();
+                      return computerUseStatus();
+                    })}>
+                      打开授权向导
+                    </Button>
+                  }
+                />
+                <SettingRow
+                  title="授权应用"
+                  desc={
+                    visibleApps.length
+                      ? "只有这里授权的应用可以被观察和操作；撤销后立即失效。"
+                      : "没有找到可授权的应用。打开一个应用后点「刷新」。"
+                  }
+                  control={
+                    <div className="device-connections__computer-actions">
+                      <Button size="sm" variant="ghost" loading={computerBusy} onClick={() => void load()}>
+                        刷新
+                      </Button>
+                      {computer.busy && (
+                        <Button size="sm" variant="ghost" onClick={() => void computerUseStop()}>
+                          停止
+                        </Button>
+                      )}
+                    </div>
+                  }
+                />
+                {visibleApps.map((app) => {
+                  const granted = grantedApps.has(app.name.trim().toLowerCase());
+                  return (
+                    <SettingRow
+                      key={app.bundleId || app.name}
+                      title={app.name}
+                      desc={app.bundleId}
+                      control={
+                        <Button
+                          size="sm"
+                          variant={granted ? "ghost" : "primary"}
+                          loading={computerBusy}
+                          aria-label={`${granted ? "撤销" : "授权"} ${app.name}`}
+                          onClick={() => void runComputer(() => computerUseSetGrant(app.name, !granted))}
+                        >
+                          {granted ? "撤销" : "授权"}
+                        </Button>
+                      }
+                    />
+                  );
+                })}
+              </>
+            )}
+          </>
+        ) : (
+          <SettingRow
+            icon={<ShieldQuestion size={16} />}
+            title="电脑操控"
+            desc="桌面版提供本机应用操控；当前宿主不提供。"
+            control={<Tag>不可用</Tag>}
+          />
+        )}
       </SettingGroup>
 
       <p className="device-connections__footnote">

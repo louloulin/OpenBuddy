@@ -12,6 +12,7 @@ import { recommendBuiltin } from "./recommend.js";
 import { pluginCreatorBuiltin } from "./plugin-creator.js";
 import { personalizationBuiltin } from "./personalization.js";
 import { RENDER_UI_TOOL, createRenderUiExtension } from "./render-ui.js";
+import { COMPUTER_USE_TOOL, createComputerUseExtension } from "./computer-use.js";
 import { trackBuiltinTools } from "./reserved-tools.js";
 
 /**
@@ -83,6 +84,14 @@ BUILTIN_EXTENSIONS.push({
 BUILTIN_EXTENSIONS.push(pluginCreatorBuiltin);
 // 20261130-buddy B1-8 个性化：称呼、回复风格、长期指令、人设、简洁模式追加到系统提示词。
 BUILTIN_EXTENSIONS.push(personalizationBuiltin);
+// 20261204-cu 电脑操控：原生能力由桌面宿主经 `engine.computerUse` 端口提供；没有端口的宿主不注册工具。
+BUILTIN_EXTENSIONS.push({
+  id: "computer-use",
+  label: "电脑操控",
+  description: "在已授权的本机应用里读界面并执行点击、输入等操作；每次调用都由用户在本机确认",
+  tools: [COMPUTER_USE_TOOL] as readonly string[],
+  create: (ctx) => createComputerUseExtension(ctx.engine.computerUse),
+});
 
 /**
  * Factories for one session, in registration order, skipping the ones switched off. Their tool

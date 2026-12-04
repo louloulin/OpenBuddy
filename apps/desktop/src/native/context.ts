@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron';
 import type { FileAccess } from '@openbuddy/host/security/file-access';
 import type { MobileGateway } from '../main/mobile-gateway.js';
+import type { ComputerUseService } from './computer-use-service.js';
 
 export type WorkspaceGrants = { grant(path: string): Promise<void>; allows(path: string): Promise<boolean> };
 export type NativeOptions = {
@@ -18,6 +19,10 @@ export type NativeOptions = {
   openSettingsWindow?: (section?: string) => void;
   openQuickWindow?: () => void;
   quickShortcut?: { get(): string; set(accelerator: string): boolean };
+  /** 电脑操控 (20261204-cu)：主进程持有的服务；设置命令与引擎端口共用。 */
+  computerUse?: ComputerUseService;
+  /** 重建会话（开关变化后让内置工具的可用性重新生效）。 */
+  reloadSessions?: () => Promise<void>;
 };
 
 /** What the native command groups close over; registerIpc builds one per window. */
