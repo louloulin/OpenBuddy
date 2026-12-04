@@ -255,10 +255,13 @@ export function DeviceConnectionsPanel() {
               <>
                 <SettingRow
                   title="系统权限"
-                  desc="辅助功能与屏幕录制由系统授予，OpenBuddy 不会代你确认。"
+                  desc={computer.screenRecordingDenied
+                    ? "截图需要在「系统设置 › 隐私与安全性 › 屏幕录制」中允许 OpenBuddy。"
+                    : "辅助功能与屏幕录制由操作系统管理。"}
                   control={
                     <Button size="sm" loading={computerBusy} onClick={() => void runComputer(async () => {
-                      await computerUseRequestAccess();
+                      const result = await computerUseRequestAccess();
+                      if (!result.launched) throw new Error(result.message || "无法打开系统授权向导。");
                       return computerUseStatus();
                     })}>
                       打开授权向导

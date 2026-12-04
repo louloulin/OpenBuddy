@@ -87,6 +87,7 @@ on:
           - all
           - macos
           - windows
+          - linux
       mac_arch:
         description: 'macOS 架构'
         required: true
@@ -150,8 +151,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:electron
-      # 电脑操控 (20261204-cu)：在本平台构建导入的 agent-desktop CLI。
-      - run: pnpm build:agent-desktop
       # 证书 / 公证密钥都只在配置了 secrets 时启用，否则明确产出未签名包。
       - name: Configure macOS signing (optional)
         env:
@@ -196,15 +195,25 @@ jobs:
         run: |
           set -euo pipefail
           case "$MAC_ARCH" in
-            x64) ARCH_FLAGS="--x64" ;;
-            arm64) ARCH_FLAGS="--arm64" ;;
-            *) ARCH_FLAGS="--x64 --arm64" ;;
+            x64|arm64) architectures=("$MAC_ARCH") ;;
+            *) architectures=(x64 arm64) ;;
           esac
-          if [ "${NOTARIZE:-false}" = "true" ]; then
-            ARCH_FLAGS="$ARCH_FLAGS --config.mac.notarize=true"
-          fi
-          # shellcheck disable=SC2086
-          pnpm exec electron-builder --mac dmg $ARCH_FLAGS --publish never
+          for architecture in "${architectures[@]}"; do
+            case "$architecture" in
+              x64) target=x86_64-apple-darwin; macho_arch=x86_64 ;;
+              arm64) target=aarch64-apple-darwin; macho_arch=arm64 ;;
+            esac
+            rustup target add "$target"
+            AGENT_DESKTOP_TARGET="$target" pnpm build:agent-desktop
+            for binary in agent-desktop agent-desktop-macos-helper; do
+              lipo "apps/desktop/resources/agent-desktop/$binary" -verify_arch "$macho_arch"
+            done
+            flags=(--mac dmg "--$architecture" --publish never)
+            if [ "${NOTARIZE:-false}" = "true" ]; then
+              flags+=(--config.mac.notarize=true)
+            fi
+            pnpm exec electron-builder "${flags[@]}"
+          done
       - name: List artifacts
         run: ls -la release/
       - uses: actions/upload-artifact@v4

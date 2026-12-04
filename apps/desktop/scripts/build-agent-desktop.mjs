@@ -4,9 +4,9 @@
 //
 //   node apps/desktop/scripts/build-agent-desktop.mjs            # host platform
 //   node apps/desktop/scripts/build-agent-desktop.mjs --debug    # debug profile
+//   AGENT_DESKTOP_TARGET=x86_64-apple-darwin node apps/desktop/scripts/build-agent-desktop.mjs
 //
-// Cross-compiling another platform needs that platform's linker and standard library, so release
-// packaging builds each target on its own runner.
+// 各操作系统在自己的 runner 上构建，可通过 Rust target 选择同平台的另一套架构。
 import { execFileSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -23,9 +23,9 @@ export function planAgentDesktopBuild(platform) {
 }
 
 /** Copies a finished cargo build into the staging directory electron-builder packs as extraResources. */
-export function stageAgentDesktop({ root, platform, profile, out }) {
+export function stageAgentDesktop({ root, platform, profile, target, out }) {
   const { binaries } = planAgentDesktopBuild(platform);
-  const built = join(root, 'native', 'agent-desktop', 'target', profile);
+  const built = join(root, 'native', 'agent-desktop', 'target', target ?? '', profile);
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'licenses'), { recursive: true });
   for (const binary of binaries) {
@@ -49,13 +49,15 @@ function main() {
   const debug = process.argv.includes('--debug');
   const profile = debug ? 'debug' : 'release';
   const { adapter } = planAgentDesktopBuild(process.platform);
+  const target = process.env.AGENT_DESKTOP_TARGET || undefined;
 
   const args = ['build', '--locked', '--manifest-path', manifest, '-p', 'agent-desktop', '-p', adapter];
+  if (target) args.push('--target', target);
   if (!debug) args.push('--release');
   execFileSync(process.env.CARGO ?? 'cargo', args, { cwd: root, stdio: 'inherit' });
 
-  const binaries = stageAgentDesktop({ root, platform: process.platform, profile, out });
-  console.log(`AGENT_DESKTOP_STAGED ${process.platform}/${process.arch} ${binaries.join(', ')} -> ${out}`);
+  const binaries = stageAgentDesktop({ root, platform: process.platform, profile, target, out });
+  console.log(`AGENT_DESKTOP_STAGED ${target ?? `${process.platform}/${process.arch}`} ${binaries.join(', ')} -> ${out}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

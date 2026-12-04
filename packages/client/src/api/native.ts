@@ -80,6 +80,7 @@ export interface ComputerUseStatus {
   reason: string | null;
   message?: string;
   platform: string;
+  screenRecordingDenied?: boolean;
   /** 已授权应用的规范化名称。 */
   grants: string[];
   busy: boolean;

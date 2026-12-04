@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,6 +35,17 @@ describe('build-agent-desktop staging', () => {
     expect(readdirSync(out).sort()).toEqual([...binaries, 'licenses'].sort());
     for (const binary of binaries) expect(statSync(join(out, binary)).mode & 0o111).toBe(0o111);
     expect(readdirSync(join(out, 'licenses')).sort()).toEqual(['LICENSE', 'NOTICE', 'PATCHES.md', 'THIRD-PARTY-NOTICES', 'UPSTREAM.json']);
+  });
+
+  it('stages the requested Rust target instead of the host binaries', () => {
+    const { root, binaries, out } = workspace();
+    const target = 'x86_64-apple-darwin';
+    const built = join(root, 'native', 'agent-desktop', 'target', target, 'release');
+    mkdirSync(built, { recursive: true });
+    for (const binary of binaries) writeFileSync(join(built, binary), `intel:${binary}`);
+
+    stageAgentDesktop({ root, platform: 'darwin', profile: 'release', target, out });
+    for (const binary of binaries) expect(readFileSync(join(out, binary), 'utf8')).toBe(`intel:${binary}`);
   });
 
   it('replaces a previous staging directory and fails when the build lacks a binary', () => {

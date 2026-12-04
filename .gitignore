@@ -9,6 +9,7 @@ dist-ssr/
 # Electron packages
 dist-electron/
 release/
+!/native/agent-desktop/tests/release/
 
 # Editor / OS
 .vscode/*

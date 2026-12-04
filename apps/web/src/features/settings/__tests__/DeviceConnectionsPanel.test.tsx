@@ -130,6 +130,24 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     expect(computerUseSetGrant).toHaveBeenLastCalledWith("TextEdit", false);
   });
 
+  it("shows the macOS screen recording restriction when desktop control is available", async () => {
+    computerUseStatus.mockResolvedValue({ enabled: true, available: true, reason: null, platform: "darwin", grants: ["textedit"], busy: false, screenRecordingDenied: true });
+    grant();
+    render(<DeviceConnectionsPanel />);
+    expect(await screen.findByText(/截图需要在.*屏幕录制/)).toBeTruthy();
+    expect(screen.getByText("已启用 · 1 个应用")).toBeTruthy();
+  });
+
+  it("reports a permission guide launch failure", async () => {
+    computerUseStatus.mockResolvedValue({ enabled: true, available: false, reason: "accessibility_denied", platform: "darwin", grants: [], busy: false });
+    computerUseRequestAccess.mockResolvedValue({ launched: false, message: "无法启动原生权限向导" });
+    grant();
+    const user = userEvent.setup();
+    render(<DeviceConnectionsPanel />);
+    await user.click(await screen.findByRole("button", { name: "打开授权向导" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("无法启动原生权限向导");
+  });
+
   it("jumps to 手机接入 without opening a second settings window", async () => {
     grant();
     const listener = vi.fn();

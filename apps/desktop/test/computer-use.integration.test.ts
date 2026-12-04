@@ -1,13 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sdkFixture, until, type FixtureRequest } from "../../../packages/engine/test/helpers/sdk-fixture.js";
 import { createAgentDesktopBridge } from "../src/native/agent-desktop/agentDesktopBridge.js";
 import { resolveAgentDesktopBinary } from "../src/native/agent-desktop/agentDesktopBinary.js";
 import { createComputerUse } from "../src/native/computer-use-service.js";
+import { agentDesktopToolResult } from "../src/native/agent-desktop/agentDesktopResult.js";
+import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 
 /**
  * 电脑操控端到端 (20261204-cu)：真实 Pi 会话 + 真实 agent-desktop 进程 + 真实权限门。
@@ -24,7 +26,7 @@ const context = { sessionId: "session-e2e", toolCallId: "call-e2e" };
 const envelopeOf = (result: { content: Array<{ type: string; text?: string }> }) => JSON.parse(result.content[0]!.text!);
 const describeNative = process.platform === "darwin" && binary ? describe : describe.skip;
 
-function service() {
+function service(approve: () => Promise<boolean> = async () => true) {
   const stateRoot = mkdtempSync(join(tmpdir(), "openbuddy-cu-e2e-"));
   cleanups.push(async () => rmSync(stateRoot, { recursive: true, force: true }));
   const native = (args: string[]) => execFileSync(binary!, args, { env: { ...process.env, AGENT_DESKTOP_HOME: stateRoot }, encoding: "utf8" });
@@ -33,7 +35,7 @@ function service() {
   const computerUse = createComputerUse({
     bridge: createAgentDesktopBridge({ stateRoot, resolveBinary: () => binary }),
     store: { read: () => state, write: (next) => Object.assign(state, next) },
-    confirm: async (_title, detail) => { confirmations.push(detail); return true; },
+    confirm: async (_title, detail) => { confirmations.push(detail); return approve(); },
     resolveBinary: () => binary,
   });
   cleanups.push(() => computerUse.dispose());
@@ -48,6 +50,20 @@ function toolResultText(request: FixtureRequest | undefined): string {
 }
 
 describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () => {
+  it("leaves no native session when stopped during local confirmation and allows a fresh call", async () => {
+    let approve!: (approved: boolean) => void;
+    const confirmation = new Promise<boolean>((resolve) => { approve = resolve; });
+    const { computerUse, confirmations, native } = service(() => confirmation);
+    const pending = computerUse.execute({ command: "list-apps" }, context);
+    expect(confirmations).toHaveLength(1);
+    computerUse.stop();
+    approve(true);
+    expect(envelopeOf(await pending).error).toMatchObject({ code: "POLICY_DENIED", disposition: { delivery: "not_delivered" } });
+    expect(JSON.parse(native(["session", "list"])).data.sessions).toEqual([]);
+    expect(envelopeOf(await computerUse.execute({ command: "list-apps" }, context)).ok).toBe(true);
+    expect(JSON.parse(native(["session", "list"])).data.sessions).toHaveLength(1);
+  }, 30000);
+
   it("runs a batch of permission-free commands and returns every result", async () => {
     const { computerUse } = service();
     const result = await computerUse.execute({ command: "batch", args: [JSON.stringify([{ command: "list-apps" }, { command: "list-displays" }])] }, context);
@@ -131,7 +147,51 @@ describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () =
   }, 30000);
 });
 
+async function screenshotModelRequest(computerUse: ComputerUsePort) {
+  const f = await sdkFixture((_request, index) => index === 0
+    ? { toolCalls: [{ id: "cu-image", name: "ob_computer_use", arguments: { command: "screenshot", args: ["--app", "Finder"] } }] }
+    : { text: "已收到工具结果" }, cleanups, { computerUse, imageInput: true });
+  const turn = f.call("agent_send", { sessionId: f.sid, text: "拍摄 Finder 窗口" });
+  await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use"));
+  const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use")!.payload;
+  await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+  await turn;
+  return JSON.stringify(f.requests[1]?.messages);
+}
+
+it("delivers a host-owned PNG to the Pi model request and removes the artifact", async () => {
+  const root = mkdtempSync(join(tmpdir(), "openbuddy-cu-image-"));
+  cleanups.push(async () => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "fixture.png");
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ioAAAAASUVORK5CYII=";
+  writeFileSync(path, Buffer.from(png, "base64"));
+  const request = await screenshotModelRequest({
+    isAvailable: () => true,
+    execute: () => agentDesktopToolResult({
+      stdout: JSON.stringify({ ok: true, command: "screenshot", data: { format: "png", path } }),
+      stderr: "",
+      exitCode: 0,
+    }, root, false),
+  });
+  expect(request).toContain(`data:image/png;base64,${png}`);
+  expect(request).toContain("image_delivered");
+  expect(request).not.toContain(path);
+  expect(existsSync(path)).toBe(false);
+}, 30000);
+
 describeNative("电脑操控端到端（真实 Pi + 真实原生进程）", () => {
+  it.skipIf(process.env.OPENBUDDY_VERIFY_NATIVE_SCREENSHOT !== "1")("delivers a real Finder screenshot to the Pi model request", async () => {
+    const { computerUse, state, native } = service();
+    const permissions = JSON.parse(native(["status"])).data.permissions;
+    expect(permissions.accessibility.state, "请给本测试启动宿主授予辅助功能权限并重启宿主").toBe("granted");
+    expect(permissions.screen_recording.state, "请给本测试启动宿主授予屏幕录制权限并重启宿主").toBe("granted");
+    state.grants = ["finder"];
+    const request = await screenshotModelRequest(computerUse);
+    const image = request.match(/data:image\/png;base64,([A-Za-z0-9+/=]+)/)?.[1];
+    expect(image).toBeDefined();
+    expect(Buffer.from(image!, "base64").subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+  }, 30000);
+
   it("offers the tool, asks on this machine, runs a real native command and returns its result to the model", async () => {
     const { computerUse, confirmations } = service();
     const f = await sdkFixture((request, index) => {

@@ -23,7 +23,7 @@ export async function sdkFixture(
   reply: (request: FixtureRequest, index: number) => FixtureReply | Promise<FixtureReply>,
   cleanups: Array<() => Promise<unknown>>,
   /** `trash`: the host's HostShell.trash (files a checkpoint restore removes go there). */
-  options: { trash?: (path: string) => Promise<void>; extensionFactories?: ExtensionFactory[]; computerUse?: ComputerUsePort } = {},
+  options: { trash?: (path: string) => Promise<void>; extensionFactories?: ExtensionFactory[]; computerUse?: ComputerUsePort; imageInput?: boolean } = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "openbuddy-w1-"));
   // Some stores (checkpoints) finish writes after the turn resolves; a recursive rm can race a
@@ -77,7 +77,7 @@ export async function sdkFixture(
   cleanups.push(engine.dispose);
   const call = async (name: string, payload: Record<string, unknown> = {}) => engine.handlers[name]!(payload);
   await call("providers_save_provider", { provider: { id: "fixture", providerKind: "custom", baseUrl: `http://127.0.0.1:${port}/v1`, apiBackend: "chat_completions", authScheme: "bearer", apiKey: "private-test-key" } });
-  await call("providers_save_model", { model: { modelId: "fixture", providerId: "fixture", contextWindow: 32000 } });
+  await call("providers_save_model", { model: { modelId: "fixture", providerId: "fixture", contextWindow: 32000, ...(options.imageInput ? { input: ["text", "image"] } : {}) } });
   await call("agent_init", { cwd: root });
   const sid = (await call("agent_new_session", { cwd: root, modelId: "fixture" })) as string;
   return { root, engine, call, sid, events, requests };

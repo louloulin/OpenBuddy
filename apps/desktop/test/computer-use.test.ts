@@ -125,6 +125,38 @@ describe('desktop computer use service', () => {
     release();
   });
 
+  it.each(['stop', 'disable', 'revoke', 'end-session'] as const)('does not dispatch after %s during local confirmation', async (action) => {
+    const { service, bridge, confirm } = fixture();
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    let approve!: (approved: boolean) => void;
+    confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { approve = resolve; }));
+    const pending = observe(service);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    if (action === 'stop') service.stop();
+    if (action === 'disable') await service.setEnabled(false);
+    if (action === 'revoke') await service.setGrant('TextEdit', false);
+    if (action === 'end-session') await service.endSession(context.sessionId);
+    approve(true);
+    expect(errorCode(await pending)).toBe('POLICY_DENIED');
+    expect(bridge.execute).not.toHaveBeenCalled();
+  });
+
+  it('keeps a second call out while the first is awaiting confirmation', async () => {
+    const { service, bridge, confirm } = fixture();
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    let approve!: (approved: boolean) => void;
+    confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { approve = resolve; }));
+    const first = observe(service);
+    const second = await observe(service);
+    approve(true);
+    await first;
+    expect(errorCode(second)).toBe('ACTION_FAILED');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(bridge.execute).toHaveBeenCalledTimes(1);
+  });
+
   it('reports native status, running apps and keeps settings state', async () => {
     const { service, state } = fixture({
       status: vi.fn(async () => ({ available: false, binaryPath: '/app/agent-desktop', reason: 'accessibility_denied' })),

@@ -29,6 +29,7 @@ export type ComputerUseStatus = {
   reason: string | null;
   message?: string;
   platform: string;
+  screenRecordingDenied?: boolean;
   grants: string[];
   busy: boolean;
 };
@@ -88,19 +89,22 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
   /** 每个 OpenBuddy 会话里已观察到的快照与窗口归属。 */
   const snapshots = new Map<string, Map<string, { app: string; windowId?: string }>>();
   const windows = new Map<string, Map<string, string>>();
-  const running = new Set<AbortController>();
-  let stopController = new AbortController();
+  let active: { sessionId: string; apps: Set<string>; controller: AbortController } | undefined;
+  let disposed = false;
 
   const status = async (): Promise<ComputerUseStatus> => {
     const native = await deps.bridge.status();
+    const platform = deps.platform ?? process.platform;
+    const detail = native.detail as { permissions?: { screen_recording?: { state?: string } } } | undefined;
     return {
       enabled: state().enabled,
       available: native.available,
       reason: native.reason,
       ...(native.message ? { message: native.message } : {}),
-      platform: deps.platform ?? process.platform,
+      platform,
+      ...(platform === 'darwin' && detail?.permissions?.screen_recording?.state === 'denied' ? { screenRecordingDenied: true } : {}),
       grants: [...state().grants],
-      busy: running.size > 0,
+      busy: active !== undefined,
     };
   };
 
@@ -151,7 +155,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     status,
     async setEnabled(enabled) {
       deps.store.write({ ...state(), enabled });
-      if (!enabled) stopController.abort();
+      if (!enabled) active?.controller.abort();
       log('set-enabled', { enabled });
       return status();
     },
@@ -162,6 +166,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       if (granted) grants.add(name);
       else grants.delete(name);
       deps.store.write({ ...state(), grants: [...grants].sort() });
+      if (!granted && active?.apps.has(name)) active.controller.abort();
       log('set-grant', { app: name, granted });
       return status();
     },
@@ -181,8 +186,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       return { launched: envelope?.ok === true, ...(typeof envelope?.error === 'object' && envelope.error && typeof (envelope.error as { message?: unknown }).message === 'string' ? { message: String((envelope.error as { message: string }).message) } : {}) };
     },
     stop() {
-      stopController.abort();
-      for (const controller of [...running]) controller.abort();
+      active?.controller.abort();
       log('stop', {});
     },
     async execute(input, context) {
@@ -193,8 +197,9 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       } catch (error) {
         return failure('INVALID_ARGS', error instanceof Error ? error.message : String(error));
       }
+      if (disposed) return failure('POLICY_DENIED', 'Computer Use is shutting down.');
       if (!state().enabled) return failure('POLICY_DENIED', 'Computer Use is turned off. Enable it in Settings › Device connections.');
-      if (running.size > 0) return failure('ACTION_FAILED', 'Another Computer Use call is still running. Wait for it or stop it first.');
+      if (active !== undefined) return failure('ACTION_FAILED', 'Another Computer Use call is still running. Wait for it or stop it first.');
       let apps: Array<string | undefined>;
       try {
         const targets = parsed.command === 'batch' ? computerUseBatchTargets(parsed) : [{ command: parsed.command, target: computerUseTarget(parsed) }];
@@ -206,36 +211,36 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       const denied = apps.find((app) => app !== undefined && !granted.has(normalize(app)));
       if (denied !== undefined) return failure('POLICY_DENIED', `Application "${denied}" is not authorized for Computer Use. Grant it in Settings › Device connections.`);
 
-      const detail = [parsed.command, ...(parsed.args ?? [])].join(' ');
-      if (!await deps.confirm('允许 OpenBuddy 操控这台电脑？', `${detail}\n\n目标：${[...new Set(apps.filter(Boolean))].join('、') || '（无特定应用）'}\n界面内容与截图会发送给当前模型。`)) {
-        log('declined', { sessionId: context.sessionId, command: parsed.command });
-        return failure('POLICY_DENIED', 'The user declined this Computer Use call.');
-      }
-
-      if (stopController.signal.aborted) stopController = new AbortController();
+      const targetApps = [...new Set(apps.filter((app): app is string => app !== undefined))];
       const controller = new AbortController();
-      running.add(controller);
-      const signal = context.signal ? AbortSignal.any([context.signal, controller.signal, stopController.signal]) : AbortSignal.any([controller.signal, stopController.signal]);
-      const abort = () => controller.abort();
-      signal.addEventListener('abort', abort, { once: true });
+      active = { sessionId: context.sessionId, apps: new Set(targetApps.map(normalize)), controller };
+      const signal = context.signal ? AbortSignal.any([context.signal, controller.signal]) : controller.signal;
       try {
+        if (signal.aborted) return failure('POLICY_DENIED', 'Computer Use was cancelled before dispatch.');
+        const detail = [parsed.command, ...(parsed.args ?? [])].join(' ');
+        const approved = await deps.confirm('允许 OpenBuddy 操控这台电脑？', `${detail}\n\n目标：${targetApps.join('、') || '（无特定应用）'}\n界面内容与截图会发送给当前模型。`);
+        if (signal.aborted) return failure('POLICY_DENIED', 'Computer Use was cancelled before dispatch.');
+        if (!approved) {
+          log('declined', { sessionId: context.sessionId, command: parsed.command });
+          return failure('POLICY_DENIED', 'The user declined this Computer Use call.');
+        }
         const result = await deps.bridge.execute(parsed, context.sessionId, signal).catch((error: unknown) => failure('ACTION_FAILED', error instanceof Error ? error.message : String(error), 'delivery_uncertain'));
-        remember(context.sessionId, parsed, result);
-        log('executed', { sessionId: context.sessionId, toolCallId: context.toolCallId, command: parsed.command, apps: [...new Set(apps.filter(Boolean))], isError: result.isError === true, durationMs: Date.now() - startedAt });
+        if (!signal.aborted) remember(context.sessionId, parsed, result);
+        log('executed', { sessionId: context.sessionId, toolCallId: context.toolCallId, command: parsed.command, apps: targetApps, isError: result.isError === true, durationMs: Date.now() - startedAt });
         return result;
       } finally {
-        signal.removeEventListener('abort', abort);
-        running.delete(controller);
+        active = undefined;
       }
     },
     async endSession(sessionId) {
+      if (active?.sessionId === sessionId) active.controller.abort();
       snapshots.delete(sessionId);
       windows.delete(sessionId);
       await deps.bridge.endSession(sessionId);
     },
     async dispose() {
-      stopController.abort();
-      for (const controller of [...running]) controller.abort();
+      disposed = true;
+      active?.controller.abort();
       snapshots.clear();
       windows.clear();
       await deps.bridge.shutdown();

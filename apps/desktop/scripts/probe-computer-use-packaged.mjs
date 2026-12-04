@@ -3,14 +3,14 @@
 // through the renderer bridge, so the helper is resolved from the packaged Resources layout.
 //
 //   pnpm exec electron-builder --dir --publish never -c.directories.output=release/cu-verify
-//   node apps/desktop/scripts/probe-computer-use-packaged.mjs
+//   node apps/desktop/scripts/probe-computer-use-packaged.mjs [path-to-OpenBuddy.app]
 import { _electron as electron } from 'playwright-core';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const app = resolve('release/cu-verify/mac-arm64/OpenBuddy.app');
+const app = resolve(process.argv[2] ?? 'release/cu-verify/mac-arm64/OpenBuddy.app');
 const binary = join(app, 'Contents/MacOS/OpenBuddy');
 const helperDir = join(app, 'Contents/Resources/agent-desktop');
 const report = { packaged: { helperDir, files: existsSync(helperDir) ? readdirSync(helperDir) : [] }, steps: [], errors: [] };
@@ -40,13 +40,29 @@ try {
 
   const before = await invoke('computer_use_status');
   report.steps.push({ step: 'status (packaged, before enabling)', status: before });
+  if (before.enabled !== false) throw new Error('computer use must start disabled');
   if (before.reason === 'binary_missing') throw new Error('the packaged app did not find its bundled agent-desktop');
 
   const enabled = await invoke('computer_use_set_enabled', { enabled: true });
   report.steps.push({ step: 'enable', status: enabled });
+  if (enabled.enabled !== true) throw new Error('enabling failed');
+
   const apps = await invoke('computer_use_list_apps');
   report.steps.push({ step: 'list apps', count: apps.length });
   if (!apps.length) throw new Error('the packaged helper listed no applications');
+
+  const targetApp = apps[0].name;
+  const granted = await invoke('computer_use_set_grant', { app: targetApp, granted: true });
+  report.steps.push({ step: 'grant first app', grants: granted.grants });
+  if (!granted.grants.includes(targetApp.trim().toLowerCase())) throw new Error('granting app access failed');
+
+  const revoked = await invoke('computer_use_set_grant', { app: targetApp, granted: false });
+  report.steps.push({ step: 'revoke first app', grants: revoked.grants });
+  if (revoked.grants.length !== 0) throw new Error('revoking app access failed');
+
+  const stopped = await invoke('computer_use_stop');
+  report.steps.push({ step: 'stop', ...stopped });
+  if (stopped.stopped !== true) throw new Error('stopping failed');
 
   const skills = await invoke('skills_list');
   const names = JSON.stringify(skills).toLowerCase();
