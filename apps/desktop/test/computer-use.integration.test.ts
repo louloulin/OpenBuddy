@@ -88,6 +88,36 @@ describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () =
     expect(running()).toBe(false);
   }, 30000);
 
+  it("keeps settings across a restart and seals the previous run's native sessions", async () => {
+    const stateRoot = mkdtempSync(join(tmpdir(), "openbuddy-cu-restart-"));
+    cleanups.push(async () => rmSync(stateRoot, { recursive: true, force: true }));
+    const state = { enabled: true, grants: ["textedit"] };
+    const store = { read: () => state, write: (next: typeof state) => Object.assign(state, next) };
+    const native = (args: string[]) => execFileSync(binary!, args, { env: { ...process.env, AGENT_DESKTOP_HOME: stateRoot }, encoding: "utf8" });
+    const run = () => createComputerUse({
+      bridge: createAgentDesktopBridge({ stateRoot, resolveBinary: () => binary }),
+      store,
+      confirm: async () => true,
+      resolveBinary: () => binary,
+    });
+
+    const first = run();
+    await first.execute({ command: "list-apps" }, context);
+    await first.dispose();
+    const sealed = JSON.parse(native(["session", "list"])).data.sessions as Array<{ ended_at: number | null }>;
+    expect(sealed.length).toBe(1);
+    expect(sealed[0]!.ended_at).not.toBeNull();
+
+    // A second launch on the same user data keeps the switch and grants, and starts a fresh native session.
+    const second = run();
+    cleanups.push(() => second.dispose());
+    expect(await second.status()).toMatchObject({ enabled: true, grants: ["textedit"] });
+    await second.execute({ command: "list-apps" }, context);
+    const sessions = JSON.parse(native(["session", "list"])).data.sessions as Array<{ ended_at: number | null }>;
+    expect(sessions.filter((session) => session.ended_at === null)).toHaveLength(1);
+    expect(sessions).toHaveLength(2);
+  }, 30000);
+
   it("seals every native session it started when the host shuts down", async () => {
     const { computerUse, stateRoot, native } = service();
     await computerUse.execute({ command: "list-apps" }, context);

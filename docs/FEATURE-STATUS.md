@@ -40,6 +40,7 @@ OpenBuddy 的渲染层不硬编码功能开关。启动时它会调用 `host_cap
 | 自动化（日/周/月/小时 + 文件触发、修订号、重试） | 条件可用 | `43`–`55` |
 | 办公产物 `ob_docx` / `ob_xlsx` / `ob_pptx` | 已验证 | `36c-office-xlsx.png` |
 | 手机接入与配对管理 | 条件可用 | 需自配网关地址与令牌；`apps/mobile` |
+| 电脑操控（读界面、点击、输入） | 条件可用（macOS） | 需在「设置 → 设备连接」启用、逐个授权应用，并在系统设置授予辅助功能与屏幕录制；底层 `native/agent-desktop`。无权限路径已实测（`apps/desktop/test/computer-use.integration.test.ts`），真实界面操作待授权后验收；Windows / Linux 未验收 |
 | 会话 JSONL 导入导出、全量备份恢复 | 可用 | `docs/user-guide.md` §6 |
 | 诊断报告（本机生成、脱敏、不上传） | 可用 | `58-diagnostics.png` |
 | 自定义 TUI 组件 | 暂缓 | SDK 能力未接入桌面 |
@@ -47,7 +48,7 @@ OpenBuddy 的渲染层不硬编码功能开关。启动时它会调用 `host_cap
 | 自动更新检查与下载 | 可用 | 默认 GitHub Release `latest.json`；启动后台检查，下载后手动安装 |
 | 应用内静默自动更新 | 暂缓 | 不静默替换自身；安装需用户确认 |
 | macOS 签名 / 公证、Windows 代码签名 | 未完成 | 需要独立凭据与真机验证 |
-| Linux 安装包 | 不产出 | 仅在 CI 跑验证 |
+| Linux 安装包 | 条件可用 | `package.yml` 的 `linux` 任务产出 AppImage（含 agent-desktop）；尚未实机验证 |
 
 证据截图位于 `docs/plan/shots-20261121-*/`，精选集位于 `docs/screenshots/`；运行验证记录见 `release/contract-matrix.json`（构建后生成）。
 

@@ -20,7 +20,7 @@ on:
   workflow_call:
     inputs:
       targets:
-        description: 'all | macos | windows'
+        description: 'all | macos | windows | linux'
         required: false
         type: string
         default: all
@@ -258,6 +258,34 @@ jobs:
           path: |
             release/*.exe
             release/*.exe.blockmap
+          if-no-files-found: error
+
+  # 电脑操控 (20261204-cu)：Linux 只产出安装制品，不参与发布。
+  linux:
+    if: ${{ inputs.targets == 'all' || inputs.targets == 'linux' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.29.3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:electron
+      # 电脑操控 (20261204-cu)：在本平台构建导入的 agent-desktop CLI 与剪贴板 sidecar。
+      - run: pnpm build:agent-desktop
+      - name: Build Linux AppImage
+        run: pnpm exec electron-builder --linux AppImage --x64 --publish never
+      - name: List artifacts
+        run: ls -la release/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openbuddy-linux
+          path: release/*.AppImage
           if-no-files-found: error
 
   # 配置了 publish 才发布：把两个平台的安装包挂到 GitHub Release。

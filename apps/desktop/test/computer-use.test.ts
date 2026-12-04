@@ -80,6 +80,13 @@ describe('desktop computer use service', () => {
     const foreign = await service.execute({ command: 'click', args: ['@s0000000:e1'] }, context);
     expect(errorCode(foreign)).toBe('INVALID_ARGS');
     expect(bridge.execute).toHaveBeenCalledTimes(2);
+
+    // A ref observed in one OpenBuddy session is not addressable from another.
+    await service.setGrant('TextEdit', true);
+    await observe(service);
+    const otherSession = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, { sessionId: 'session-b', toolCallId: 'call-2' });
+    expect(errorCode(otherSession)).toBe('INVALID_ARGS');
+    expect(bridge.execute).toHaveBeenCalledTimes(3);
   });
 
   it('rejects bare refs, malformed input and declined confirmations without dispatching', async () => {

@@ -1,0 +1,65 @@
+// Real packaged-app probe for Computer Use (20261204-cu). Launches the app produced by
+// `electron-builder --dir` with an isolated user-data directory and drives the settings commands
+// through the renderer bridge, so the helper is resolved from the packaged Resources layout.
+//
+//   pnpm exec electron-builder --dir --publish never -c.directories.output=release/cu-verify
+//   node apps/desktop/scripts/probe-computer-use-packaged.mjs
+import { _electron as electron } from 'playwright-core';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const app = resolve('release/cu-verify/mac-arm64/OpenBuddy.app');
+const binary = join(app, 'Contents/MacOS/OpenBuddy');
+const helperDir = join(app, 'Contents/Resources/agent-desktop');
+const report = { packaged: { helperDir, files: existsSync(helperDir) ? readdirSync(helperDir) : [] }, steps: [], errors: [] };
+
+for (const file of ['agent-desktop', 'agent-desktop-macos-helper']) {
+  const path = join(helperDir, file);
+  report.packaged[file] = existsSync(path) ? { executable: Boolean(statSync(path).mode & 0o111) } : null;
+}
+report.packaged.licenses = existsSync(join(helperDir, 'licenses')) ? readdirSync(join(helperDir, 'licenses')) : [];
+// `codesign -dvv` prints the signature to stderr.
+report.packaged.signature = (() => {
+  const result = spawnSync('codesign', ['-dvv', join(helperDir, 'agent-desktop')], { encoding: 'utf8' });
+  return `${result.stdout ?? ''}${result.stderr ?? ''}`;
+})().split('\n').filter((line) => /^(Identifier|Authority|TeamIdentifier)=/.test(line)).map((line) => line.trim());
+
+const userData = mkdtempSync(join(tmpdir(), 'openbuddy-cu-packaged-'));
+const instance = await electron.launch({
+  executablePath: binary,
+  args: [`--user-data-dir=${userData}`],
+  env: { ...process.env, OPENBUDDY_SMOKE_TEST: '0', OPENBUDDY_DEFAULT_APPS: 'off' },
+  timeout: 120000,
+});
+try {
+  const page = await instance.firstWindow();
+  await page.waitForSelector('#root > *', { timeout: 120000 });
+  const invoke = (command, payload = {}) => page.evaluate(([name, input]) => window.openbuddy.invoke(name, input), [command, payload]);
+
+  const before = await invoke('computer_use_status');
+  report.steps.push({ step: 'status (packaged, before enabling)', status: before });
+  if (before.reason === 'binary_missing') throw new Error('the packaged app did not find its bundled agent-desktop');
+
+  const enabled = await invoke('computer_use_set_enabled', { enabled: true });
+  report.steps.push({ step: 'enable', status: enabled });
+  const apps = await invoke('computer_use_list_apps');
+  report.steps.push({ step: 'list apps', count: apps.length });
+  if (!apps.length) throw new Error('the packaged helper listed no applications');
+
+  const skills = await invoke('skills_list');
+  const names = JSON.stringify(skills).toLowerCase();
+  report.steps.push({ step: 'bundled skill', present: names.includes('computer-use') });
+  if (!names.includes('computer-use')) throw new Error('the bundled computer-use skill is missing from the packaged app');
+
+  const off = await invoke('computer_use_set_enabled', { enabled: false });
+  report.steps.push({ step: 'disable', status: off });
+  if (off.enabled !== false) throw new Error('disabling failed');
+} catch (error) {
+  report.errors.push(String(error));
+} finally {
+  await instance.close().catch(() => {});
+}
+console.log(JSON.stringify(report, null, 2));
+if (report.errors.length) process.exit(1);
