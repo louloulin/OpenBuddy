@@ -21,6 +21,8 @@ import { ProjectsService } from "@openbuddy/services/projects/projects";
 import type { AppUsageStore } from "@openbuddy/services/apps/usage";
 import type { Settings } from "@openbuddy/services/settings/settings";
 import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
+import type { BrowserUsePort } from "@openbuddy/protocol/browser-use";
+import type { OfficeCellEdit } from "@openbuddy/protocol/office-edit";
 import { Permissions, type Emit } from "./permissions/permissions.js";
 import { AuditLog } from "./permissions/audit-log.js";
 import { FolderTrustRequests } from "./folder-trust-requests.js";
@@ -108,6 +110,8 @@ export class PiEngine {
     private readonly hostTrash?: HostShell["trash"],
     /** 电脑操控 (20261204-cu)：桌面宿主注入的原生端口。 */
     readonly computerUse?: ComputerUsePort,
+    /** 浏览器操控 (20261206 BR-2)：桌面宿主注入的扩展桥端口。 */
+    readonly browserUse?: BrowserUsePort,
   ) {
     this.emit = (name, payload) => {
       if (name === "agent://model-state") {
@@ -293,6 +297,8 @@ export class PiEngine {
   checkpointRestore(id: string, path: string, hash: string | null) { return features.checkpointRestore(this, id, path, hash); }
   turnRevert(id: string, toolCallIds: string[], opts: { skip?: string[]; force?: boolean } = {}) { return features.turnRevert(this, id, toolCallIds, opts); }
   artifactSave(id: string, path: string, content: string, origin: "user" | "apply" = "user") { return features.artifactSave(this, id, path, content, origin); }
+  artifactEditCells(id: string, path: string, input: { sheet: string; edits: OfficeCellEdit[]; expectedHash?: string; preview?: boolean }, opts: { source?: "user" | "tool"; toolCallId?: string } = {}) { return features.artifactEditCells(this, id, path, input, opts); }
+  artifactEditDocx(id: string, path: string, input: { edits: Array<{ paragraph: number; text: string }>; expectedHash?: string }, opts: { source?: "user" | "tool"; toolCallId?: string } = {}) { return features.artifactEditDocx(this, id, path, input, opts); }
   deckExport(id: string, deckPath: string, format: features.DeckExportFormat) { return features.deckExport(this, id, deckPath, format); }
   setMode(id: string, mode: AgentMode) { return features.setMode(this, id, mode); }
   mode(id: string): AgentMode { return features.mode(this, id); }

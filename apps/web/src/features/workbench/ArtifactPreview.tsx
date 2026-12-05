@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { invoke } from "@openbuddy/client/ipc";
 import { previewUrl } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { codeLanguage } from "@/shared/lib/files/file-kind";
 import { Markdown } from "@openbuddy/markdown";
 import { FilePreview } from "./FilePreview";
+// OF-3: DOCX 预览器按需加载（工作台首屏不必带这份渲染代码）。
+const DocxPreview = lazy(() => import("./DocxPreview").then((m) => ({ default: m.DocxPreview })));
 import { MermaidView } from "./MermaidView";
 import { DeckPreview, parseDeckSpec } from "./DeckPreview";
 import { useDeckSidecar } from "./deck-sidecar";
@@ -45,7 +47,7 @@ const DEVICES = [
 ] as const;
 
 /** The body of an artifact tab: a real preview for each kind of file. */
-export function ArtifactPreview({ path, version, mode, onModeChange, onSelectText, picker, onSelectElement }: {
+export function ArtifactPreview({ path, version, mode, onModeChange, onSelectText, picker, onSelectElement, sessionId, onSaved, onToast }: {
   path: string;
   version: number;
   mode: PreviewMode;
@@ -55,9 +57,14 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
   /** §10.4: html 选中修改模式（由 SandboxFrame 的运行时回传元素选择器）。 */
   picker?: boolean;
   onSelectElement?: (info: { selector: string; label?: string; text?: string }) => void;
+  /** OF-3: DOCX 段落编辑需要会话与保存回调。 */
+  sessionId?: string;
+  onSaved?: () => void;
+  onToast?: (message: string) => void;
 }) {
   const kind = benchKind(path);
-  const loaded = useFileContent(path, kind, version);
+  // DOCX 走宿主解析的结构化预览（OF-3），不再把整个文件读成 base64。
+  const loaded = useFileContent(path, kind === "docx" ? "binary" : kind, version);
   const { theme } = useTheme();
   const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>("desktop");
   // D-2: a pptx with a valid `<name>.deck.json` next to it is previewed as laid-out slides; text is a toggle.
@@ -152,7 +159,14 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
       </div>
     );
   }
-  if (kind === "docx" || kind === "pptx" || kind === "sheet") {
+  if (kind === "docx") {
+    return (
+      <Suspense fallback={<div className="bench-preview bench-preview--doc"><div className="bench-skeleton" aria-label="正在加载"><span /><span /><span /></div></div>}>
+        <DocxPreview path={path} version={version} sessionId={sessionId} onSaved={onSaved} onToast={onToast} />
+      </Suspense>
+    );
+  }
+  if (kind === "pptx" || kind === "sheet") {
     return <div className="bench-preview bench-preview--doc"><FilePreview filename={name} content={loaded.base64 ?? ""} /></div>;
   }
   if (kind === "mermaid") {

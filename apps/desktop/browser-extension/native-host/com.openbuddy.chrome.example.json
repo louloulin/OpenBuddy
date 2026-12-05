@@ -1,0 +1,9 @@
+{
+  "name": "com.openbuddy.chrome",
+  "description": "OpenBuddy 浏览器扩展的本机宿主",
+  "path": "/absolute/path/to/openbuddy-native-host.sh",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://dffcmmmejmhpnboodhhfflcdlbhighii/"
+  ]
+}

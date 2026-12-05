@@ -68,6 +68,7 @@ export async function createEngineHandlers(options: EngineOptions) {
     undefined, // default pool limits
     options.shell.trash ? (path: string) => options.shell.trash!(path) : undefined,
     options.computerUse,
+    options.browserUse,
   );
   // Skills 打通 (B1-10 运行时收尾): 输给同名另一份的技能目录不进会话，运行时与 skills_list 的「生效」一致。
   engine.skillShadows = (cwd) => shadowedSkillDirs(plugins(), plugins().resources(), engine.skills.list(cwd), { cwd, builtinRoots });

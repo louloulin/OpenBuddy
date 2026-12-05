@@ -22,7 +22,7 @@ export interface ArtifactInfo {
 }
 
 type Entry = { type: string; timestamp?: string; message?: { role?: string; content?: unknown; toolCallId?: string; isError?: boolean; details?: unknown; timestamp?: number } };
-const TRACKED = new Set(["write", "edit", "ob_docx", "ob_xlsx", "ob_pptx"]);
+const TRACKED = new Set(["write", "edit", "ob_docx", "ob_xlsx", "ob_xlsx_edit", "ob_pptx"]);
 
 function countPatch(patch: string): { added: number; removed: number } {
   let added = 0;
@@ -59,6 +59,8 @@ export async function collectArtifacts(entries: Entry[], cwd: string, checkpoint
   for (const [id, call] of calls) {
     const result = results.get(id);
     if (result?.isError) continue;
+    // 预览调用不写文件（ob_xlsx_edit preview）：不算产物变更。
+    if ((result?.details as { preview?: boolean } | undefined)?.preview) continue;
     let delta = { added: 0, removed: 0 };
     const patch = (result?.details as { patch?: unknown; diff?: unknown } | undefined)?.patch ?? (result?.details as { diff?: unknown } | undefined)?.diff;
     if (typeof patch === "string") delta = countPatch(patch);

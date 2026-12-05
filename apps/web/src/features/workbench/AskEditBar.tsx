@@ -25,7 +25,7 @@ export function AskEditBar({ target, onSubmit, onCancel, onComment }: {
   return (
     <div className="bench-ask-edit" role="dialog" aria-label="让 AI 修改这里">
       <div className="bench-ask-edit__target" title={describeAskEditTarget(target)}>
-        {target.selector ? "已选元素" : "已选文本"} · {describeAskEditTarget(target)}
+        {target.sheet ? "已选单元格" : target.selector ? "已选元素" : "已选文本"} · {describeAskEditTarget(target)}
       </div>
       <textarea
         ref={inputRef}

@@ -35,7 +35,7 @@ export function unavailableReason(command: string): string {
   if (/^(window_|dialog_|clipboard_|open_path|open_url|reveal_in_folder)/.test(command)) {
     return '这是桌面专属操作，请在电脑上完成。'
   }
-  if (/^(write_text_file|export_text_file|artifact_save|agents_save|agents_delete)/.test(command)) {
+  if (/^(write_text_file|export_text_file|artifact_save|artifact_edit_cells|artifact_edit_docx|agents_save|agents_delete)/.test(command)) {
     return '手机端不写入电脑文件，请在桌面端操作。'
   }
   if (/^mcp_/.test(command)) {

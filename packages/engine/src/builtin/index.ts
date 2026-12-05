@@ -13,6 +13,7 @@ import { pluginCreatorBuiltin } from "./plugin-creator.js";
 import { personalizationBuiltin } from "./personalization.js";
 import { RENDER_UI_TOOL, createRenderUiExtension } from "./render-ui.js";
 import { COMPUTER_USE_TOOL, createComputerUseExtension } from "./computer-use.js";
+import { BROWSER_USE_TOOL, createBrowserUseExtension } from "./browser-use.js";
 import { trackBuiltinTools } from "./reserved-tools.js";
 
 /**
@@ -91,6 +92,15 @@ BUILTIN_EXTENSIONS.push({
   description: "在已授权的本机应用里读界面并执行点击、输入等操作；每次调用都由用户在本机确认",
   tools: [COMPUTER_USE_TOOL] as readonly string[],
   create: (ctx) => createComputerUseExtension(ctx.engine.computerUse),
+});
+// 20261206 BR-2 浏览器操控：能力来自用户 Chrome 里的 OpenBuddy 扩展，经 `engine.browserUse` 端口提供；
+// 扩展没连上就没有端口可用，工具不注册（fail-closed，不退回隔离浏览器）。
+BUILTIN_EXTENSIONS.push({
+  id: "browser-use",
+  label: "浏览器操控",
+  description: "在用户 Chrome 里读页面并执行点击、输入等操作；扩展未连接时不提供该能力",
+  tools: [BROWSER_USE_TOOL] as readonly string[],
+  create: (ctx) => createBrowserUseExtension(ctx.engine.browserUse),
 });
 
 /**

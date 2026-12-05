@@ -22,6 +22,8 @@ import type { Emit, Permissions } from "./permissions/permissions.js";
 import type { AgentMode, PoolLimits, PromptImages, SessionRunStatus, Slot, ThinkingLevel } from "./types.js";
 import type { SessionModelState } from "@openbuddy/protocol/agent-settings";
 import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
+import type { BrowserUsePort } from "@openbuddy/protocol/browser-use";
+import type { OfficeCellEdit } from "@openbuddy/protocol/office-edit";
 import type { AppEntry } from "@openbuddy/services/apps/manifest";
 import type { InstalledPackage } from "@openbuddy/services/apps/catalog";
 
@@ -55,6 +57,8 @@ export interface EngineContext {
   extensionFactories: ExtensionFactory[];
   /** 电脑操控 (20261204-cu)：桌面宿主注入；其它宿主不提供，对应内置工具不注册。 */
   readonly computerUse?: ComputerUsePort;
+  /** 浏览器操控 (20261206 BR-2)：桌面宿主注入；扩展未连接时不提供，对应内置工具不注册。 */
+  readonly browserUse?: BrowserUsePort;
   modes: Map<string, AgentMode>;
   slots: Map<string, Slot>;
   focusedId?: string;
@@ -108,6 +112,12 @@ export interface EngineContext {
   setModel(id: string, modelId: string, providerId?: string): Promise<SessionModelState>;
   navigateBefore(slot: Slot, entryId: string): Promise<string>;
   writablePath(id: string, path: string): string;
+  artifactEditCells(
+    id: string,
+    path: string,
+    input: { sheet: string; edits: OfficeCellEdit[]; expectedHash?: string; preview?: boolean },
+    opts?: { source?: "user" | "tool"; toolCallId?: string },
+  ): Promise<{ changedSheets: string[]; changes: Array<{ sheet: string; ref: string; before: unknown; after: unknown }> }>;
   queueState(id: string): { steering: string[]; followUp: string[] };
   close(id: string): Promise<void>;
   /** 做一做 / 想一想 / 问一问 (uses the session's slot; persistence is per branch). */

@@ -16,6 +16,8 @@ export const COMMANDS = [
   // 本地模型 (pii W8): llama.cpp / OpenAI-compatible local server.
   'providers_local_get', 'providers_local_probe', 'providers_local_set',
   'read_text_file', 'write_text_file', 'read_file_base64', 'export_text_file', 'list_dir',
+  // 20261206 OF-3: DOCX 内置预览（只读：宿主解析成结构化文档，渲染层只负责显示）。
+  'office_preview_docx',
   'browse_directory', 'path_stat', 'open_path', 'open_url', 'reveal_in_folder',
   // G3-7 产物重命名: workspace-scoped, never overwrites.
   'rename_path',
@@ -65,6 +67,8 @@ export const COMMANDS = [
   'mobile_pair_start', 'mobile_devices_list', 'mobile_device_revoke',
   // 电脑操控 (20261204-cu): desktop-only settings for the imported agent-desktop runtime.
   'computer_use_status', 'computer_use_set_enabled', 'computer_use_set_grant', 'computer_use_list_apps', 'computer_use_request_access', 'computer_use_stop',
+  // 浏览器操控 (20261206 BR-7): 扩展状态、开关、登记本机宿主与停止控制。
+  'browser_use_status', 'browser_use_set_enabled', 'browser_use_install_host', 'browser_use_stop',
   'agent_get_model_state', 'agent_set_thinking_level', 'agent_resolve_ui',
   'agent_steer', 'agent_follow_up', 'agent_get_queue', 'agent_clear_queue',
   'agent_fork_session', 'agent_extensions_list', 'agent_extensions_inspect', 'agent_extensions_add',
@@ -85,7 +89,7 @@ export const COMMANDS = [
   'agent_quick_answer',
   // G2-7 工具内容注入审查: 用户明确放行被拦下的工具输出。
   'agent_allow_tool_content',
-  'artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'deck_export',
+  'artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'artifact_edit_cells', 'artifact_edit_docx', 'deck_export',
   // G3-5 任务成果聚合: 跨会话汇总磁盘上的产物（不要求会话已加载）。
   'artifacts_workspace_list',
   'agent_export_html', 'agent_export_jsonl', 'agent_import_jsonl', 'agent_set_mode', 'agent_abort_retry', 'clipboard_save_image',

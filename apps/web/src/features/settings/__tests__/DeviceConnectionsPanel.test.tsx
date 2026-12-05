@@ -16,8 +16,17 @@ const computerUseSetGrant = vi.fn();
 const computerUseListApps = vi.fn();
 const computerUseRequestAccess = vi.fn();
 
+const browserUseStatus = vi.fn();
+const browserUseSetEnabled = vi.fn();
+const browserUseInstallHost = vi.fn();
+const browserUseStop = vi.fn();
+
 vi.mock("@openbuddy/client/api/native", () => ({
   mobileDevicesList: (...args: unknown[]) => mobileDevicesList(...args),
+  browserUseStatus: (...args: unknown[]) => browserUseStatus(...args),
+  browserUseSetEnabled: (...args: unknown[]) => browserUseSetEnabled(...args),
+  browserUseInstallHost: (...args: unknown[]) => browserUseInstallHost(...args),
+  browserUseStop: (...args: unknown[]) => browserUseStop(...args),
   computerUseStatus: (...args: unknown[]) => computerUseStatus(...args),
   computerUseSetEnabled: (...args: unknown[]) => computerUseSetEnabled(...args),
   computerUseSetGrant: (...args: unknown[]) => computerUseSetGrant(...args),
@@ -32,6 +41,8 @@ vi.mock("@openbuddy/client/api/mcp", () => ({
 import {
   activeDevices,
   browserConnector,
+  browserUseBadge,
+  browserUseReason,
   connectorStatus,
   DeviceConnectionsPanel,
 } from "../sections/DeviceConnectionsPanel";
@@ -62,7 +73,7 @@ function grant() {
   useCapabilitiesStore.getState().apply({
     protocolVersion: 1,
     platform: "desktop",
-    commands: ["host_stats", "mobile_pair_start", "mobile_devices_list", "computer_use_status", "computer_use_set_enabled", "computer_use_set_grant", "computer_use_list_apps", "computer_use_request_access", "computer_use_stop"],
+    commands: ["host_stats", "mobile_pair_start", "mobile_devices_list", "computer_use_status", "computer_use_set_enabled", "computer_use_set_grant", "computer_use_list_apps", "computer_use_request_access", "computer_use_stop", "browser_use_status", "browser_use_set_enabled", "browser_use_install_host", "browser_use_stop"],
     events: [],
     features: [],
   } as never);
@@ -78,6 +89,28 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     computerUseSetGrant.mockReset().mockResolvedValue({ enabled: true, available: true, reason: null, platform: "darwin", grants: ["textedit"], busy: false });
     computerUseListApps.mockReset().mockResolvedValue([{ name: "TextEdit", bundleId: "com.apple.TextEdit", pid: 42, running: true }]);
     computerUseRequestAccess.mockReset().mockResolvedValue({ launched: true });
+    browserUseStatus.mockReset().mockResolvedValue({
+      enabled: true,
+      connected: false,
+      nativeHostInstalled: false,
+      nativeHostCurrent: false,
+      nativeHostManifest: "/tmp/com.openbuddy.chrome.json",
+      extensionDirectory: "/tmp/browser-extension",
+      shimPath: "/tmp/openbuddy-native-host.cjs",
+      leasedTabs: 0,
+    });
+    browserUseSetEnabled.mockReset().mockResolvedValue({
+      enabled: false,
+      connected: false,
+      nativeHostInstalled: false,
+      nativeHostCurrent: false,
+      nativeHostManifest: "/tmp/com.openbuddy.chrome.json",
+      extensionDirectory: "/tmp/browser-extension",
+      shimPath: "/tmp/openbuddy-native-host.cjs",
+      leasedTabs: 0,
+    });
+    browserUseInstallHost.mockReset().mockResolvedValue({ manifestFile: "/tmp/com.openbuddy.chrome.json", launcherFile: "/tmp/host.sh" });
+    browserUseStop.mockReset().mockResolvedValue({ stopped: true });
   });
   afterEach(() => {
     cleanup();
@@ -146,6 +179,34 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     render(<DeviceConnectionsPanel />);
     await user.click(await screen.findByRole("button", { name: "打开授权向导" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("无法启动原生权限向导");
+  });
+
+  it("reports the browser extension state honestly and can register the native host", async () => {
+    grant();
+    const user = userEvent.setup();
+    render(<DeviceConnectionsPanel />);
+    expect(await screen.findByText("扩展未连接")).toBeTruthy();
+    expect(screen.getByText(/还没有在本机登记扩展宿主/)).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "登记本机宿主" }));
+    expect(browserUseInstallHost).toHaveBeenCalled();
+  });
+
+  it("describes why the browser extension cannot be used", () => {
+    expect(browserUseBadge(null)).toEqual({ label: "不可用", tone: "default" });
+    expect(browserUseBadge({
+      enabled: false, connected: false, nativeHostInstalled: true, nativeHostCurrent: true,
+      nativeHostManifest: "/m", extensionDirectory: "/e", shimPath: "/s", leasedTabs: 0,
+    })).toEqual({ label: "未启用", tone: "default" });
+    expect(browserUseBadge({
+      enabled: true, connected: true, nativeHostInstalled: true, nativeHostCurrent: true,
+      nativeHostManifest: "/m", extensionDirectory: "/e", shimPath: "/s", leasedTabs: 2,
+    })).toEqual({ label: "已连接 · 2 个标签页", tone: "success" });
+    expect(browserUseReason(null)).toContain("不提供浏览器操控");
+    expect(browserUseReason({
+      enabled: true, connected: true, nativeHostInstalled: true, nativeHostCurrent: true,
+      nativeHostManifest: "/m", extensionDirectory: "/e", shimPath: "/s", leasedTabs: 0,
+    })).toContain("叠加层");
   });
 
   it("jumps to 手机接入 without opening a second settings window", async () => {

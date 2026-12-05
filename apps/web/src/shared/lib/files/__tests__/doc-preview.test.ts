@@ -8,6 +8,7 @@ import {
   extractDocxFromZip,
   extractPptxFromZip,
   extractSheetFromZip,
+  extractWorkbookSheets,
   sheetNameFromPath,
   type ZipReader,
 } from "../doc-preview";
@@ -141,6 +142,34 @@ describe("extractXxxFromZip (高层 + 注入 ZipReader)", () => {
   });
   it("xlsx:无 worksheet → null", () => {
     expect(extractSheetFromZip(makeZip({}))).toBeNull();
+  });
+
+  it("xlsx:按 workbook.xml 取真实表名与顺序", () => {
+    const zip = makeZip({
+      "xl/workbook.xml": `<workbook><sheets><sheet name="销售" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+      "xl/_rels/workbook.xml.rels": `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>`,
+      "xl/worksheets/sheet1.xml": `<worksheet><row><c r="A1"><v>1</v></c></row></worksheet>`,
+      "xl/worksheets/sheet2.xml": `<worksheet><row><c r="A1" t="inlineStr"><is><t>note</t></is></c></row></worksheet>`,
+    });
+    const r = extractSheetFromZip(zip);
+    expect(r?.sheets.map((s) => s.name)).toEqual(["销售", "Notes"]);
+    expect(r?.sheets[1].rows).toEqual([["note"]]);
+  });
+});
+
+describe("extractWorkbookSheets", () => {
+  it("由 rels 解析名称与路径（含前导斜杠）", () => {
+    const sheets = extractWorkbookSheets(
+      `<workbook><sheets><sheet name="A&amp;B" sheetId="1" r:id="rId1"/><sheet name="C" sheetId="2" r:id="rId2"/></sheets></workbook>`,
+      `<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>`,
+    );
+    expect(sheets).toEqual([
+      { name: "A&B", path: "xl/worksheets/sheet1.xml" },
+      { name: "C", path: "xl/worksheets/sheet2.xml" },
+    ]);
+  });
+  it("缺 rid / 缺 relationship 时跳过", () => {
+    expect(extractWorkbookSheets(`<sheet name="X"/>`, `<Relationships/>`)).toEqual([]);
   });
 });
 

@@ -64,7 +64,7 @@ export function notePluginUse(sessionId: string, pluginId: string) {
 }
 
 /** Tools that change files in the workspace (Pi built-ins + office artifacts). */
-export const FILE_WRITE_TOOLS = new Set(["write", "edit", "ob_docx", "ob_xlsx", "ob_pptx"]);
+export const FILE_WRITE_TOOLS = new Set(["write", "edit", "ob_docx", "ob_xlsx", "ob_xlsx_edit", "ob_pptx"]);
 
 /** The path a file tool touched, if it says so. */
 export function toolPath(input: Record<string, unknown> | undefined): string | undefined {

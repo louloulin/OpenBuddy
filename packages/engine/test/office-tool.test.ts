@@ -1,6 +1,6 @@
 // @vitest-environment node
 // B2b: ob_xlsx is a normal Pi tool — permission gate, checkpoint snapshot, file on disk.
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { sdkFixture, until, type FixtureRequest } from "./helpers/sdk-fixture.js";
@@ -71,6 +71,63 @@ describe("办公产物工具 (B2b)", () => {
     expect(existsSync(file)).toBe(true);
     expect(readFileSync(file).subarray(0, 2).toString()).toBe("PK");
     expect(JSON.stringify(f.events)).toContain("数据表已导出");
+  });
+
+  // OF-5: an existing workbook is edited in place; the tool checkpoint ties the write to the turn.
+  it("edits cells of an existing workbook under a tool checkpoint and reverts with the turn (OF-5)", async () => {
+    const { buildXlsx } = await import("@openbuddy/services/office/index");
+    const f = await sdkFixture((request) => {
+      if (hasToolResult(request)) return { text: "已改好" };
+      if (!lastUser(request).includes("改单元格")) return { text: "ok" };
+      return { toolCalls: [{ id: "office-7", name: "ob_xlsx_edit", arguments: { path: "book.xlsx", sheet: "Sales", edits: [{ ref: "B2", value: 99 }] } }] };
+    }, cleanups);
+    const bytes = await buildXlsx({ sheets: [{ name: "Sales", columns: ["名称", "金额"], rows: [["苹果", 20]] }] } as never);
+    const file = join(f.root, "book.xlsx");
+    writeFileSync(file, bytes);
+    const original = readFileSync(file);
+
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "改单元格" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_xlsx_edit"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_xlsx_edit")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+
+    const { readWorkBuddyZip } = await import("@openbuddy/services/agents/workbuddy");
+    const files = readWorkBuddyZip(readFileSync(file));
+    expect(new TextDecoder().decode(files.get("xl/worksheets/sheet1.xml"))).toContain('<c r="B2" t="n"><v>99</v></c>');
+    // 工具结果带回单元格前后值，模型可以直接复述差异。
+    expect(JSON.stringify(f.requests)).toContain("20 → 99");
+
+    const records = (await f.call("checkpoint_list", { sessionId: f.sid })) as Array<{ toolCallId?: string; source: string; path: string }>;
+    expect(records.find((record) => record.toolCallId === "office-7")).toMatchObject({ source: "tool" });
+    const artifacts = (await f.call("artifacts_list", { sessionId: f.sid })) as Array<{ path: string; status: string }>;
+    expect(artifacts.find((artifact) => artifact.path.endsWith("book.xlsx"))?.status).toBe("modified");
+
+    await f.call("turn_revert", { sessionId: f.sid, toolCallIds: ["office-7"] });
+    expect(readFileSync(file).equals(original)).toBe(true);
+  });
+
+  it("previews xlsx cell edits without writing (OF-5)", async () => {
+    const { buildXlsx } = await import("@openbuddy/services/office/index");
+    const f = await sdkFixture((request) => {
+      if (hasToolResult(request)) return { text: "先看预览" };
+      if (!lastUser(request).includes("预览修改")) return { text: "ok" };
+      return { toolCalls: [{ id: "office-8", name: "ob_xlsx_edit", arguments: { path: "book.xlsx", sheet: "Sales", edits: [{ ref: "B2", value: 42 }], preview: true } }] };
+    }, cleanups);
+    const bytes = await buildXlsx({ sheets: [{ name: "Sales", rows: [["苹果", 20]] }] } as never);
+    const file = join(f.root, "book.xlsx");
+    writeFileSync(file, bytes);
+    const original = readFileSync(file);
+
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "预览修改" });
+    await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_xlsx_edit"));
+    const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_xlsx_edit")!.payload;
+    await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
+    await turn;
+
+    expect(readFileSync(file).equals(original)).toBe(true);
+    expect(JSON.stringify(f.requests)).toContain("预览（未写入）");
+    expect(await f.call("checkpoint_list", { sessionId: f.sid })).toHaveLength(0);
   });
 
   it("passes theme and agenda through to ob_pptx", async () => {

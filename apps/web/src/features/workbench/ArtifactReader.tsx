@@ -104,7 +104,7 @@ export function ArtifactReader({ path, sessionId, info, version, onClose, onToas
               <div className="bench-empty__hint">{loaded.error}</div>
             </div>
           ) : (
-            <ArtifactPreview path={path} version={version} mode={mode} onModeChange={setMode} onSelectText={isTextKind(kind) ? () => {} : undefined} />
+            <ArtifactPreview path={path} version={version} mode={mode} onModeChange={setMode} onSelectText={isTextKind(kind) ? () => {} : undefined} sessionId={sessionId} onToast={onToast} />
           )}
         </div>
       </section>

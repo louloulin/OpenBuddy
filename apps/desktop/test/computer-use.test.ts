@@ -64,6 +64,24 @@ describe('desktop computer use service', () => {
     expect(bridge.execute).toHaveBeenCalledTimes(1);
   });
 
+  it('requires a target for waits that observe the UI, but allows a pure sleep', async () => {
+    const { service, bridge } = fixture();
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    // Observing text, menus or elements without a target would reveal UI from an ungranted app.
+    for (const args of [['--text', 'secret'], ['--menu'], ['--element', '@s0000000:e1']]) {
+      expect(errorCode(await service.execute({ command: 'wait', args }, context))).toBe('INVALID_ARGS');
+    }
+    const batch = await service.execute({ command: 'batch', args: [JSON.stringify([{ command: 'wait', args: { text: 'secret' } }])] }, context);
+    expect(errorCode(batch)).toBe('INVALID_ARGS');
+    expect(bridge.execute).not.toHaveBeenCalled();
+
+    // A pure sleep needs no target; an observing wait with --app goes through the grant check.
+    expect((await service.execute({ command: 'wait', args: ['50'] }, context)).isError).toBeUndefined();
+    expect((await service.execute({ command: 'wait', args: ['--app', 'TextEdit', '--text', 'hello'] }, context)).isError).toBeUndefined();
+    expect(bridge.execute).toHaveBeenCalledTimes(2);
+  });
+
   it('binds a ref to the app of its snapshot and stops when that grant is revoked', async () => {
     const { service, bridge, confirm } = fixture();
     await service.setEnabled(true);
@@ -74,9 +92,10 @@ describe('desktop computer use service', () => {
     expect(acted.isError).toBeUndefined();
     expect(bridge.execute).toHaveBeenLastCalledWith({ command: 'click', args: ['@s8f3k2p9:e8'] }, 'session-a', expect.any(AbortSignal));
 
+    // Revoking ends the native session, so its snapshot refs are forgotten before the grant check.
     await service.setGrant('TextEdit', false);
     const revoked = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, context);
-    expect(errorCode(revoked)).toBe('POLICY_DENIED');
+    expect(errorCode(revoked)).toBe('INVALID_ARGS');
     const foreign = await service.execute({ command: 'click', args: ['@s0000000:e1'] }, context);
     expect(errorCode(foreign)).toBe('INVALID_ARGS');
     expect(bridge.execute).toHaveBeenCalledTimes(2);
@@ -87,6 +106,73 @@ describe('desktop computer use service', () => {
     const otherSession = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, { sessionId: 'session-b', toolCallId: 'call-2' });
     expect(errorCode(otherSession)).toBe('INVALID_ARGS');
     expect(bridge.execute).toHaveBeenCalledTimes(3);
+  });
+
+  it('releases native sessions when disabled or when the app grant is revoked', async () => {
+    const { service, bridge } = fixture();
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    await observe(service);
+    expect(bridge.endSession).not.toHaveBeenCalled();
+
+    // Revoking the app that produced the snapshot also ends its native session and forgets refs.
+    await service.setGrant('TextEdit', false);
+    expect(bridge.endSession).toHaveBeenCalledWith('session-a');
+    expect(errorCode(await service.execute({ command: 'get', args: ['@s8f3k2p9:e8', '--property', 'role'] }, context))).toBe('INVALID_ARGS');
+
+    await service.setGrant('TextEdit', true);
+    await observe(service);
+    vi.mocked(bridge.endSession).mockClear();
+    await service.setEnabled(false);
+    expect(bridge.endSession).toHaveBeenCalledWith('session-a');
+  });
+
+  it('learns window ids from list-windows so a window target can be scoped', async () => {
+    const { service, bridge } = fixture({
+      execute: vi.fn(async (input: ComputerUseInput) => input.command === 'list-windows'
+        ? text({ ok: true, command: 'list-windows', data: [{ id: 'w-1', app_name: 'TextEdit', title: 'Untitled' }] })
+        : text(snapshotEnvelope(input.command))),
+    });
+    await service.setEnabled(true);
+    await service.setGrant('textedit', true);
+
+    // Before listing, a window id is unknown and the host refuses it without dispatching.
+    expect(errorCode(await service.execute({ command: 'snapshot', args: ['--window-id', 'w-1'] }, context))).toBe('INVALID_ARGS');
+    expect(bridge.execute).not.toHaveBeenCalled();
+
+    expect((await service.execute({ command: 'list-windows', args: ['--app', 'TextEdit'] }, context)).isError).toBeUndefined();
+    const scoped = await service.execute({ command: 'snapshot', args: ['--window-id', 'w-1'] }, context);
+    expect(scoped.isError).toBeUndefined();
+    expect(bridge.execute).toHaveBeenLastCalledWith({ command: 'snapshot', args: ['--window-id', 'w-1'] }, 'session-a', expect.any(AbortSignal));
+
+    // Window ids are per OpenBuddy session, like snapshot refs.
+    const foreign = await service.execute({ command: 'snapshot', args: ['--window-id', 'w-1'] }, { sessionId: 'session-b', toolCallId: 'call-2' });
+    expect(errorCode(foreign)).toBe('INVALID_ARGS');
+  });
+
+  it('binds refs produced by find to the app of the same call', async () => {
+    const { service, bridge } = fixture({
+      execute: vi.fn(async (input: ComputerUseInput) => input.command === 'find'
+        ? text({ ok: true, command: 'find', data: { snapshot_id: 'sFind1', match: { ref_id: '@sFind1:e1', role: 'textfield' } } })
+        : text({ ok: true, command: input.command, data: {} })),
+    });
+    await service.setEnabled(true);
+    await service.setGrant('textedit', true);
+    expect((await service.execute({ command: 'find', args: ['--app', 'TextEdit', '--role', 'textfield', '--first'] }, context)).isError).toBeUndefined();
+    const got = await service.execute({ command: 'get', args: ['@sFind1:e1', '--property', 'role'] }, context);
+    expect(got.isError).toBeUndefined();
+    expect(bridge.execute).toHaveBeenLastCalledWith({ command: 'get', args: ['@sFind1:e1', '--property', 'role'] }, 'session-a', expect.any(AbortSignal));
+  });
+
+  it('resolves a batch ref alias to its snapshot target and dispatches the native field', async () => {
+    const { service, bridge } = fixture();
+    await service.setEnabled(true);
+    await service.setGrant('textedit', true);
+    await observe(service); // remembers snapshot s8f3k2p9 for TextEdit
+    const result = await service.execute({ command: 'batch', args: [JSON.stringify([{ command: 'click', args: { ref: '@s8f3k2p9:e8' } }])] }, context);
+    expect(result.isError).toBeUndefined();
+    const [input] = vi.mocked(bridge.execute).mock.calls.at(-1)!;
+    expect(JSON.parse((input.args ?? [])[0]!)).toEqual([{ command: 'click', args: { ref_id: '@s8f3k2p9:e8' } }]);
   });
 
   it('rejects bare refs, malformed input and declined confirmations without dispatching', async () => {

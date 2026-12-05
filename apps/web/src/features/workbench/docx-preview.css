@@ -1,0 +1,211 @@
+/* DOCX 内置预览（20261206 OF-3）—— 纸张排版：白底、衬线正文、清晰的分页线。 */
+
+.docx-preview__doc {
+  margin: 0 auto;
+  max-width: 820px;
+  padding: 32px 40px 48px;
+  background: var(--ob-card, #fff);
+  border: var(--wb-hairline, 1px solid rgba(0, 0, 0, 0.08)) solid var(--ob-card-border, rgba(0, 0, 0, 0.08));
+  border-radius: 10px;
+  color: var(--ob-text, #1c1c1e);
+  line-height: 1.7;
+  font-size: 15px;
+}
+
+.docx-preview__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--wb-text-medium, #6b6b70);
+}
+
+.docx-preview__warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--wb-text-medium, #6b6b70);
+  border-bottom: var(--wb-hairline, 1px solid rgba(0, 0, 0, 0.08)) solid var(--ob-card-border, rgba(0, 0, 0, 0.08));
+}
+
+.docx-preview__warnings span::before {
+  content: "· ";
+}
+
+.docx-preview__source {
+  margin: 0;
+  padding: 16px 20px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--ob-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.docx-preview__p {
+  margin: 0 0 12px;
+}
+
+.docx-preview__p--center { text-align: center; }
+.docx-preview__p--right { text-align: right; }
+.docx-preview__p--justify { text-align: justify; }
+
+.docx-preview__h {
+  margin: 24px 0 10px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.docx-preview__h--title {
+  margin-top: 0;
+  font-size: 26px;
+}
+
+.docx-preview__h:first-child { margin-top: 0; }
+
+.docx-preview__quote {
+  margin: 0 0 12px;
+  padding: 4px 0 4px 14px;
+  border-left: 3px solid var(--ob-card-border, rgba(0, 0, 0, 0.12));
+  color: var(--wb-text-medium, #55555a);
+}
+
+.docx-preview__list {
+  margin: 0 0 12px;
+  padding-left: 26px;
+}
+
+.docx-preview__li {
+  margin: 2px 0;
+}
+
+.docx-preview__li .docx-preview__list {
+  margin: 2px 0;
+}
+
+.docx-preview__table-wrap {
+  margin: 0 0 16px;
+  overflow-x: auto;
+}
+
+.docx-preview__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.docx-preview__table th,
+.docx-preview__table td {
+  padding: 7px 10px;
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.14));
+  vertical-align: top;
+  text-align: left;
+}
+
+.docx-preview__table th {
+  font-weight: 650;
+  background: var(--ob-surface, rgba(0, 0, 0, 0.03));
+}
+
+.docx-preview__table p {
+  margin: 0;
+}
+
+.docx-preview__figure {
+  margin: 0 0 16px;
+  text-align: center;
+}
+
+.docx-preview__image {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.docx-preview__caption {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--wb-text-medium, #6b6b70);
+}
+
+.docx-preview__pagebreak {
+  margin: 24px 0;
+  border: none;
+  border-top: 1px dashed var(--ob-card-border, rgba(0, 0, 0, 0.18));
+}
+
+.docx-preview__doc a {
+  color: var(--ob-accent, #2f6fed);
+  text-decoration: underline;
+}
+
+/* ── 段落编辑（OF-3）────────────────────────────────────────────── */
+
+.docx-preview__block {
+  position: relative;
+}
+
+.docx-preview__edit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--ob-accent, #2f6fed);
+  background: var(--ob-card, #fff);
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.12));
+  border-radius: 6px;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  cursor: pointer;
+}
+
+.docx-preview__block:hover > .docx-preview__edit,
+.docx-preview__edit:focus-visible {
+  opacity: 1;
+}
+
+.docx-preview__editor {
+  margin: 0 16px 12px;
+  padding: 12px;
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.12));
+  border-radius: 8px;
+  background: var(--ob-surface, rgba(0, 0, 0, 0.02));
+}
+
+.docx-preview__editor-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--wb-text-medium, #6b6b70);
+}
+
+.docx-preview__editor-hint {
+  color: var(--wb-text-weak, #9a9aa0);
+}
+
+.docx-preview__textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ob-text, #1c1c1e);
+  background: var(--ob-card, #fff);
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.16));
+  border-radius: 6px;
+  resize: vertical;
+}
+
+.docx-preview__editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+

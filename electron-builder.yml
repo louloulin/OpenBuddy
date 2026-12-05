@@ -16,6 +16,20 @@ extraResources:
   - from: apps/desktop/resources/agent-desktop
     to: agent-desktop
     filter: ["**/*"]
+  # 浏览器操控 (20261206 BR-4)：native host 垫片（纯 Node 脚本，用 ELECTRON_RUN_AS_NODE 跑）。
+  - from: apps/desktop/resources/browser-extension
+    to: browser-extension-host
+    filter: ["**/*"]
+  # 浏览器操控 (20261206 BR-4)：MV3 扩展本体，用户在 chrome://extensions 里「加载已解压的扩展程序」。
+  - from: apps/desktop/browser-extension
+    to: browser-extension
+    filter:
+      - "manifest.json"
+      - "service_worker.js"
+      - "popup.html"
+      - "popup.js"
+      - "icons/**/*"
+      - "_locales/**/*"
 asar: true
 asarUnpack:
   - node_modules/@earendil-works/**/dist/**/*

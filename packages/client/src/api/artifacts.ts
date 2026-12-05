@@ -1,5 +1,6 @@
 // §5.3 `artifacts` module: artifacts_list, checkpoint_list / read / restore, turn_revert, artifact_save.
 import { invoke } from "../ipc";
+import type { DocxPreview } from "@openbuddy/protocol/office-preview";
 
 // ── 产物 / 文件快照 (20261115-ui U1/U2) ──────────────────────────────────
 
@@ -48,10 +49,18 @@ export interface WorkspaceArtifact {
 export const artifactsWorkspaceList = (cwd: string) =>
   invoke<WorkspaceArtifact[]>("artifacts_workspace_list", { cwd });
 export const checkpointList = (sessionId: string, path?: string) => invoke<CheckpointRecord[]>("checkpoint_list", path ? { sessionId, path } : { sessionId });
-export const checkpointRead = (sessionId: string, hash: string) => invoke<{ text?: string; binary: boolean; size: number }>("checkpoint_read", { sessionId, hash });
+export const checkpointRead = (sessionId: string, hash: string) => invoke<{ text?: string; base64?: string; binary: boolean; size: number }>("checkpoint_read", { sessionId, hash });
 export const checkpointRestore = (sessionId: string, path: string, hash: string | null) => invoke<void>("checkpoint_restore", { sessionId, path, hash });
 export const turnRevert = (sessionId: string, toolCallIds: string[], opts: { skip?: string[]; force?: boolean } = {}) =>
   invoke<RevertResult>("turn_revert", { sessionId, toolCallIds, ...(opts.skip ? { skip: opts.skip } : {}), ...(opts.force ? { force: true } : {}) });
 export const artifactSave = (sessionId: string, path: string, content: string, origin?: "apply") => invoke<void>("artifact_save", { sessionId, path, content, ...(origin ? { origin } : {}) });
+/** 20261206 OF-2: edit XLSX cells in place; the host checks the version, checkpoints, then replaces atomically. */
+export const artifactEditCells = (input: { sessionId: string; path: string; sheet: string; edits: Array<{ ref: string; value: string | number | boolean | null }>; expectedHash?: string }) =>
+  invoke<{ changedSheets: string[] }>("artifact_edit_cells", input);
+/** 20261206 OF-3: edit top-level DOCX paragraphs in place (checkpointed, version-checked). */
+export const artifactEditDocx = (input: { sessionId: string; path: string; edits: Array<{ paragraph: number; text: string }>; expectedHash?: string }) =>
+  invoke<{ changes: Array<{ paragraph: number; before: string; after: string }> }>("artifact_edit_docx", input);
 /** D-6: export a `.deck.json` report spec to pptx / docx / xlsx through ob_pptx / ob_docx / ob_xlsx. */
 export const deckExport = (sessionId: string, path: string, format: "pptx" | "docx" | "xlsx") => invoke<{ path: string; created: boolean }>("deck_export", { sessionId, path, format });
+/** 20261206 OF-3: DOCX 内置预览（只读）。宿主解析成结构化文档，渲染层只负责显示。 */
+export const officePreviewDocx = (path: string) => invoke<DocxPreview>("office_preview_docx", { path });

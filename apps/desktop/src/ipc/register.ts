@@ -9,6 +9,7 @@ import { dialogCommands } from '../native/dialog.js';
 import { trayCommands } from '../native/tray.js';
 import { mobileAccessCommands } from '../native/mobile-access.js';
 import { computerUseCommands } from '../native/computer-use.js';
+import { browserUseCommands } from '../native/browser.js';
 
 /**
  * Register the single `openbuddy:invoke` handler for every app window (20261116-pii W7.1).
@@ -38,7 +39,7 @@ export function registerIpc(windows: () => BrowserWindow[], handlers: CommandHan
     },
     fileAccess, exportGrants, workspaces, options,
   };
-  const local: CommandHandlers = { ...exportCommands(native), ...clipboardCommands(native), ...windowCommands(native), ...dialogCommands(native), ...trayCommands(native), ...mobileAccessCommands(native), ...computerUseCommands(native) };
+  const local: CommandHandlers = { ...exportCommands(native), ...clipboardCommands(native), ...windowCommands(native), ...dialogCommands(native), ...trayCommands(native), ...mobileAccessCommands(native), ...computerUseCommands(native), ...browserUseCommands(native) };
   ipcMain.handle('openbuddy:invoke', async (event, command: unknown, input: unknown) => {
     assertSender(event);
     if (!isCommand(command)) throw new Error(`not_implemented: ${String(command).slice(0, 128)}`);
@@ -80,7 +81,15 @@ export function registerIpc(windows: () => BrowserWindow[], handlers: CommandHan
     }
     const handler = local[command] ?? handlers[command];
     if (!handler) throw new Error(`not_implemented: ${command}`);
-    return handler(payload);
+    const result = await handler(payload);
+    // 电脑操控 (20261204-cu)：会话删掉后释放它的原生会话、覆盖层与快照归属。宿主的
+    // engine.delete 不经过桌面服务，所以在这里补一次；清理失败不能让删除本身报错。
+    if (command === 'agent_delete_session') {
+      await options.computerUse?.endSession(payload.sessionId as string).catch(() => undefined);
+      // 浏览器操控 (20261206 BR-4)：会话删掉后释放它租用的标签页、叠加层与快照归属。
+      options.browserUse?.releaseSession(payload.sessionId as string);
+    }
+    return result;
   });
   // This capability is private to preload, which derives the path from a native File.
   // It is deliberately absent from generic invoke and the exposed bridge object.

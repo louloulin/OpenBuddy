@@ -41,6 +41,7 @@ describe('unavailableReason', () => {
     expect(unavailableReason('window_minimize')).toContain('桌面专属')
     expect(unavailableReason('dialog_open')).toContain('桌面专属')
     expect(unavailableReason('write_text_file')).toContain('不写入电脑文件')
+    expect(unavailableReason('artifact_edit_cells')).toContain('不写入电脑文件')
     expect(unavailableReason('mcp_upsert')).toContain('桌面端完成')
     expect(unavailableReason('some_future_command')).toContain('升级桌面端')
   })

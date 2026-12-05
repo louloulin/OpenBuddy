@@ -46,6 +46,9 @@ export const isTextKind = (kind: BenchKind) =>
 /** Loaded as base64 bytes rather than text. */
 export const isBinaryLoaded = (kind: BenchKind) => ["image", "docx", "pptx", "sheet"].includes(kind);
 
+/** OF-2: only OOXML `.xlsx` supports cell editing; legacy `.xls` is preview-only. */
+export const isSheetEditable = (path: string) => extOf(path) === "xlsx";
+
 /** Short monogram for file icons. */
 export const KIND_GLYPH: Record<BenchKind, string> = {
   markdown: "MD", html: "</>", image: "IMG", pdf: "PDF", docx: "DOC", pptx: "PPT", sheet: "XLS",

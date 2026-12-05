@@ -94,6 +94,33 @@ export const computerUseListApps = () => invoke<ComputerUseApp[]>("computer_use_
 export const computerUseRequestAccess = () => invoke<{ launched: boolean; message?: string }>("computer_use_request_access");
 export const computerUseStop = () => invoke<{ stopped: boolean }>("computer_use_stop");
 
+// ---------- 浏览器操控 (20261206 BR-7) ----------
+
+/** 浏览器扩展桥的状态。 */
+export interface BrowserUseStatus {
+  /** 用户是否在设置里打开了浏览器操控。 */
+  enabled: boolean;
+  /** 扩展当前是否连着（连着才有浏览器能力）。 */
+  connected: boolean;
+  extensionVersion?: string;
+  /** 是否已在本机登记 native host。 */
+  nativeHostInstalled: boolean;
+  /** 登记的清单是否指向当前这个应用。 */
+  nativeHostCurrent: boolean;
+  nativeHostManifest: string;
+  /** 扩展目录：用户在这里「加载已解压的扩展程序」。 */
+  extensionDirectory: string;
+  /** native host 垫片的实际位置（排障用）。 */
+  shimPath: string;
+  /** 当前被本会话接管的标签页数量。 */
+  leasedTabs: number;
+}
+
+export const browserUseStatus = () => invoke<BrowserUseStatus>("browser_use_status");
+export const browserUseSetEnabled = (enabled: boolean) => invoke<BrowserUseStatus>("browser_use_set_enabled", { enabled });
+export const browserUseInstallHost = () => invoke<{ manifestFile: string; launcherFile: string }>("browser_use_install_host");
+export const browserUseStop = () => invoke<{ stopped: boolean }>("browser_use_stop");
+
 // ---------- 窗口与唤起 (pii W7) ----------
 
 /** 在独立窗口打开一个会话（主进程按 `#/session/<id>` 路由新建窗口）。 */

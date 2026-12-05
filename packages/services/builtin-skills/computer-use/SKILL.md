@@ -28,24 +28,27 @@ metadata:
   重新 `snapshot` 再用新 ref。裸 ref（如 `e8`）会被拒绝，不要自己拼。
 - **每个定向命令都要有目标**：`--app`、`--window-id`，或本次会话快照里的 ref。
   没有「默认操作当前前台应用」的回退——那可能打到用户正在用的窗口。
-- **不要先查应用名。** 直接把用户说的显示名传给 `--app`；失败时立刻换成 bundle id 再试一次，
-  仍不行才用 `list-apps`。
+- **不要先查应用名。** 直接把用户说的显示名传给 `--app`；失败时立刻换成 bundle id（如 `com.apple.finder`）再试一次，
+  仍不行才用 `list-apps`。系统语言可能让显示名本地化（Finder 显示为「访达」），`list-apps` 返回的名字可直接使用。
 - **Chromium / Electron 类应用**常常只暴露窗口框架和菜单栏。此时 ref 点不到内容，
   改用截图坐标（`screenshot` 后按像素坐标 `mouse-click` 需要宿主允许物理输入）。
+- **滚动目标要是可滚动元素。** 文本框本身通常不声明 `AXScroll`（会返回 `ACTION_NOT_SUPPORTED`）；
+  用同一窗口里的 `scrollarea`（`find --role scrollarea`）作为 `scroll` 的目标。
 - **不要猜。** 看不到目标元素就重新观察；不要重复同一个失败动作。
 - **参数是 argv 数组**，不是 shell 字符串；不要传 `--session`、`--headed`、`--trace`、输出路径——这些由宿主管理。
 
 ## 批量与等待
 
-已经从当前观察确定的一串动作，用一次 `batch` 提交（同一目标应用，最多 100 项），减少往返：
+已经从当前观察确定的一串动作，用一次 `batch` 提交（同一目标应用，最多 64 项），减少往返：
 
 ```json
-{ "command": "batch", "args": ["[{\"command\":\"click\",\"args\":{\"ref\":\"@s8f3k2p9:e8\"}},{\"command\":\"type\",\"args\":{\"ref\":\"@s8f3k2p9:e12\",\"text\":\"hello\"}}]"] }
+{ "command": "batch", "args": ["[{\"command\":\"click\",\"args\":{\"ref_id\":\"@s8f3k2p9:e8\"}},{\"command\":\"type\",\"args\":{\"ref_id\":\"@s8f3k2p9:e12\",\"text\":\"hello\"}}]"] }
 ```
 
 - 批处理**首错即停、不会重试**，失败的一步可能已经部分生效：先 `snapshot` 看清楚再继续。
 - 需要新决策、或某一步会改变后续前提时，停下来重新观察，不要把整批重放。
-- 等界面稳定用 `wait`，不要在动作前固定 sleep。
+- 等界面稳定用 `wait`，不要在动作前固定 sleep。纯计时写 `wait <毫秒>`；等文本、菜单或元素时
+  必须带 `--app`（或本次快照的 ref），否则会被拒绝——没有「默认观察前台应用」的回退。
 
 ## 授权与确认
 

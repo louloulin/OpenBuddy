@@ -4,10 +4,20 @@ import { checkpointList, checkpointRead, checkpointRestore, type ArtifactInfo } 
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { appConfirm } from "../../shared/ui/AppDialog";
 import { DiffBlock } from "./DiffBlock";
+import { SheetDiff } from "./SheetDiff";
 import { benchKind, isTextKind } from "./bench-kind";
+import { diffWorkbookBase64 } from "./sheet-diff";
 import { revertToolCalls } from "./revert";
 
-type FileDiff = { before: string | null; current: string; baseHash: string | null; hasSnapshot: boolean };
+type FileDiff = {
+  before: string | null;
+  current: string;
+  baseHash: string | null;
+  hasSnapshot: boolean;
+  /** xlsx：整包 base64，用于单元格级差异。 */
+  beforeBase64?: string | null;
+  currentBase64?: string;
+};
 
 /** 变更: every file this task changed, first version vs now, with restore. */
 export function ChangesView({ sessionId, artifacts, focusPath, version, onOpen, onChanged, onToast }: {
@@ -31,14 +41,30 @@ export function ChangesView({ sessionId, artifacts, focusPath, version, onOpen, 
       const first = records[0];
       // A deleted (or reverted-away) file has no current content: diff against empty without asking for it.
       const exists = artifacts.find((a) => a.path === path)?.exists !== false;
-      const current = exists ? await invoke<string>("read_text_file", { path, maxBytes: 2 * 1024 * 1024 }).catch(() => "") : "";
-      const before = first ? (first.before ? (await checkpointRead(sessionId, first.before)).text ?? "" : null) : null;
-      setDiffs((d) => ({ ...d, [path]: { before, current, baseHash: first?.before ?? null, hasSnapshot: !!first } }));
+      const sheet = benchKind(path) === "sheet";
+      const current = exists
+        ? sheet
+          ? await invoke<string>("read_file_base64", { path, maxBytes: 16 * 1024 * 1024 }).catch(() => "")
+          : await invoke<string>("read_text_file", { path, maxBytes: 2 * 1024 * 1024 }).catch(() => "")
+        : "";
+      const snapshot = first?.before ? await checkpointRead(sessionId, first.before) : null;
+      const before = snapshot?.text ?? null;
+      setDiffs((d) => ({
+        ...d,
+        [path]: {
+          before,
+          current,
+          baseHash: first?.before ?? null,
+          hasSnapshot: !!first,
+          ...(sheet ? { beforeBase64: snapshot?.base64 ?? null, currentBase64: current } : {}),
+        },
+      }));
     } catch (e) {
       setDiffs((d) => ({ ...d, [path]: { error: friendlyError(e) } }));
     }
   }, [sessionId, artifacts]);
-  useEffect(() => { if (open && !diffs[open] && isTextKind(benchKind(open))) void load(open); }, [open, diffs, load]);
+  // 表格同样可以预览单元格差异（文本文件走文本 diff）。
+  useEffect(() => { if (open && !diffs[open] && (isTextKind(benchKind(open)) || benchKind(open) === "sheet")) void load(open); }, [open, diffs, load]);
 
   const restoreOne = async (path: string, diff: FileDiff) => {
     const ok = await appConfirm({
@@ -84,11 +110,17 @@ export function ChangesView({ sessionId, artifacts, focusPath, version, onOpen, 
                 )}
               </div>
               {expanded && (
-                !isTextKind(benchKind(a.path)) ? <div className="bench-diff__empty">二进制文件，无法显示差异</div>
-                : !diff || diff === "loading" ? <div className="bench-skeleton"><span /><span /></div>
-                : "error" in diff ? <div className="bench-diff__empty">{diff.error}</div>
-                : !diff.hasSnapshot ? <div className="bench-diff__empty">没有修改前的快照（这次修改发生在启用快照之前），无法显示差异或还原。</div>
-                : <DiffBlock before={diff.before ?? ""} after={diff.current} />
+                benchKind(a.path) === "sheet"
+                  ? !diff || diff === "loading" ? <div className="bench-skeleton"><span /><span /></div>
+                    : "error" in diff ? <div className="bench-diff__empty">{diff.error}</div>
+                    : !diff.hasSnapshot ? <div className="bench-diff__empty">没有修改前的快照（这次修改发生在启用快照之前），无法显示差异或还原。</div>
+                    : diff.baseHash && !diff.beforeBase64 ? <div className="bench-diff__empty">修改前的版本过大，暂不显示单元格差异；仍可还原。</div>
+                    : <SheetDiff result={diffWorkbookBase64(diff.beforeBase64 ?? null, diff.currentBase64 ?? null)} />
+                  : !isTextKind(benchKind(a.path)) ? <div className="bench-diff__empty">二进制文件，无法显示差异</div>
+                  : !diff || diff === "loading" ? <div className="bench-skeleton"><span /><span /></div>
+                  : "error" in diff ? <div className="bench-diff__empty">{diff.error}</div>
+                  : !diff.hasSnapshot ? <div className="bench-diff__empty">没有修改前的快照（这次修改发生在启用快照之前），无法显示差异或还原。</div>
+                  : <DiffBlock before={diff.before ?? ""} after={diff.current} />
               )}
             </li>
           );

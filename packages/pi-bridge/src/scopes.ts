@@ -22,11 +22,13 @@ const DENIED_COMMANDS = new Set([
   'reveal_in_folder', 'clipboard_write_text', 'clipboard_save_image',
   // 电脑操控 (20261204-cu)：开关、授权与停止只属于持有桌面的这台电脑；手机批准也不能驱动本机。
   'computer_use_status', 'computer_use_set_enabled', 'computer_use_set_grant', 'computer_use_list_apps', 'computer_use_request_access', 'computer_use_stop',
+  // 浏览器操控 (20261206 BR-7)：扩展桥与本机宿主只属于持有桌面的这台电脑；手机批准也不能驱动浏览器。
+  'browser_use_status', 'browser_use_set_enabled', 'browser_use_install_host', 'browser_use_stop',
   // Management surfaces the admin console or desktop settings own.
   'mcp_config_path', 'mcp_auth_trigger',
   // Filesystem writes stay on the machine that owns the disk. v1 is read-only
   // for content (read_text_file / list_dir / browse_directory are allowed).
-  'write_text_file', 'export_text_file', 'artifact_save', 'deck_export',
+  'write_text_file', 'export_text_file', 'artifact_save', 'artifact_edit_cells', 'artifact_edit_docx', 'deck_export',
   'agent_extensions_add', 'agent_extensions_remove', 'apps_install_package', 'agents_delete',
   'agents_save', 'experts_set_roots', 'skills_add', 'skills_remove',
   'mcp_upsert', 'mcp_delete', 'mcp_config_save',
@@ -51,6 +53,8 @@ const READ_COMMANDS = new Set([
   'experts_thumbnail', 'experts_image_bytes', 'experts_link_agents', 'memory_list', 'memory_get',
   'settings_agent_get', 'permission_list', 'permission_pending', 'question_pending', 'trust_pending', 'permission_mode_get', 'tasks_list', 'rewind_points',
   'checkpoint_list', 'checkpoint_read', 'artifacts_list', 'files_search', 'session_search',
+  // 20261206 OF-3: DOCX 预览是只读的，解析在宿主本地完成。
+  'office_preview_docx',
   'notification_prefs_get', 'agent_extensions_list', 'agent_export_html',
   'automations_snapshot',
   // 统一插件体系 (20261130-buddy B1-4/B1-9/B1-10/B1-13): list / preflight / usage are read surfaces;

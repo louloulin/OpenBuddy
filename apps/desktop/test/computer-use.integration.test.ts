@@ -8,6 +8,7 @@ import { sdkFixture, until, type FixtureRequest } from "../../../packages/engine
 import { createAgentDesktopBridge } from "../src/native/agent-desktop/agentDesktopBridge.js";
 import { resolveAgentDesktopBinary } from "../src/native/agent-desktop/agentDesktopBinary.js";
 import { createComputerUse } from "../src/native/computer-use-service.js";
+import { computerUseStatePath, createComputerUseStore } from "../src/native/computer-use.js";
 import { agentDesktopToolResult } from "../src/native/agent-desktop/agentDesktopResult.js";
 import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 
@@ -74,14 +75,19 @@ describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () =
   }, 30000);
 
   it("rejects a whole batch before anything runs when one entry needs a permission the machine lacks", async () => {
-    const { computerUse, state } = service();
+    const { computerUse, state, native } = service();
     state.grants = ["finder"];
-    const result = await computerUse.execute({ command: "batch", args: [JSON.stringify([{ command: "list-apps" }, { command: "snapshot", args: { app: "Finder" } }])] }, context);
+    // The contract only exists while this machine is missing a permission. Accessibility
+    // covers snapshot and Screen Recording covers screenshot; pick whichever is still denied.
+    const permissions = JSON.parse(native(["status"])).data.permissions;
+    const missing = permissions.accessibility?.state !== "granted" ? "snapshot" : permissions.screen_recording?.state !== "granted" ? "screenshot" : null;
+    if (missing === null) return;
+    const result = await computerUse.execute({ command: "batch", args: [JSON.stringify([{ command: "list-apps" }, { command: missing, args: { app: "Finder" } }])] }, context);
     const envelope = envelopeOf(result);
     expect(result.isError).toBe(true);
     expect(envelope.ok).toBe(false);
     expect(envelope.error.code).toBe("PERM_DENIED");
-    expect(envelope.error.details).toMatchObject({ batch_command: "snapshot", batch_index: 1 });
+    expect(envelope.error.details).toMatchObject({ batch_command: missing, batch_index: 1 });
     expect(envelope.error.disposition).toEqual({ delivery: "not_delivered", retry: "safe" });
   }, 30000);
 
@@ -107,19 +113,24 @@ describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () =
   it("keeps settings across a restart and seals the previous run's native sessions", async () => {
     const stateRoot = mkdtempSync(join(tmpdir(), "openbuddy-cu-restart-"));
     cleanups.push(async () => rmSync(stateRoot, { recursive: true, force: true }));
-    const state = { enabled: true, grants: ["textedit"] };
-    const store = { read: () => state, write: (next: typeof state) => Object.assign(state, next) };
+    const stateFile = computerUseStatePath(stateRoot);
     const native = (args: string[]) => execFileSync(binary!, args, { env: { ...process.env, AGENT_DESKTOP_HOME: stateRoot }, encoding: "utf8" });
     const run = () => createComputerUse({
       bridge: createAgentDesktopBridge({ stateRoot, resolveBinary: () => binary }),
-      store,
+      store: createComputerUseStore(stateFile),
       confirm: async () => true,
       resolveBinary: () => binary,
     });
 
     const first = run();
-    await first.execute({ command: "list-apps" }, context);
-    await first.dispose();
+    try {
+      expect(await first.status()).toMatchObject({ enabled: false, grants: [] });
+      await first.setEnabled(true);
+      await first.setGrant("TextEdit", true);
+      expect(envelopeOf(await first.execute({ command: "list-apps" }, context)).ok).toBe(true);
+    } finally {
+      await first.dispose();
+    }
     const sealed = JSON.parse(native(["session", "list"])).data.sessions as Array<{ ended_at: number | null }>;
     expect(sealed.length).toBe(1);
     expect(sealed[0]!.ended_at).not.toBeNull();
@@ -192,6 +203,17 @@ describeNative("电脑操控端到端（真实 Pi + 真实原生进程）", () =
     expect(Buffer.from(image!, "base64").subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
   }, 30000);
 
+  it.skipIf(process.env.OPENBUDDY_VERIFY_NATIVE_SCREENSHOT_DENIED !== "1")("returns the real macOS screen recording denial to Pi without an image", async () => {
+    const { computerUse, native, state } = service();
+    const { permissions } = JSON.parse(native(["status"])).data;
+    expect(permissions.screen_recording.state).toBe("denied");
+    state.grants = ["finder"];
+    const request = await screenshotModelRequest(computerUse);
+    expect(request).toContain("PERM_DENIED");
+    expect(request).toContain("not_delivered");
+    expect(request).not.toContain("data:image/png");
+  }, 30000);
+
   it("offers the tool, asks on this machine, runs a real native command and returns its result to the model", async () => {
     const { computerUse, confirmations } = service();
     const f = await sdkFixture((request, index) => {
@@ -217,22 +239,23 @@ describeNative("电脑操控端到端（真实 Pi + 真实原生进程）", () =
     expect(f.events.some((event) => event.name === "agent://error")).toBe(false);
   }, 30000);
 
-  it("delivers a native permission refusal to the model and stops offering the tool once disabled", async () => {
+  it("delivers a native error to the model and stops offering the tool once disabled", async () => {
     const { computerUse, state } = service();
-    state.grants = ["finder"];
+    // An app that cannot exist: the native lookup fails deterministically, with or without
+    // Accessibility, and the model must see that native error rather than a crash.
+    state.grants = ["openbuddyNonexistentApp9f3".toLowerCase()];
     const f = await sdkFixture((request, index) => {
-      if (index === 0) return { toolCalls: [{ id: "cu-1", name: "ob_computer_use", arguments: { command: "snapshot", args: ["--app", "Finder", "-i"] } }] };
+      if (index === 0) return { toolCalls: [{ id: "cu-1", name: "ob_computer_use", arguments: { command: "snapshot", args: ["--app", "OpenBuddyNonexistentApp9f3", "-i"] } }] };
       return { text: "无法读取界面" };
     }, cleanups, { computerUse });
-    const turn = f.call("agent_send", { sessionId: f.sid, text: "读一下 Finder 的界面" });
+    const turn = f.call("agent_send", { sessionId: f.sid, text: "读一下这个不存在的应用的界面" });
     await until(() => f.events.some((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use"));
     const request = f.events.find((event) => event.name === "agent://permission" && event.payload.toolKind === "ob_computer_use")!.payload;
     await f.call("agent_resolve_permission", { requestId: request.requestId, optionId: "allow" });
     await turn;
-    // Without Accessibility the native runtime refuses; the model sees the native error, not a crash.
     const result = toolResultText(f.requests[1]);
     expect(result).toContain("snapshot");
-    expect(result).toMatch(/PERM_DENIED|ACTION_FAILED|TIMEOUT/);
+    expect(result).toMatch(/APP_NOT_FOUND|PERM_DENIED|ACTION_FAILED|TIMEOUT/);
 
     await computerUse.setEnabled(false);
     expect(computerUse.isAvailable()).toBe(false);

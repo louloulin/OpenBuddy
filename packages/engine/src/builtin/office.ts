@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionFactory, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, PPTX_CHART_TYPES, PPTX_THEMES, readPptxTheme } from "@openbuddy/services/office/index";
@@ -16,6 +16,7 @@ import type { EngineContext } from "../engine-context.js";
 
 export const DOCX_TOOL = "ob_docx";
 export const XLSX_TOOL = "ob_xlsx";
+export const XLSX_EDIT_TOOL = "ob_xlsx_edit";
 export const PPTX_TOOL = "ob_pptx";
 
 /**
@@ -98,6 +99,31 @@ const XLSX_PARAMETERS = {
     },
   },
   required: ["path"],
+  additionalProperties: false,
+} as unknown as ToolDefinition["parameters"];
+
+const XLSX_EDIT_PARAMETERS = {
+  type: "object",
+  properties: {
+    path: pathSchema,
+    sheet: { type: "string", description: "Worksheet name exactly as it appears in the workbook." },
+    edits: {
+      type: "array",
+      description: "Cells to write. ref is an A1 address (e.g. B2); value is a string, number, boolean, or null to clear the cell. Formulas and merged non-anchor cells are refused.",
+      items: {
+        type: "object",
+        properties: {
+          ref: { type: "string", pattern: "^[A-Z]{1,3}[1-9][0-9]{0,6}$" },
+          value: { type: ["string", "number", "boolean", "null"] },
+        },
+        required: ["ref", "value"],
+        additionalProperties: false,
+      },
+    },
+    expectedHash: { type: "string", description: "sha256 returned by a preview or by the workbench selection; the write is refused if the file changed since." },
+    preview: { type: "boolean", description: "true: return the before/after cell diff without writing. Show it, then call again without preview once the user agrees." },
+  },
+  required: ["path", "sheet", "edits"],
   additionalProperties: false,
 } as unknown as ToolDefinition["parameters"];
 
@@ -376,6 +402,75 @@ export function createOfficeExtension({ engine, sessionId, cwd, checkpointSource
       },
     });
 
+    // OF-5: 修改已有工作簿的单元格（选区 → AI 提案 → 差异预览 → 批准保存 → 检查点还原）。
+    pi.registerTool({
+      name: XLSX_EDIT_TOOL,
+      label: "修改表格单元格",
+      description:
+        "Edit cells of an existing .xlsx workbook in place, keeping every other OOXML part byte-identical. Use preview=true first to show the before/after cell diff, then call again without preview once the user agrees. The write goes through the permission gate and a checkpoint, so it can be restored.",
+      promptSnippet: "Edit cells of an existing .xlsx in place (preview the diff, then save)",
+      promptGuidelines: [
+        "Use ob_xlsx_edit when the user wants to change, fill or correct cells in an existing workbook (e.g. they selected a range in the workbench). Create new workbooks with ob_xlsx.",
+        "Call it with preview=true first and show the cell-level before/after; only write after the user agrees.",
+        "Pass the expectedHash from the workbench selection or a preview so a file changed meanwhile is refused instead of overwritten.",
+        "Formulas and merged non-anchor cells are read-only; do not try to overwrite them. Write a string, number, boolean, or null to clear a cell.",
+      ],
+      parameters: XLSX_EDIT_PARAMETERS,
+      executionMode: "sequential",
+      async execute(toolCallId: string, params: unknown) {
+        const value = (params ?? {}) as Record<string, unknown>;
+        const path = targetPath(cwd, value.path, ".xlsx");
+        const fail = (text: string) => ({ content: [{ type: "text" as const, text }], details: { path }, isError: true as const });
+        if (!existsSync(path) || !statSync(path).isFile()) return fail(`文件不存在：${relative(cwd, path) || path}。ob_xlsx_edit 只修改已有工作簿；新建请用 ob_xlsx。`);
+        const sheet = typeof value.sheet === "string" ? value.sheet.trim() : "";
+        if (!sheet) return fail("sheet 必须是非空字符串");
+        const rawEdits = Array.isArray(value.edits) ? value.edits : [];
+        const edits: Array<{ ref: string; value: string | number | boolean | null }> = [];
+        for (const entry of rawEdits) {
+          const edit = entry as Record<string, unknown>;
+          if (!edit || typeof edit.ref !== "string" || !/^[A-Z]{1,3}[1-9][0-9]{0,6}$/.test(edit.ref)) return fail("edits[].ref 必须是 A1 地址（如 B2）");
+          const cellValue = edit.value;
+          if (!(cellValue === null || typeof cellValue === "string" || typeof cellValue === "number" || typeof cellValue === "boolean")) {
+            return fail(`edits ${edit.ref} 的值必须是字符串、数值、布尔或 null`);
+          }
+          edits.push({ ref: edit.ref, value: cellValue });
+        }
+        if (!edits.length) return fail("没有要修改的单元格");
+        const expectedHash = typeof value.expectedHash === "string" && /^[a-f0-9]{64}$/.test(value.expectedHash) ? value.expectedHash : undefined;
+        const preview = value.preview === true;
+        let result;
+        try {
+          result = await engine.artifactEditCells(
+            sessionId,
+            path,
+            { sheet, edits, ...(expectedHash ? { expectedHash } : {}), preview },
+            { source: "tool", toolCallId },
+          );
+        } catch (error) {
+          return fail(`修改未完成：${error instanceof Error ? error.message : String(error)}`);
+        }
+        const changes = result.changes;
+        const text = (cell: unknown) => (cell === null || cell === undefined ? "" : typeof cell === "boolean" ? (cell ? "TRUE" : "FALSE") : String(cell));
+        const clip = (cell: unknown) => (text(cell).length > 60 ? `${text(cell).slice(0, 60)}…` : text(cell));
+        const shown = changes.slice(0, 40).map((change) => `${change.sheet}!${change.ref}: ${clip(change.before)} → ${clip(change.after)}`);
+        const more = changes.length > shown.length ? `\n…另有 ${changes.length - shown.length} 处` : "";
+        const summary = changes.length ? `\n${shown.join("\n")}${more}` : "";
+        return {
+          content: [{ type: "text" as const, text: preview ? `预览（未写入）：将修改 ${changes.length} 个单元格。${summary}` : `已修改 ${changes.length} 个单元格：${relative(cwd, path) || path}。${summary}` }],
+          details: {
+            path,
+            sheet,
+            preview,
+            changedSheets: result.changedSheets,
+            changes: changes.slice(0, 200),
+            // 产物面板的 +/− 统计读取 details.patch。
+            patch: changes.map((change) => `-${change.ref}: ${clip(change.before)}\n+${change.ref}: ${clip(change.after)}`).join("\n"),
+            ...(preview ? {} : { bytes: statSync(path).size }),
+          },
+        };
+      },
+    });
+
     pi.registerTool({
       name: PPTX_TOOL,
       label: "PowerPoint 演示",
@@ -423,6 +518,6 @@ export const officeBuiltin = {
   id: "office",
   label: "办公文档",
   description: "让助手直接生成 Word / Excel / PowerPoint 文件，产物进入工作台",
-  tools: [DOCX_TOOL, XLSX_TOOL, PPTX_TOOL] as readonly string[],
+  tools: [DOCX_TOOL, XLSX_TOOL, XLSX_EDIT_TOOL, PPTX_TOOL] as readonly string[],
   create: (ctx: OfficeBuiltinContext) => createOfficeExtension(ctx),
 };

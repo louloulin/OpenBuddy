@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { CheckpointStore } from "../src/checkpoints/store.js";
@@ -300,4 +301,51 @@ it("lists 「应用」 writes as artifacts and keeps them restorable (U1.7)", as
   const apply = (await s.list("sid", file)).filter((r) => r.source === "apply");
   expect(apply).toHaveLength(2);
   expect((await s.read("sid", apply[1].before!)).text).toBe("# 纪要\n");
+});
+
+it("edits xlsx cells through the checkpointed binary save and refuses stale writes (OF-2)", async () => {
+  const { s, work } = await store();
+  const file = join(work, "book.xlsx");
+  await writeFile(file, await readFile(join(import.meta.dirname, "../../services/test/fixtures/xlsx-sample.xlsx")));
+  const engine = Object.create(PiEngine.prototype) as any;
+  const slot = { id: "sid", busy: false, session: { sessionManager: { getCwd: () => work } } };
+  engine.slot = () => slot;
+  engine.checkpoints = s;
+  engine.emit = vi.fn();
+
+  // 版本不符：拒绝盲存，不产生检查点。
+  await expect(
+    engine.artifactEditCells("sid", file, { sheet: "Sales", edits: [{ ref: "B2", value: 99 }], expectedHash: "0".repeat(64) }),
+  ).rejects.toThrow("stale_file");
+  expect(await s.list("sid", file)).toHaveLength(0);
+
+  const before = await readFile(file);
+  const hash = createHash("sha256").update(before).digest("hex");
+  // 只预览：返回改动单元格的前后值，不落盘、不留检查点。
+  const preview = await engine.artifactEditCells("sid", file, { sheet: "Sales", edits: [{ ref: "B2", value: 99 }], expectedHash: hash, preview: true });
+  expect(preview.changes).toEqual([{ sheet: "Sales", ref: "B2", before: 20, after: 99 }]);
+  expect((await readFile(file)).equals(before)).toBe(true);
+  expect(await s.list("sid", file)).toHaveLength(0);
+
+  // 工具写入记在 toolCallId 下，撤销本轮即可回到修改前。
+  const result = await engine.artifactEditCells(
+    "sid",
+    file,
+    { sheet: "Sales", edits: [{ ref: "B2", value: 99 }], expectedHash: hash },
+
+    { source: "tool", toolCallId: "call-1" },
+  );
+  expect(result.changedSheets).toEqual(["Sales"]);
+  expect((await readFile(file)).equals(before)).toBe(false);
+
+  // 检查点留存了修改前的二进制内容。
+  const record = (await s.list("sid", file)).at(-1)!;
+  expect(record).toMatchObject({ source: "tool", toolCallId: "call-1", before: hash });
+  expect((await s.read("sid", record.before!)).binary).toBe(true);
+  expect((await s.read("sid", record.before!)).base64).toBe(before.toString("base64"));
+
+  // 公式单元格照样只读。
+  await expect(
+    engine.artifactEditCells("sid", file, { sheet: "Sales", edits: [{ ref: "C2", value: 1 }] }),
+  ).rejects.toThrow("formula_cell");
 });

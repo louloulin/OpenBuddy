@@ -38,7 +38,7 @@ const app = await electron.launch({
 });
 const report = { steps: [], errors: [] };
 try {
-  const page = await app.firstWindow();
+  const page = await app.firstWindow({ timeout: 120000 });
   await page.waitForSelector('#root > *', { timeout: 60000 });
   const invoke = (command, payload = {}) => page.evaluate(([name, input]) => window.openbuddy.invoke(name, input), [command, payload]);
 
@@ -69,7 +69,8 @@ try {
 } catch (error) {
   report.errors.push(String(error));
 } finally {
-  await app.close().catch(() => {});
+  // Bound the close: the app can exit before Playwright's close handshake settles.
+  await Promise.race([app.close().catch(() => {}), new Promise(resolve => setTimeout(resolve, 15_000))]);
 }
 console.log(JSON.stringify(report, null, 2));
-if (report.errors.length) process.exit(1);
+process.exit(report.errors.length ? 1 : 0);

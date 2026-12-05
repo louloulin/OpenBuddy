@@ -221,7 +221,9 @@ for (const [f, deps] of graph) {
   const seen = new Set(); const todo = [...entries];
   while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); for (const d of graph.get(f) ?? []) if (d.file && !d.mock) todo.push(d.file); }
   for (const f of files) {
-    if (seen.has(f) || isTest(f) || isConfig(f) || /preload\.cjs$|\/scripts\/|^tools\//.test(f)) continue;
+    // `apps/desktop/resources/` 放的是随包分发的运行时资源（如 native host 垫片），
+    // 由 Chrome / 打包脚本加载，不在 TS 的 import 图里，因此不算「不可达」。
+    if (seen.has(f) || isTest(f) || isConfig(f) || /preload\.cjs$|\/scripts\/|^tools\/|^apps\/desktop\/resources\//.test(f)) continue;
     report.unreachable.push(f);
   }
 }

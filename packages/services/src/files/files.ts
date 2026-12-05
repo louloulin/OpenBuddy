@@ -18,6 +18,7 @@ import {
   sep,
 } from "node:path";
 import { text } from "../settings/settings.js";
+import { previewDocx } from "../office/docx-preview.js";
 import type { HostShell } from "@openbuddy/kernel";
 /** The host shell port, moved to @openbuddy/kernel as `HostShell` (20261115-md R2); the old name stays an alias. */
 export type DesktopShell = HostShell;
@@ -109,6 +110,15 @@ export function fileHandlers(shell: DesktopShell, getWorkspace: () => string) {
       );
       if (r.truncated) throw Error("文件超过读取限制");
       return r.bytes.toString("base64");
+    },
+    // 20261206 OF-3: DOCX 内置预览。只读：解析成结构化文档返回，不写文件、不改包。
+    office_preview_docx: async (p: Record<string, unknown>) => {
+      const r = await read(
+        pathOf(p),
+        limit(p.maxBytes, 32 * 1024 * 1024, 32 * 1024 * 1024),
+      );
+      if (r.truncated) throw Error("文件超过读取限制");
+      return previewDocx(new Uint8Array(r.bytes));
     },
     write_text_file: async (p: Record<string, unknown>) => {
       const root = text(p.workspaceRoot);

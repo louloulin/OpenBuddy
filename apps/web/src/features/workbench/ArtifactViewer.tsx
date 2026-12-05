@@ -11,9 +11,12 @@ import { ArtifactFallbackBody, useArtifactFallback } from "./ArtifactFallback";
 import { ArtifactReader } from "./ArtifactReader";
 import { ArtifactShare } from "./ArtifactShare";
 import { DiffBlock } from "./DiffBlock";
+import { SheetDiff } from "./SheetDiff";
+import { SheetEditor } from "./SheetEditor";
+import { diffWorkbookBase64, type SheetDiffResult } from "./sheet-diff";
 import { AskEditBar } from "./AskEditBar";
 import { formatAskEditSelection, type AskEditRequest, type AskEditTarget } from "./ask-edit";
-import { benchKind, formatSize, isTextKind, KIND_LABEL } from "./bench-kind";
+import { benchKind, formatSize, isSheetEditable, isTextKind, KIND_LABEL } from "./bench-kind";
 
 function clock(ms: number): string {
   const d = new Date(ms);
@@ -61,8 +64,8 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
   /** §10.4 局部修改：html 元素选择模式与当前选中的元素。 */
   const [pickMode, setPickMode] = useState(false);
   const [elementTarget, setElementTarget] = useState<AskEditTarget | null>(null);
-  /** 「与上一版对比」：最近两个快照的 diff。 */
-  const [compare, setCompare] = useState<{ before: string; after: string } | null>(null);
+  /** 「与上一版对比」：最近两个快照的 diff（表格为单元格级）。 */
+  const [compare, setCompare] = useState<{ before: string; after: string; sheet?: SheetDiffResult } | null>(null);
   const [compareBusy, setCompareBusy] = useState(false);
 
   useEffect(() => {
@@ -182,10 +185,16 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
     setCompareBusy(true);
     try {
       const [previous, latest] = list.slice(-2);
-      const read = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).text ?? "（二进制内容）" : "（该版本之后文件不存在）");
-      const before = await read(previous.after);
-      const after = await read(latest.after);
-      setCompare({ before, after });
+      if (benchKind(path) === "sheet") {
+        const readBytes = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).base64 ?? null : null);
+        const [before, after] = await Promise.all([readBytes(previous.after), readBytes(latest.after)]);
+        setCompare({ before: "", after: "", sheet: diffWorkbookBase64(before, after) });
+      } else {
+        const read = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).text ?? "（二进制内容）" : "（该版本之后文件不存在）");
+        const before = await read(previous.after);
+        const after = await read(latest.after);
+        setCompare({ before, after });
+      }
     } catch (error) {
       onToast(`对比失败：${friendlyError(error)}`);
     } finally {
@@ -256,7 +265,7 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
         )}
         {view === "edit" ? null : (
           <>
-            {isTextKind(kind) && !gone && (
+            {(isTextKind(kind) || (kind === "sheet" && isSheetEditable(path))) && !gone && (
               <button type="button" className="bench-btn" onClick={() => setView("edit")} aria-label="编辑"><Pencil size={14} /> 编辑</button>
             )}
             {!gone && <button type="button" className="bench-icon" onClick={() => void openDefault()} aria-label="用默认应用打开" data-tip="用默认应用打开"><ExternalLink size={15} /></button>}
@@ -310,12 +319,14 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
             <span>与上一版对比</span>
             <button type="button" className="bench-icon" aria-label="关闭对比" onClick={() => setCompare(null)}>×</button>
           </div>
-          <DiffBlock before={compare.before} after={compare.after} />
+          {compare.sheet ? <SheetDiff result={compare.sheet} /> : <DiffBlock before={compare.before} after={compare.after} />}
         </div>
       )}
       <div className="bench-viewer__body">
         {view === "edit" ? (
-          <ArtifactEditor path={path} sessionId={sessionId} onClose={() => setView("preview")} onSaved={onChanged} onToast={onToast} />
+          kind === "sheet" && isSheetEditable(path)
+            ? <SheetEditor path={path} sessionId={sessionId} version={version} onClose={() => setView("preview")} onSaved={onChanged} onToast={onToast} onAskEdit={onAskEdit} />
+            : <ArtifactEditor path={path} sessionId={sessionId} onClose={() => setView("preview")} onSaved={onChanged} onToast={onToast} />
         ) : view === "versions" ? (
           <VersionList path={path} sessionId={sessionId} onBack={() => setView("preview")} onRestored={onChanged} onToast={onToast} />
         ) : gone ? (
@@ -338,6 +349,9 @@ export function ArtifactViewer({ path, sessionId, info, version, cwd, onChanged,
             onSelectText={isTextKind(kind) ? setSelected : undefined}
             picker={kind === "html" && pickMode}
             onSelectElement={kind === "html" ? (info) => setElementTarget({ path, selector: info.selector, label: info.label, text: info.text }) : undefined}
+            sessionId={sessionId}
+            onSaved={onChanged}
+            onToast={onToast}
           />
         )}
       </div>
@@ -422,23 +436,35 @@ function VersionList({ path, sessionId, onBack, onRestored, onToast }: { path: s
   // 任意两版对比 (U2.2): pick two records, diff their "after" content.
   const [compare, setCompare] = useState<string[]>([]);
   const [compareDiff, setCompareDiff] = useState<{ before: string; after: string } | null>(null);
+  // 表格版本用单元格级差异（OF-5）。
+  const [sheetDiff, setSheetDiff] = useState<SheetDiffResult | null>(null);
+  const [sheetCompare, setSheetCompare] = useState<SheetDiffResult | null>(null);
+  const isSheet = benchKind(path) === "sheet";
   const load = useCallback(() => {
     checkpointList(sessionId, path).then((list) => setRecords([...list].sort((a, b) => b.at - a.at)), () => setRecords([]));
   }, [sessionId, path]);
   useEffect(load, [load]);
 
   useEffect(() => {
-    if (compare.length !== 2 || !records) { setCompareDiff(null); return; }
+    if (compare.length !== 2 || !records) { setCompareDiff(null); setSheetCompare(null); return; }
     let alive = true;
     const picked = records.filter((record) => compare.includes(record.id)).sort((a, b) => a.at - b.at);
     if (picked.length !== 2) return;
+    if (isSheet) {
+      const readBytes = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).base64 ?? null : null);
+      Promise.all([readBytes(picked[0].after), readBytes(picked[1].after)]).then(
+        ([before, after]) => { if (alive) { setSheetCompare(diffWorkbookBase64(before, after)); setCompareDiff(null); } },
+        (e) => { if (alive) { setSheetCompare(null); onToast(`对比失败：${friendlyError(e)}`); } },
+      );
+      return () => { alive = false; };
+    }
     const read = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).text ?? "（二进制内容）" : "（该版本之后文件不存在）");
     Promise.all([read(picked[0].after), read(picked[1].after)]).then(
-      ([before, after]) => { if (alive) setCompareDiff({ before, after }); },
+      ([before, after]) => { if (alive) { setCompareDiff({ before, after }); setSheetCompare(null); } },
       (e) => { if (alive) { setCompareDiff(null); onToast(`对比失败：${friendlyError(e)}`); } },
     );
     return () => { alive = false; };
-  }, [compare, records, sessionId, onToast]);
+  }, [compare, records, sessionId, onToast, isSheet]);
 
   const toggleCompare = (record: CheckpointRecord) => {
     setCompare((current) => current.includes(record.id)
@@ -450,8 +476,13 @@ function VersionList({ path, sessionId, onBack, onRestored, onToast }: { path: s
     if (open === record.id) { setOpen(null); return; }
     setOpen(record.id);
     setDiff(null);
+    setSheetDiff(null);
     const read = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).text ?? "（二进制内容）" : "");
-    try { setDiff({ before: await read(record.before), after: await read(record.after) }); } catch (e) { onToast(`读取版本失败：${friendlyError(e)}`); }
+    const readBytes = async (hash: string | null) => (hash ? (await checkpointRead(sessionId, hash)).base64 ?? null : null);
+    try {
+      if (isSheet) setSheetDiff(diffWorkbookBase64(await readBytes(record.before), await readBytes(record.after)));
+      else setDiff({ before: await read(record.before), after: await read(record.after) });
+    } catch (e) { onToast(`读取版本失败：${friendlyError(e)}`); }
   };
   const restore = async (record: CheckpointRecord) => {
     const undo = record.source === "restore";
@@ -476,7 +507,7 @@ function VersionList({ path, sessionId, onBack, onRestored, onToast }: { path: s
           <button type="button" className="bench-btn bench-btn--ghost" onClick={() => setCompare([])}>清除</button>
         </div>
       )}
-      {compareDiff && <DiffBlock before={compareDiff.before} after={compareDiff.after} />}
+      {sheetCompare ? <SheetDiff result={sheetCompare} /> : compareDiff && <DiffBlock before={compareDiff.before} after={compareDiff.after} />}
       {!records ? <div className="bench-skeleton"><span /><span /></div> : records.length === 0 ? (
         <div className="bench-empty"><div className="bench-empty__title">还没有版本记录</div><div className="bench-empty__hint">Buddy 修改文件或你在这里保存时，会自动留存修改前的内容。</div></div>
       ) : (
@@ -500,7 +531,9 @@ function VersionList({ path, sessionId, onBack, onRestored, onToast }: { path: s
                   <button type="button" className="bench-btn" onClick={() => void restore(r)}>{r.source === "restore" ? "撤销这次还原" : "还原到此前"}</button>
                 )}
               </div>
-              {open === r.id && (diff ? <DiffBlock before={diff.before} after={diff.after} /> : <div className="bench-skeleton"><span /></div>)}
+              {open === r.id && (isSheet
+                ? sheetDiff ? <SheetDiff result={sheetDiff} /> : <div className="bench-skeleton"><span /></div>
+                : diff ? <DiffBlock before={diff.before} after={diff.after} /> : <div className="bench-skeleton"><span /></div>)}
             </li>
           ))}
         </ol>

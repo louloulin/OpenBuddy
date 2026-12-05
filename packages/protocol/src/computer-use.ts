@@ -110,6 +110,22 @@ function validateBatch(entries: unknown): void {
   }
 }
 
+/**
+ * 原生批处理只认 `ref_id`。模型面允许写更短的 `ref`，这里统一改成原生字段，
+ * 既保持与单条命令一致的写法，也避免整批在原生校验处被拒。
+ */
+function normalizeBatchEntries(entries: unknown[]): unknown[] {
+  return entries.map((entry) => {
+    if (!isRecord(entry) || !isRecord(entry.args) || !('ref' in entry.args)) return entry;
+    const args = { ...entry.args };
+    if ('ref_id' in args) throw new ComputerUseInputError('Batch entry args cannot set both ref and ref_id');
+    if (typeof args.ref !== 'string') throw new ComputerUseInputError('Batch entry ref must be a string');
+    args.ref_id = args.ref;
+    delete args.ref;
+    return { ...entry, args };
+  });
+}
+
 /** 模型侧入参校验：未知字段、未知命令、宿主参数、NUL、超长参数与输出路径一律拒绝。 */
 export function parseComputerUseInput(value: unknown): ComputerUseInput {
   if (!isRecord(value) || typeof value.command !== 'string') {
@@ -139,8 +155,9 @@ export function parseComputerUseInput(value: unknown): ComputerUseInput {
     let entries: unknown;
     try { entries = JSON.parse(index === undefined ? '' : args[index]!); } catch { throw new ComputerUseInputError('batch requires a JSON array of native command objects'); }
     validateBatch(entries);
+    args[index!] = JSON.stringify(normalizeBatchEntries(entries as unknown[]));
   }
-  return { command: value.command, ...(value.args !== undefined ? { args: [...args] } : {}) };
+  return { command: value.command, ...(value.args !== undefined ? { args } : {}) };
 }
 
 export interface ComputerUseTarget {
@@ -180,7 +197,7 @@ export function computerUseTarget(input: ComputerUseInput): ComputerUseTarget {
   return target;
 }
 
-/** 批处理条目各自的目标；条目用原生参数名（`app` / `window_id` / 第一个位置参数 `ref`）。 */
+/** 批处理条目各自的目标；条目用原生参数名（`app` / `window_id` / `ref_id`）。 */
 export function computerUseBatchTargets(input: ComputerUseInput): Array<{ command: string; target: ComputerUseTarget }> {
   const args = input.args ?? [];
   const index = scanArgs(args).positionals[0];
@@ -190,7 +207,7 @@ export function computerUseBatchTargets(input: ComputerUseInput): Array<{ comman
     const target: ComputerUseTarget = {};
     if (typeof entryArgs.app === 'string') target.app = entryArgs.app;
     if (typeof entryArgs.window_id === 'string') target.windowId = entryArgs.window_id;
-    const candidate = typeof entryArgs.ref === 'string' ? entryArgs.ref : undefined;
+    const candidate = typeof entryArgs.ref_id === 'string' ? entryArgs.ref_id : typeof entryArgs.ref === 'string' ? entryArgs.ref : undefined;
     if (candidate !== undefined) {
       if (/^@[A-Za-z0-9_-]+:e\d+$/.test(candidate)) target.ref = candidate;
       else target.invalidRef = candidate;

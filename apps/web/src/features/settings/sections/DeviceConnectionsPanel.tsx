@@ -9,6 +9,10 @@ import { useCallback, useEffect, useState } from "react";
 import { MonitorSmartphone, RefreshCw, ShieldQuestion, Smartphone } from "@/shared/icons/lucide";
 import { hostStats, type HostStats } from "@openbuddy/client/api/host";
 import {
+  browserUseInstallHost,
+  browserUseSetEnabled,
+  browserUseStatus,
+  browserUseStop,
   computerUseListApps,
   computerUseRequestAccess,
   computerUseSetEnabled,
@@ -16,6 +20,7 @@ import {
   computerUseStatus,
   computerUseStop,
   mobileDevicesList,
+  type BrowserUseStatus,
   type ComputerUseApp,
   type ComputerUseStatus,
   type MobileDevicesAnswer,
@@ -82,6 +87,23 @@ export function computerUseReason(status: ComputerUseStatus | null): string {
   }
 }
 
+/** 浏览器扩展状态徽标 (20261206 BR-7)：只描述用户能改变的事实。 */
+export function browserUseBadge(status: BrowserUseStatus | null): { label: string; tone: "default" | "success" | "warning" } {
+  if (!status) return { label: "不可用", tone: "default" };
+  if (!status.enabled) return { label: "未启用", tone: "default" };
+  if (!status.connected) return { label: "扩展未连接", tone: "warning" };
+  return { label: status.leasedTabs ? `已连接 · ${status.leasedTabs} 个标签页` : "已连接", tone: "success" };
+}
+
+/** 为什么浏览器能力还不可用；文案只指向用户能做的下一步。 */
+export function browserUseReason(status: BrowserUseStatus | null): string {
+  if (!status) return "当前宿主不提供浏览器操控。";
+  if (!status.enabled) return "默认关闭。开启后 AI 才能在你的 Chrome 里读页面并点击、输入；每次调用都在这台电脑上确认。";
+  if (status.connected) return "扩展已连接。AI 可以在你授权的标签页上读页面、点击与输入；页面上的叠加层随时可以叫停。";
+  if (!status.nativeHostInstalled || !status.nativeHostCurrent) return "还没有在本机登记扩展宿主。点「登记本机宿主」，然后到 chrome://extensions 加载已解压的扩展程序。";
+  return "宿主已登记，但扩展没有连上。确认 Chrome 正在运行，并且扩展已加载（加载后需要点一次扩展图标重连）。";
+}
+
 /** Switch to another settings section in the same window (no second settings window). */
 function openSection(section: string) {
   window.dispatchEvent(new CustomEvent("openbuddy:settings-section", { detail: { section } }));
@@ -91,9 +113,12 @@ export function DeviceConnectionsPanel() {
   const hasStats = useCapability("host_stats");
   const hasMobile = useCapability("mobile_pair_start");
   const hasComputerUse = useCapability("computer_use_status");
+  const hasBrowserUse = useCapability("browser_use_status");
   const [computer, setComputer] = useState<ComputerUseStatus | null>(null);
   const [computerApps, setComputerApps] = useState<ComputerUseApp[]>([]);
   const [computerBusy, setComputerBusy] = useState(false);
+  const [browserUse, setBrowserUse] = useState<BrowserUseStatus | null>(null);
+  const [browserBusy, setBrowserBusy] = useState(false);
   const [stats, setStats] = useState<HostStats | null>(null);
   const [mobile, setMobile] = useState<MobileDevicesAnswer | null>(null);
   const [connectors, setConnectors] = useState<McpServerEntry[]>([]);
@@ -115,13 +140,14 @@ export function DeviceConnectionsPanel() {
         setComputer(status);
         setComputerApps(status.enabled ? await computerUseListApps().catch(() => []) : []);
       }
+      if (hasBrowserUse) setBrowserUse(await browserUseStatus().catch(() => null));
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
       setBusy(false);
     }
-  }, [hasStats, hasMobile, hasComputerUse]);
+  }, [hasStats, hasMobile, hasComputerUse, hasBrowserUse]);
 
   const runComputer = useCallback(async (action: () => Promise<ComputerUseStatus>) => {
     setComputerBusy(true);
@@ -137,6 +163,18 @@ export function DeviceConnectionsPanel() {
     }
   }, []);
 
+  const runBrowserUse = useCallback(async (action: () => Promise<BrowserUseStatus>) => {
+    setBrowserBusy(true);
+    try {
+      setBrowserUse(await action());
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBrowserBusy(false);
+    }
+  }, []);
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -145,6 +183,7 @@ export function DeviceConnectionsPanel() {
   const browserBadge = connectorStatus(browser);
   const phones = activeDevices(mobile);
   const computerTone = computerUseBadge(computer);
+  const browserUseTone = browserUseBadge(browserUse);
   const grantedApps = new Set(computer?.grants ?? []);
   const visibleApps = computerApps.filter((app) => app.running || grantedApps.has(app.name.trim().toLowerCase()));
 
@@ -222,7 +261,7 @@ export function DeviceConnectionsPanel() {
       <SettingGroup title="浏览器与桌面操控">
         <SettingRow
           icon={<MonitorSmartphone size={16} />}
-          title="浏览器操控"
+          title="MCP 浏览器连接器"
           desc={
             browser
               ? `通过 ${browser.name} 打开页面、点击与截图；第一次调用仍需在审批卡里放行。`
@@ -230,6 +269,68 @@ export function DeviceConnectionsPanel() {
           }
           control={<Tag tone={browserBadge.tone}>{browserBadge.label}</Tag>}
         />
+        {hasBrowserUse ? (
+          <>
+            <SettingRow
+              icon={<ShieldQuestion size={16} />}
+              title="浏览器扩展（原生）"
+              desc={browserUseReason(browserUse)}
+              control={
+                <div className="device-connections__computer-actions">
+                  <Tag tone={browserUseTone.tone}>{browserUseTone.label}</Tag>
+                  {browserUse?.enabled ? (
+                    <Button size="sm" variant="ghost" loading={browserBusy} onClick={() => void runBrowserUse(() => browserUseSetEnabled(false))}>
+                      关闭
+                    </Button>
+                  ) : (
+                    <Button size="sm" loading={browserBusy} onClick={() => void runBrowserUse(() => browserUseSetEnabled(true))}>
+                      开启
+                    </Button>
+                  )}
+                </div>
+              }
+            />
+            <SettingRow
+              title="本机宿主"
+              desc={
+                browserUse?.nativeHostCurrent
+                  ? `已登记：${browserUse.nativeHostManifest}`
+                  : "还没有登记。点「登记本机宿主」写入 native messaging 清单与启动脚本。"
+              }
+              control={
+                <div className="device-connections__computer-actions">
+                  <Button size="sm" loading={browserBusy} onClick={() => void runBrowserUse(async () => {
+                    await browserUseInstallHost();
+                    return browserUseStatus();
+                  })}>
+                    登记本机宿主
+                  </Button>
+                  {browserUse?.leasedTabs ? (
+                    <Button size="sm" variant="ghost" onClick={() => void browserUseStop()}>
+                      停止控制
+                    </Button>
+                  ) : null}
+                </div>
+              }
+            />
+            <SettingRow
+              title="加载扩展"
+              desc={`在 chrome://extensions 打开开发者模式，用「加载已解压的扩展程序」选择：${browserUse?.extensionDirectory ?? "见设置页"}`}
+              control={
+                <Button size="sm" variant="ghost" loading={browserBusy} onClick={() => void load()}>
+                  刷新
+                </Button>
+              }
+            />
+          </>
+        ) : (
+          <SettingRow
+            icon={<ShieldQuestion size={16} />}
+            title="浏览器扩展（原生）"
+            desc="桌面版提供真实 Chrome 的扩展操控；当前宿主不提供。"
+            control={<Tag>不可用</Tag>}
+          />
+        )}
         {hasComputerUse ? (
           <>
             <SettingRow

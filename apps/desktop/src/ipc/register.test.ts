@@ -7,14 +7,14 @@ import { registerIpc } from './register.js';
 import type { BrowserWindow } from 'electron';
 
 const url = 'file:///app/dist/index.html';
-function setup(workspaces?: { grant(path: string): Promise<void>; allows(path: string): Promise<boolean> }, extra: Record<string, (payload: Record<string, unknown>) => unknown> = {}) {
+function setup(workspaces?: { grant(path: string): Promise<void>; allows(path: string): Promise<boolean> }, extra: Record<string, (payload: Record<string, unknown>) => unknown> = {}, options: Parameters<typeof registerIpc>[4] = {}) {
   const mainFrame = { url };
   const webContents = { mainFrame };
   const window = { webContents, isDestroyed: () => false } as unknown as BrowserWindow;
   const send = vi.fn(() => 'ok');
   const capabilities = Object.fromEntries(['agent_get_model_state', 'agent_set_model', 'agent_set_thinking_level', 'agent_resolve_ui', 'agent_resolve_question', 'agent_steer', 'agent_follow_up', 'agent_get_queue', 'agent_clear_queue', 'agent_fork_session', 'agent_extensions_list', 'agent_extensions_add', 'agent_extensions_remove', 'agent_extensions_set_enabled'].map(command => [command, (payload: Record<string, unknown>) => payload]));
-  const unregister = registerIpc(() => [window], { ...capabilities, agent_send: send, agent_init: send, ...extra }, url, workspaces);
-  const dispatch = mocks.handle.mock.calls[0][1];
+  const unregister = registerIpc(() => [window], { ...capabilities, agent_send: send, agent_init: send, ...extra }, url, workspaces, options);
+  const dispatch = mocks.handle.mock.calls.filter(call => call[0] === 'openbuddy:invoke').at(-1)![1];
   return { dispatch, send, unregister, event: { sender: webContents, senderFrame: mainFrame } };
 }
 beforeEach(() => vi.clearAllMocks());
@@ -88,6 +88,21 @@ describe('Electron IPC dispatch', () => {
     await expect(nativeGrant({ ...event, senderFrame: { url } }, '/private/key')).rejects.toThrow('untrusted_sender');
     await expect(dispatch(event, 'agent_send', { text: 'read', attachments: [{ path: '/private/key' }] })).rejects.toThrow('file_not_authorized');
     await expect(dispatch(event, 'agent_extensions_add', { path: '/private/plugin.ts' })).rejects.toThrow('extension_path_not_authorized');
+  });
+  it('ends the computer-use native session when its OpenBuddy session is deleted', async () => {
+    const endSession = vi.fn(async () => undefined);
+    const del = vi.fn(async () => true);
+    const fail = vi.fn(async () => { throw new Error('native unavailable'); });
+    const opts = { computerUse: { endSession } } as unknown as Parameters<typeof registerIpc>[4];
+    const { dispatch, event } = setup(undefined, { agent_delete_session: del }, opts);
+    await expect(dispatch(event, 'agent_delete_session', { sessionId: 's1' })).resolves.toBe(true);
+    expect(del).toHaveBeenCalledWith({ sessionId: 's1' });
+    expect(endSession).toHaveBeenCalledWith('s1');
+
+    // Cleanup is best-effort: the session is already gone, so a native failure must not report the
+    // delete as failed.
+    const { dispatch: failing, event: failingEvent } = setup(undefined, { agent_delete_session: del }, { computerUse: { endSession: fail } } as unknown as Parameters<typeof registerIpc>[4]);
+    await expect(failing(failingEvent, 'agent_delete_session', { sessionId: 's2' })).resolves.toBe(true);
   });
   it('consumes a save dialog grant once before an export can write', async () => {
     const { dispatch, event } = setup();

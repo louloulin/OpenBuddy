@@ -47,7 +47,7 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     if (!['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(String(value))) throw new Error(`invalid_payload: ${key}`);
   };
   if (command === 'agent_compact') string('instructions', 4000, true);
-  if (['artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'deck_export', 'agent_export_html', 'agent_set_mode', 'agent_abort_retry'].includes(command)) string('sessionId', 256);
+  if (['artifacts_list', 'checkpoint_list', 'checkpoint_read', 'checkpoint_restore', 'turn_revert', 'artifact_save', 'artifact_edit_cells', 'artifact_edit_docx', 'deck_export', 'agent_export_html', 'agent_set_mode', 'agent_abort_retry'].includes(command)) string('sessionId', 256);
   if (command === 'checkpoint_list') string('path', 4096, true);
   if (command === 'checkpoint_read') { string('hash', 64); if (!/^[a-f0-9]{64}$/.test(String(payload.hash))) throw new Error('invalid_payload: hash'); }
   if (command === 'checkpoint_restore') {
@@ -64,6 +64,38 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     string('path', 4096);
     if (typeof payload.content !== 'string' || payload.content.length > 8 * 1024 * 1024) throw new Error('invalid_payload: content');
     if (payload.origin !== undefined && payload.origin !== 'apply' && payload.origin !== 'user') throw new Error('invalid_payload: origin');
+  }
+  if (command === 'artifact_edit_cells') {
+    string('path', 4096);
+    string('sheet', 255);
+    const edits = payload.edits;
+    if (!Array.isArray(edits) || !edits.length || edits.length > 500) throw new Error('invalid_payload: edits');
+    for (const edit of edits) {
+      if (!edit || typeof edit !== 'object') throw new Error('invalid_payload: edits');
+      const { ref, value } = edit as { ref?: unknown; value?: unknown };
+      if (typeof ref !== 'string' || !/^[A-Z]{1,3}[1-9][0-9]{0,6}$/.test(ref)) throw new Error('invalid_payload: edits.ref');
+      const ok = value === null || typeof value === 'boolean'
+        || (typeof value === 'number' && Number.isFinite(value))
+        || (typeof value === 'string' && value.length <= 32767);
+      if (!ok) throw new Error('invalid_payload: edits.value');
+    }
+    if (payload.expectedHash !== undefined && payload.expectedHash !== null && !/^[a-f0-9]{64}$/.test(String(payload.expectedHash))) throw new Error('invalid_payload: expectedHash');
+  }
+  if (command === 'artifact_edit_docx') {
+    string('path', 4096);
+    const edits = payload.edits;
+    if (!Array.isArray(edits) || !edits.length || edits.length > 100) throw new Error('invalid_payload: edits');
+    for (const edit of edits) {
+      if (!edit || typeof edit !== 'object') throw new Error('invalid_payload: edits');
+      const { paragraph, text } = edit as { paragraph?: unknown; text?: unknown };
+      if (!Number.isInteger(paragraph) || (paragraph as number) < 0 || (paragraph as number) > 1_000_000) throw new Error('invalid_payload: edits.paragraph');
+      if (typeof text !== 'string' || text.length > 20_000 || text.includes('\u0000')) throw new Error('invalid_payload: edits.text');
+    }
+    if (payload.expectedHash !== undefined && payload.expectedHash !== null && !/^[a-f0-9]{64}$/.test(String(payload.expectedHash))) throw new Error('invalid_payload: expectedHash');
+  }
+  if (command === 'office_preview_docx') {
+    // 20261206 OF-3: 只读预览，只接受一个文件路径。
+    string('path', 4096);
   }
   if (command === 'deck_export') {
     string('path', 4096);
@@ -99,6 +131,7 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   if (command === 'tray_set' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   // 电脑操控 (20261204-cu)：只接受开关、授权与停止，执行本身不经过 IPC。
   if (command === 'computer_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
+  if (command === 'browser_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   if (command === 'computer_use_set_grant') {
     if (typeof payload.app !== 'string' || payload.app.length === 0 || payload.app.length > 200) throw new Error('invalid_payload: app');
     if (typeof payload.granted !== 'boolean') throw new Error('invalid_payload: granted');

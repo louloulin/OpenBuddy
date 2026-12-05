@@ -4,6 +4,7 @@ import type { PluginService } from "@openbuddy/services/plugins/service";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type { Emit, HostShell, SafeStorage } from "@openbuddy/kernel";
 import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
+import type { BrowserUsePort } from "@openbuddy/protocol/browser-use";
 export interface EngineOptions {
   userDataDir: string;
   emit: Emit;
@@ -20,6 +21,8 @@ export interface EngineOptions {
   extensionFactories?: ExtensionFactory[];
   /** 电脑操控 (20261204-cu)：桌面宿主注入的原生端口；其它宿主不提供。 */
   computerUse?: ComputerUsePort;
+  /** 浏览器操控 (20261206 BR-2)：桌面宿主注入的扩展桥端口；其它宿主不提供。 */
+  browserUse?: BrowserUsePort;
   /** App version for the update check (desktop: `app.getVersion()`). */
   appVersion?: string;
   /**

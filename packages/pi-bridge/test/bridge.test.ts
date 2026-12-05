@@ -41,6 +41,7 @@ describe('scopes', () => {
     expect(isAllowedCommand('window_minimize')).toBe(false)
     expect(isAllowedCommand('dialog_open')).toBe(false)
     expect(isAllowedCommand('write_text_file')).toBe(false)
+    expect(isAllowedCommand('artifact_edit_cells')).toBe(false)
   })
 
   test('computer use stays on the machine that owns the desktop (20261204-cu)', () => {

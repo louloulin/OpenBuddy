@@ -60,8 +60,14 @@ export type ComputerUseDeps = {
   log?: (event: string, data: Record<string, unknown>) => void;
 };
 
-/** 不需要目标的命令：发现类与纯等待。 */
-const UNTARGETED_COMMANDS = new Set(['list-apps', 'list-displays', 'wait']);
+/** 不需要目标的命令：只列出本机应用与外接显示器，不读取任何应用的界面内容。 */
+const UNTARGETED_COMMANDS = new Set(['list-apps', 'list-displays']);
+/**
+ * 只有纯计时的 `wait <ms>` 可以不指定目标。`wait --text` / `--menu` / `--element`
+ * 会观察界面，必须像其它读取一样先声明并授权目标应用。
+ */
+const allowsUntargeted = (command: string, args: readonly string[]): boolean =>
+  UNTARGETED_COMMANDS.has(command) || (command === 'wait' && args.length <= 1 && args.every((arg) => /^\d+$/.test(arg)));
 const actCommands = new Set<string>(COMPUTER_USE_ACT_COMMANDS);
 const normalize = (app: string) => app.trim().toLowerCase();
 
@@ -89,8 +95,26 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
   /** 每个 OpenBuddy 会话里已观察到的快照与窗口归属。 */
   const snapshots = new Map<string, Map<string, { app: string; windowId?: string }>>();
   const windows = new Map<string, Map<string, string>>();
+  /** 已经实际派发过（因此可能已有原生会话）的 OpenBuddy 会话，以及每个应用被哪些会话用过。 */
+  const dispatched = new Set<string>();
+  const sessionsByApp = new Map<string, Set<string>>();
   let active: { sessionId: string; apps: Set<string>; controller: AbortController } | undefined;
   let disposed = false;
+
+  /** 释放一个 OpenBuddy 会话的原生会话、覆盖层与全部归属；不存在时是空操作。 */
+  const endNativeSession = async (sessionId: string): Promise<void> => {
+    snapshots.delete(sessionId);
+    windows.delete(sessionId);
+    dispatched.delete(sessionId);
+    for (const [app, ids] of sessionsByApp) {
+      ids.delete(sessionId);
+      if (ids.size === 0) sessionsByApp.delete(app);
+    }
+    await deps.bridge.endSession(sessionId);
+  };
+  const releaseSessions = async (sessionIds: Iterable<string>): Promise<void> => {
+    for (const sessionId of [...sessionIds]) await endNativeSession(sessionId).catch(() => undefined);
+  };
 
   const status = async (): Promise<ComputerUseStatus> => {
     const native = await deps.bridge.status();
@@ -108,29 +132,59 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     };
   };
 
-  const remember = (sessionId: string, input: ComputerUseInput, result: ComputerUseResult): void => {
-    const envelope = envelopeOf(result);
-    const data = envelope?.ok === true && typeof envelope.data === 'object' && envelope.data ? (envelope.data as Record<string, unknown>) : undefined;
-    if (!data) return;
-    if (input.command === 'snapshot' && typeof data.snapshot_id === 'string' && typeof data.app === 'string') {
-      const window = typeof data.window === 'object' && data.window ? (data.window as Record<string, unknown>) : undefined;
+  /**
+   * 记住一次成功结果里的目标归属。原生 `list-windows` 的 `data` 是窗口数组（不是 `{windows}`），
+   * 快照的 `data` 是对象，`find` 用 `data.snapshot_id` 给出新的 ref 命名空间；
+   * 批处理把逐项结果放在 `data.results` 里，同样逐项记录。
+   */
+  const rememberEntry = (sessionId: string, command: string, data: unknown, apps: Array<string | undefined>): void => {
+    if (data === null || typeof data !== 'object') return;
+    if (command === 'snapshot' && !Array.isArray(data)) {
+      const entry = data as Record<string, unknown>;
+      if (typeof entry.snapshot_id !== 'string' || typeof entry.app !== 'string') return;
+      const window = typeof entry.window === 'object' && entry.window ? (entry.window as Record<string, unknown>) : undefined;
       const perSession = snapshots.get(sessionId) ?? new Map<string, { app: string; windowId?: string }>();
-      perSession.set(data.snapshot_id, { app: data.app, ...(typeof window?.id === 'string' ? { windowId: window.id } : {}) });
+      perSession.set(entry.snapshot_id, { app: apps[0] ?? entry.app, ...(typeof window?.id === 'string' ? { windowId: window.id } : {}) });
       snapshots.set(sessionId, perSession);
+      return;
     }
-    if (input.command === 'list-windows' && Array.isArray(data.windows)) {
+    // `find` mints its own snapshot namespace; the result carries no app, so use the call's target.
+    if (command === 'find' && !Array.isArray(data)) {
+      const entry = data as Record<string, unknown>;
+      if (typeof entry.snapshot_id !== 'string' || apps[0] === undefined) return;
+      const perSession = snapshots.get(sessionId) ?? new Map<string, { app: string; windowId?: string }>();
+      perSession.set(entry.snapshot_id, { app: apps[0] });
+      snapshots.set(sessionId, perSession);
+      return;
+    }
+    if (command === 'list-windows' && Array.isArray(data)) {
       const perSession = windows.get(sessionId) ?? new Map<string, string>();
-      for (const entry of data.windows) {
-        if (entry && typeof entry === 'object' && typeof (entry as Record<string, unknown>).id === 'string' && typeof (entry as Record<string, unknown>).app === 'string') {
-          perSession.set(String((entry as Record<string, unknown>).id), String((entry as Record<string, unknown>).app));
+      for (const window of data) {
+        if (window !== null && typeof window === 'object' && typeof (window as Record<string, unknown>).id === 'string' && typeof (window as Record<string, unknown>).app_name === 'string') {
+          perSession.set(String((window as Record<string, unknown>).id), apps[0] ?? String((window as Record<string, unknown>).app_name));
         }
       }
       windows.set(sessionId, perSession);
+      return;
+    }
+    if (command === 'batch' && !Array.isArray(data) && Array.isArray((data as Record<string, unknown>).results)) {
+      const results = (data as Record<string, unknown>).results as unknown[];
+      results.forEach((nested, index) => {
+        if (nested !== null && typeof nested === 'object' && typeof (nested as Record<string, unknown>).command === 'string' && (nested as Record<string, unknown>).ok === true) {
+          rememberEntry(sessionId, String((nested as Record<string, unknown>).command), (nested as Record<string, unknown>).data, apps.slice(index, index + 1));
+        }
+      });
     }
   };
 
+  const remember = (sessionId: string, input: ComputerUseInput, result: ComputerUseResult, resolvedApps: Array<string | undefined>): void => {
+    const envelope = envelopeOf(result);
+    if (envelope?.ok !== true) return;
+    rememberEntry(sessionId, input.command, envelope.data, resolvedApps);
+  };
+
   /** 解析一次调用（批处理逐项）声明的目标应用；无法解析时抛出带原因的输入错误。 */
-  const resolveApp = (sessionId: string, command: string, target: ComputerUseTarget): string | undefined => {
+  const resolveApp = (sessionId: string, command: string, target: ComputerUseTarget, allowUntargeted: boolean): string | undefined => {
     if (target.invalidRef !== undefined) {
       throw new ComputerUseInputError(`"${target.invalidRef}" is not a qualified ref. Copy a ref such as @s8f3k2p9:e8 from the latest snapshot.`);
     }
@@ -146,8 +200,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       if (!known) throw new ComputerUseInputError(`Window ${target.windowId} is unknown to this session. Pass --app as well or list windows first.`);
       return known;
     }
-    if (UNTARGETED_COMMANDS.has(command)) return undefined;
-    throw new ComputerUseInputError('Every targeted command needs --app, --window-id or a qualified ref from a snapshot of this session.');
+    if (allowUntargeted) return undefined;
+    throw new ComputerUseInputError('Every command that reads or acts on an app needs --app, --window-id or a qualified ref from a snapshot of this session.');
   };
 
   return {
@@ -155,7 +209,11 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     status,
     async setEnabled(enabled) {
       deps.store.write({ ...state(), enabled });
-      if (!enabled) active?.controller.abort();
+      if (!enabled) {
+        active?.controller.abort();
+        // 关闭时结束所有原生会话，避免覆盖层或会话残留在屏幕上。
+        await releaseSessions(dispatched);
+      }
       log('set-enabled', { enabled });
       return status();
     },
@@ -166,7 +224,11 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       if (granted) grants.add(name);
       else grants.delete(name);
       deps.store.write({ ...state(), grants: [...grants].sort() });
-      if (!granted && active?.apps.has(name)) active.controller.abort();
+      if (!granted) {
+        if (active?.apps.has(name)) active.controller.abort();
+        // 撤销应用授权时，用过该应用的原生会话连同其 ref 一起失效。
+        await releaseSessions(sessionsByApp.get(name) ?? []);
+      }
       log('set-grant', { app: name, granted });
       return status();
     },
@@ -202,8 +264,10 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       if (active !== undefined) return failure('ACTION_FAILED', 'Another Computer Use call is still running. Wait for it or stop it first.');
       let apps: Array<string | undefined>;
       try {
+        const single = parsed.command === 'batch' ? undefined : parsed.args ?? [];
         const targets = parsed.command === 'batch' ? computerUseBatchTargets(parsed) : [{ command: parsed.command, target: computerUseTarget(parsed) }];
-        apps = targets.map((entry) => resolveApp(context.sessionId, entry.command, entry.target));
+        // 批处理条目没有独立的参数数组可供推断纯计时等待，只有发现类命令可以不指定目标。
+        apps = targets.map((entry) => resolveApp(context.sessionId, entry.command, entry.target, parsed.command === 'batch' ? UNTARGETED_COMMANDS.has(entry.command) : allowsUntargeted(entry.command, single ?? [])));
       } catch (error) {
         return failure('INVALID_ARGS', error instanceof Error ? error.message : String(error));
       }
@@ -224,8 +288,16 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
           log('declined', { sessionId: context.sessionId, command: parsed.command });
           return failure('POLICY_DENIED', 'The user declined this Computer Use call.');
         }
+        // 从这里开始原生侧会创建会话；记住归属，关闭或撤销时据此释放。
+        dispatched.add(context.sessionId);
+        for (const app of targetApps) {
+          const key = normalize(app);
+          const ids = sessionsByApp.get(key) ?? new Set<string>();
+          ids.add(context.sessionId);
+          sessionsByApp.set(key, ids);
+        }
         const result = await deps.bridge.execute(parsed, context.sessionId, signal).catch((error: unknown) => failure('ACTION_FAILED', error instanceof Error ? error.message : String(error), 'delivery_uncertain'));
-        if (!signal.aborted) remember(context.sessionId, parsed, result);
+        if (!signal.aborted) remember(context.sessionId, parsed, result, apps);
         log('executed', { sessionId: context.sessionId, toolCallId: context.toolCallId, command: parsed.command, apps: targetApps, isError: result.isError === true, durationMs: Date.now() - startedAt });
         return result;
       } finally {
@@ -234,15 +306,15 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     },
     async endSession(sessionId) {
       if (active?.sessionId === sessionId) active.controller.abort();
-      snapshots.delete(sessionId);
-      windows.delete(sessionId);
-      await deps.bridge.endSession(sessionId);
+      await endNativeSession(sessionId);
     },
     async dispose() {
       disposed = true;
       active?.controller.abort();
       snapshots.clear();
       windows.clear();
+      dispatched.clear();
+      sessionsByApp.clear();
       await deps.bridge.shutdown();
     },
   };

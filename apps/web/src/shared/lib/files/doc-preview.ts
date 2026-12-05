@@ -180,15 +180,55 @@ export function extractPptxFromZip(zip: ZipReader): PptxExtract | null {
   return extractPptxSlides(slideXmls);
 }
 
+/** 工作簿里的一张表:真实显示名与 zip 内路径。 */
+export interface WorkbookSheet {
+  name: string;
+  path: string;
+}
+
+/**
+ * 从 workbook.xml + 关系表解析每张表的真实显示名与 zip 路径。
+ * OOXML 的 `<sheet name="Sales" r:id="rId1"/>` 由 rels 映射到 worksheets/sheetN.xml;
+ * 解析失败(缺部件/结构异常)返回空数组,调用方退回按文件名推断。
+ */
+export function extractWorkbookSheets(workbookXml: string, relsXml: string): WorkbookSheet[] {
+  const rels = new Map<string, string>();
+  for (const m of relsXml.matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = /\bId="([^"]+)"/.exec(m[0])?.[1];
+    const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
+    if (id && target) rels.set(id, target);
+  }
+  const out: WorkbookSheet[] = [];
+  for (const m of workbookXml.matchAll(/<sheet\b[^>]*>/g)) {
+    const name = /\bname="([^"]*)"/.exec(m[0])?.[1];
+    const rid = /\br:id="([^"]+)"/.exec(m[0])?.[1];
+    if (!name || !rid) continue;
+    const target = rels.get(rid);
+    if (!target) continue;
+    // Target 相对 xl/ 目录,少数写入器会带前导 `/`。
+    const path = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\//, "")}`;
+    out.push({ name: decodeXml(name), path });
+  }
+  return out;
+}
+
 /** 高层:从 ZipReader 提取 xlsx(读 xl/worksheets/sheetN.xml + 共享字符串)。 */
 export function extractSheetFromZip(zip: ZipReader): SheetExtract | null {
   const ssXml = zip.readText("xl/sharedStrings.xml");
   const shared = ssXml ? extractSharedStrings(ssXml) : [];
-  const names = zip
-    .listEntries()
-    .filter((n) => /xl\/worksheets\/sheet\d+\.xml$/i.test(n));
-  if (names.length === 0) return null;
-  const sheetXmls = names.map((name) => ({ name: sheetNameFromPath(name), xml: zip.readText(name) ?? "" }));
+  const bookXml = zip.readText("xl/workbook.xml");
+  const relsXml = zip.readText("xl/_rels/workbook.xml.rels");
+  const files = zip.listEntries().filter((n) => /xl\/worksheets\/sheet\d+\.xml$/i.test(n));
+  if (files.length === 0) return null;
+  // 工作簿顺序优先(显示名也取真实名);未被引用的 worksheet 追加在后。
+  const named = bookXml && relsXml ? extractWorkbookSheets(bookXml, relsXml) : [];
+  const ordered = [
+    ...named.map((s) => ({ name: s.name, path: s.path })).filter((s) => files.includes(s.path)),
+    ...files
+      .filter((path) => !named.some((s) => s.path === path))
+      .map((path) => ({ name: sheetNameFromPath(path), path })),
+  ];
+  const sheetXmls = ordered.map((s) => ({ name: s.name, xml: zip.readText(s.path) ?? "" }));
   return extractSheets(sheetXmls, shared);
 }
 

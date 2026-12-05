@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, readdir, rm, stat, writeFile, utimes } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile, utimes } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 
@@ -101,11 +101,14 @@ export class CheckpointStore {
     return path ? index.filter((r) => r.path === path) : [...index];
   }
 
-  async read(sessionId: string, hash: string): Promise<{ text?: string; binary: boolean; size: number }> {
+  async read(sessionId: string, hash: string): Promise<{ text?: string; base64?: string; binary: boolean; size: number }> {
     if (!/^[a-f0-9]{64}$/.test(hash)) throw Error("invalid_payload: hash");
     const bytes = await readFile(join(this.dir(sessionId), "blobs", hash));
     const binary = bytes.subarray(0, 8000).includes(0);
-    return binary ? { binary, size: bytes.length } : { text: bytes.toString("utf8"), binary, size: bytes.length };
+    // 二进制快照供工作台做单元格级差异预览；超过 8 MB 不内联，避免一次 IPC 传回整包。
+    return binary
+      ? { binary, size: bytes.length, ...(bytes.length <= 8 * 1024 * 1024 ? { base64: bytes.toString("base64") } : {}) }
+      : { text: bytes.toString("utf8"), binary, size: bytes.length };
   }
 
   /** User edit from the panel: snapshot, write, snapshot. */
@@ -115,6 +118,47 @@ export class CheckpointStore {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, content, "utf8");
     await this.finish(id);
+  }
+
+  /**
+   * Binary edit from the panel (20261206 OF-2): refuse when the file changed since it was
+   * read, snapshot, then replace atomically in the same directory.
+   */
+  userSaveBytes(sessionId: string, path: string, bytes: Uint8Array, expectedHash?: string): Promise<void> {
+    return this.saveBytes(sessionId, path, bytes, { expectedHash, source: "user" });
+  }
+
+  /**
+   * Binary save shared by panel edits and the model's `ob_xlsx_edit` tool (OF-5). A tool save is
+   * recorded under its `toolCallId`, so turn rewind and the artifact diff see it like any other
+   * tool write; a panel save keeps the standalone `user:` id.
+   */
+  async saveBytes(
+    sessionId: string,
+    path: string,
+    bytes: Uint8Array,
+    opts: { expectedHash?: string; source?: "user" | "tool"; toolCallId?: string } = {},
+  ): Promise<void> {
+    const { expectedHash, source = "user", toolCallId } = opts;
+    if (expectedHash) {
+      const now = await this.capture(sessionId, path, false);
+      if (now.hash !== expectedHash) throw Error("stale_file: 文件已被外部修改，请重新加载后再保存");
+    }
+    const key = source === "tool" && toolCallId ? toolCallId : `${source}:${randomUUID()}`;
+    await this.begin(sessionId, toolCallId ?? key, path, source, key);
+    await mkdir(dirname(path), { recursive: true });
+    // 保留原文件权限（编辑器不应把 0600 的产物放宽成默认 umask）。
+    const mode = await stat(path).then((info) => info.mode & 0o777).catch(() => undefined);
+    const temp = join(dirname(path), `.${path.split(/[\\/]/).pop()}.${randomUUID()}.tmp`);
+    try {
+      await writeFile(temp, bytes, mode === undefined ? undefined : { mode });
+      await rename(temp, path);
+    } catch (error) {
+      await rm(temp, { force: true }).catch(() => {});
+      this.discard(key);
+      throw error;
+    }
+    await this.finish(key);
   }
 
   private persist(sessionId: string): Promise<void> {

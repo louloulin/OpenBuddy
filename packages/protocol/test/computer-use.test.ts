@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   COMPUTER_USE_MODEL_COMMANDS,
+  computerUseBatchTargets,
   computerUseTarget,
   parseComputerUseInput,
 } from '../src/computer-use';
@@ -27,6 +28,18 @@ describe('computer use protocol', () => {
     expect(() => parseComputerUseInput({ command: 'click', args: 'not-an-array' })).toThrow(/array/);
     expect(() => parseComputerUseInput({ command: 'click', args: ['@s1:e2'], headed: true })).toThrow(/unknown field/);
     expect(() => parseComputerUseInput({ command: 'nope' })).toThrow(/not available/);
+  });
+
+  it('normalizes the batch ref alias to the native ref_id field', () => {
+    const parsed = parseComputerUseInput({ command: 'batch', args: [JSON.stringify([{ command: 'click', args: { ref: '@s1:e2' } }, { command: 'type', args: { ref_id: '@s1:e3', text: 'hi' } }])] });
+    const entries = JSON.parse(parsed.args![0]!) as Array<{ args: Record<string, unknown> }>;
+    expect(entries[0]!.args).toEqual({ ref_id: '@s1:e2' });
+    expect(entries[1]!.args).toEqual({ ref_id: '@s1:e3', text: 'hi' });
+    // The resolved targets must see the native field, not the alias.
+    expect(computerUseBatchTargets(parsed)).toEqual([
+      { command: 'click', target: { ref: '@s1:e2' } },
+      { command: 'type', target: { ref: '@s1:e3' } },
+    ]);
   });
 
   it('validates a whole batch before anything runs', () => {
