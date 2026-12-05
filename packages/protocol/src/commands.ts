@@ -18,6 +18,8 @@ export const COMMANDS = [
   'read_text_file', 'write_text_file', 'read_file_base64', 'export_text_file', 'list_dir',
   // 20261206 OF-3: DOCX 内置预览（只读：宿主解析成结构化文档，渲染层只负责显示）。
   'office_preview_docx',
+  // 20261206 OF-4: PPTX 内置结构预览（只读：标题/正文/备注/主题，不做像素级还原）。
+  'office_preview_pptx',
   'browse_directory', 'path_stat', 'open_path', 'open_url', 'reveal_in_folder',
   // G3-7 产物重命名: workspace-scoped, never overwrites.
   'rename_path',

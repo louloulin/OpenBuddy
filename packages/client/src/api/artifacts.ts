@@ -1,6 +1,6 @@
 // §5.3 `artifacts` module: artifacts_list, checkpoint_list / read / restore, turn_revert, artifact_save.
 import { invoke } from "../ipc";
-import type { DocxPreview } from "@openbuddy/protocol/office-preview";
+import type { DocxPreview, PptxPreview } from "@openbuddy/protocol/office-preview";
 
 // ── 产物 / 文件快照 (20261115-ui U1/U2) ──────────────────────────────────
 
@@ -64,3 +64,5 @@ export const artifactEditDocx = (input: { sessionId: string; path: string; edits
 export const deckExport = (sessionId: string, path: string, format: "pptx" | "docx" | "xlsx") => invoke<{ path: string; created: boolean }>("deck_export", { sessionId, path, format });
 /** 20261206 OF-3: DOCX 内置预览（只读）。宿主解析成结构化文档，渲染层只负责显示。 */
 export const officePreviewDocx = (path: string) => invoke<DocxPreview>("office_preview_docx", { path });
+/** 20261206 OF-4: PPTX 内置结构预览（只读）。标题/正文/备注/主题，不做像素级还原。 */
+export const officePreviewPptx = (path: string) => invoke<PptxPreview>("office_preview_pptx", { path });

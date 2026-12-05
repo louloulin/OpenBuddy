@@ -55,6 +55,8 @@ const READ_COMMANDS = new Set([
   'checkpoint_list', 'checkpoint_read', 'artifacts_list', 'files_search', 'session_search',
   // 20261206 OF-3: DOCX 预览是只读的，解析在宿主本地完成。
   'office_preview_docx',
+  // 20261206 OF-4: PPTX 结构预览同样只读，解析在宿主本地完成。
+  'office_preview_pptx',
   'notification_prefs_get', 'agent_extensions_list', 'agent_export_html',
   'automations_snapshot',
   // 统一插件体系 (20261130-buddy B1-4/B1-9/B1-10/B1-13): list / preflight / usage are read surfaces;

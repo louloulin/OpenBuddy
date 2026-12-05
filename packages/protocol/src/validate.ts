@@ -93,8 +93,8 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     }
     if (payload.expectedHash !== undefined && payload.expectedHash !== null && !/^[a-f0-9]{64}$/.test(String(payload.expectedHash))) throw new Error('invalid_payload: expectedHash');
   }
-  if (command === 'office_preview_docx') {
-    // 20261206 OF-3: 只读预览，只接受一个文件路径。
+  if (command === 'office_preview_docx' || command === 'office_preview_pptx') {
+    // 20261206 OF-3 / OF-4: 只读预览，只接受一个文件路径。
     string('path', 4096);
   }
   if (command === 'deck_export') {

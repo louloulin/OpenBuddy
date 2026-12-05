@@ -7,6 +7,8 @@ import { Markdown } from "@openbuddy/markdown";
 import { FilePreview } from "./FilePreview";
 // OF-3: DOCX 预览器按需加载（工作台首屏不必带这份渲染代码）。
 const DocxPreview = lazy(() => import("./DocxPreview").then((m) => ({ default: m.DocxPreview })));
+// OF-4: 外部 PPTX 结构预览同样按需加载。
+const PptxPreview = lazy(() => import("./PptxPreview").then((m) => ({ default: m.PptxPreview })));
 import { MermaidView } from "./MermaidView";
 import { DeckPreview, parseDeckSpec } from "./DeckPreview";
 import { useDeckSidecar } from "./deck-sidecar";
@@ -63,15 +65,17 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
   onToast?: (message: string) => void;
 }) {
   const kind = benchKind(path);
-  // DOCX 走宿主解析的结构化预览（OF-3），不再把整个文件读成 base64。
-  const loaded = useFileContent(path, kind === "docx" ? "binary" : kind, version);
-  const { theme } = useTheme();
-  const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>("desktop");
   // D-2: a pptx with a valid `<name>.deck.json` next to it is previewed as laid-out slides; text is a toggle.
-  const sidecar = useDeckSidecar(path, version, kind === "pptx");
-  const deckText = useMemo(() => (sidecar && parseDeckSpec(sidecar).spec ? sidecar : null), [sidecar]);
   const [pptxText, setPptxText] = useState(false);
   useEffect(() => { setPptxText(false); }, [path]);
+  // DOCX 走宿主解析（OF-3），外部 PPTX 走结构预览（OF-4）：默认都不把整份文件读成 base64；
+  // 只有 `.deck.json` 版式切到「原文文字」时才按需读取字节。
+  const skipBytes = kind === "docx" || (kind === "pptx" && !pptxText);
+  const loaded = useFileContent(path, skipBytes ? "binary" : kind, version);
+  const { theme } = useTheme();
+  const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>("desktop");
+  const sidecar = useDeckSidecar(path, version, kind === "pptx");
+  const deckText = useMemo(() => (sidecar && parseDeckSpec(sidecar).spec ? sidecar : null), [sidecar]);
   const name = path.split(/[\\/]/).pop() ?? path;
 
   const markdownSource = useMemo(() => {
@@ -166,7 +170,15 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
       </Suspense>
     );
   }
-  if (kind === "pptx" || kind === "sheet") {
+  if (kind === "pptx") {
+    // 没有可用的 .deck.json：对真实 PPTX 做离线结构预览（标题/正文/备注/主题）。
+    return (
+      <Suspense fallback={<div className="bench-preview bench-preview--doc"><div className="bench-skeleton" aria-label="正在加载"><span /><span /><span /></div></div>}>
+        <PptxPreview path={path} version={version} />
+      </Suspense>
+    );
+  }
+  if (kind === "sheet") {
     return <div className="bench-preview bench-preview--doc"><FilePreview filename={name} content={loaded.base64 ?? ""} /></div>;
   }
   if (kind === "mermaid") {
