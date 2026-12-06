@@ -6,7 +6,7 @@
  *
  * (Not under shared/markdown/: on Windows that folder collides with shared/Markdown.tsx.)
  */
-import { ask, invoke, save } from "@openbuddy/client/ipc";
+import { askDialog, invoke, saveDialog } from "@openbuddy/client";
 import { artifactSave } from "@openbuddy/client/agent-client";
 import { copyText } from "@openbuddy/platform/clipboard";
 import type { MarkdownHost, PathStat } from "@openbuddy/markdown/host";
@@ -25,8 +25,8 @@ export const webMarkdownHost: MarkdownHost = {
   writeTextFile: (path, content, workspaceRoot) => invoke<string>("write_text_file", { path, content, workspaceRoot }),
   artifactSave: (sessionId, path, content, origin) => artifactSave(sessionId, path, content, origin),
   exportTextFile: (path, content) => invoke<string>("export_text_file", { path, content }),
-  saveDialog: options => save(options),
-  askDialog: (message, options) => ask(message, options),
+  saveDialog: options => saveDialog(options),
+  askDialog: (message, options) => askDialog(message, options),
   confirm: options => appConfirm(options),
   // §8.5 M2-5/§8.3 M2-6: ```ai2ui 代码块用应用侧渲染器；动作交给聊天流（ChatView 监听）。
   renderAi2ui: surface =>

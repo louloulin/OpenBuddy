@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import { previewUrl } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { codeLanguage } from "@/shared/lib/files/file-kind";

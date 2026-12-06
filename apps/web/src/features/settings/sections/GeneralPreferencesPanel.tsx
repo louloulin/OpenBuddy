@@ -4,7 +4,7 @@ import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { trayGet, traySet, quickShortcutGet, quickShortcutSet } from "@openbuddy/client/agent-client";
 import { SectionShell, SettingGroup, SettingRow } from "./shared";
 import { loadDensity, loadFontSize, setDensity, setFontSize, type Density, type FontSize } from "../preferences";
-import { getSendKey, setSendKey, type SendKey } from "../../composer/send-key";
+import { getSendKey, setSendKey, type SendKey } from "@/features/composer";
 import { useLocale } from "../../../shared/i18n";
 
 /**

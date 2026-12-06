@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import { ChevronLeftIcon } from "@openbuddy/ui/icon/icons/index";
 import { mcpConfigPath, mcpConfigRead, mcpConfigSave } from "@openbuddy/client/agent-client";
-import { useSessionStore } from "@/features/chat/state/session-store";
+import { useSessionStore } from "@/features/chat";
 
 const EMPTY = "{\n  \"mcpServers\": {}\n}";
 

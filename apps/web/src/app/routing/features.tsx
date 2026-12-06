@@ -36,7 +36,7 @@ const BrowserPreview = lazyPanel(() => import("../../features/workbench/BrowserP
 const UsageQuotaPanel = lazyPanel(() => import("../../features/settings/UsageQuotaPanel").then((m) => m.UsageQuotaPanel));
 const NotifyChannelsPanel = lazyPanel(() => import("../../features/settings/NotifyChannelsPanel").then((m) => m.NotifyChannelsPanel));
 const PolicySettingsPanel = lazyPanel(() => import("../../features/settings/PolicySettingsPanel").then((m) => m.PolicySettingsPanel));
-const ModelsSettingsPanel = lazyPanel(() => import("../../features/models/settings/ModelsSettingsPanel").then((m) => m.ModelsSettingsPanel));
+const ModelsSettingsPanel = lazyPanel(() => import("../../features/settings/models/ModelsSettingsPanel").then((m) => m.ModelsSettingsPanel));
 // 20261130-buddy B3-5：进化中心 + 设置 · 记忆与进化
 const EvolutionCenter = lazyPanel(() => import("../../features/evolution/index").then((m) => m.EvolutionCenter));
 const EvolutionSettingsPanel = lazyPanel(() => import("../../features/evolution/index").then((m) => m.EvolutionSettingsPanel));

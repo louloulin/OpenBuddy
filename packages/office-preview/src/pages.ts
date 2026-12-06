@@ -7,102 +7,33 @@
  * Keep in step with SlideCursor / renderCover / renderSection / renderAgenda / buildPptx in index.ts;
  * packages/services/test/office-pages.test.ts compares this plan against real buildPptx output.
  */
-import type { PptxBlock, PptxSlideSpec, PptxSpec } from "./index.js";
+import type { PptxBlock, PptxSlideSpec, PptxSpec } from "./types.js";
 import {
-  type AgendaPlan, agendaLayout, BODY_BOTTOM, BODY_TOP, BODY_W, blockHeight, CAPTION_H, type CardsPlan, cardsLayout,
-  type ComparePlan, compareLayout, type CoverMetric, GAP, isNumericCell, normalizePieSlices, paletteOf, type Palette, type PointsPlan, pointsLayout, type SectionLayout,
-  type SummaryPlan, summaryLayout, stackCardsLayout, tableFontSize, tableRowHeight,
+  agendaLayout, BODY_BOTTOM, BODY_TOP, BODY_W, blockHeight, CAPTION_H, cardsLayout, compareLayout,
+  GAP, isNumericCell, normalizePieSlices, paletteOf, type Palette, pointsLayout,
+  summaryLayout, stackCardsLayout, tableFontSize, tableRowHeight,
 } from "./layout.js";
-import { type CardItem, type RefinedBlock, type RefinedSlide, refineSlide, refinementEnabled } from "./refine.js";
+import { type RefinedBlock, type RefinedSlide, refineSlide, refinementEnabled } from "./refine.js";
 import { coverKpiMetrics, coverPage, DEFAULT_DISCLAIMER, sectionPage, sectionPoints, stretchTable } from "./pages-parts.js";
 import { compactSlides } from "./compact.js";
 import {
-  type ChainPlan, chainLayout, type DiagramPlan, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey,
-  mermaidTable, sankeyFlow, stringOf, type TimelinePlan, timelineLayout,
+  chainLayout, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey,
+  mermaidTable, sankeyFlow, stringOf, timelineLayout,
 } from "./diagram.js";
 import { scatterXValues } from "./chart-xml.js";
-export { BODY_X, DEFAULT_DISCLAIMER } from "./pages-parts.js";
+import type {
+  DeckPlan, DeckPlanOptions, NoteTone, PageItem, PlannedPage,
+} from "./page-types.js";
+export type {
+  DeckPlan, DeckPlanOptions, NoteTone, PageItem, PlannedPage, SectionDetail,
+} from "./page-types.js";
 
 /** Same caps as index.ts LIMITS. */
 export const PAGE_LIMITS = { blocks: 12, bullets: 40, kpis: 6, tableRows: 500, slideTableRows: 14, slideTableCols: 12, chartCategories: 24, chartSeries: 6, agenda: 8 } as const;
 
-export type NoteTone = "assumption" | "inference" | "disclaimer";
 export const NOTE_LABEL: Readonly<Record<NoteTone, string>> = { assumption: "假设", inference: "推断", disclaimer: "声明" };
 
 type ChartBlock = Extract<PptxBlock, { kind: "chart" }>;
-
-/** One placed element; `y` / `h` are absolute EMU on the slide (x is always MARGIN, width BODY_W unless noted). */
-export type PageItem =
-  | { kind: "bullets"; y: number; h: number; items: string[]; points?: PointsPlan }
-  | { kind: "paragraph"; y: number; h: number; text: string }
-  | { kind: "note"; y: number; h: number; tone: NoteTone; text: string }
-  | { kind: "kpi"; y: number; h: number; items: Array<{ label: string; value: string; delta: string }> }
-  | { kind: "table"; y: number; h: number; headers: string[]; rows: string[][]; numeric: boolean[]; fontPt: number; rowHeights: number[]; headerH: number; caption: string; continued: boolean }
-  | { kind: "chart"; y: number; h: number; block: ChartBlock; categories: string[]; series: Array<{ name: string; values: number[]; x?: number[] }>; caption: string; figure?: string; hideTitle?: boolean }
-  | { kind: "image"; y: number; h: number; path: string; alt: string }
-  | { kind: "chain"; y: number; h: number; plan: ChainPlan; caption: string }
-  | { kind: "diagram"; y: number; h: number; plan: DiagramPlan; caption: string; diagram: "graph" | "sankey" | "funnel" }
-  | { kind: "timeline"; y: number; h: number; plan: TimelinePlan; caption: string }
-  | { kind: "agenda"; y: number; h: number; titles: string[]; columns: number; perColumn: number; plan: AgendaPlan; descriptions: string[] }
-  /** #8 refined blocks (refine.ts): card grid, two-column comparison, conclusion cards, step chain. */
-  | { kind: "cards"; y: number; h: number; plan: CardsPlan; cards: CardItem[]; caption: string }
-  | { kind: "compare"; y: number; h: number; plan: ComparePlan; sides: [CardItem, CardItem]; caption: string }
-  | { kind: "summary"; y: number; h: number; plan: SummaryPlan; cards: CardItem[] }
-  | { kind: "steps"; y: number; h: number; plan: ChainPlan };
-
-/** Section page content (#8): chapter number, the chapter's key points and an optional step chain. */
-export interface SectionDetail {
-  /** 「01」, 「02」 … */
-  readonly number: string;
-  /** Titles of the content slides in the chapter. */
-  readonly points: string[];
-  readonly steps: string[];
-  readonly layout: SectionLayout;
-  /** Step chain, x absolute, y relative to layout.stepsY. */
-  readonly chain: ChainPlan | null;
-}
-
-export interface PlannedPage {
-  /** Physical page number (1-based), as printed in the footer of themed decks. */
-  readonly number: number;
-  readonly kind: "cover" | "agenda" | "section" | "content" | "nav" | "disclaimer";
-  /** Index into spec.slides, or null for the synthetic cover / 目录 / 导航 / 免责 pages. */
-  readonly slide: number | null;
-  /** Original slide indices this page covers (two when compact.ts merged a thin table + its chart). */
-  readonly slides?: readonly number[];
-  /** 1 for the first physical page of a slide, 2+ for continuation pages. */
-  readonly part: number;
-  readonly title: string;
-  readonly kicker: string;
-  readonly takeaway: string;
-  readonly items: PageItem[];
-  /** Cover: subtitle and text lines; section: its paragraph / note text; disclaimer: its statement. */
-  readonly details: string[];
-  /** Sources whose numbers this page shows (printed in the footer). */
-  readonly sourceIds: string[];
-  /** Speaker notes (PPTX puts them on the first physical page of a slide only). */
-  readonly speakerNotes: string;
-  /** Section pages only. */
-  readonly section?: SectionDetail;
-  /** D-9 navigation pages: the chapter titles and the 1-based chapter this page introduces. */
-  readonly nav?: { readonly titles: readonly string[]; readonly current: number };
-  /** Cover only (§12.7 #7): up to three numeric KPIs from the deck's first KPI block, drawn in the right column. */
-  readonly coverMetrics?: readonly CoverMetric[];
-}
-
-export interface DeckPlanOptions {
-  /** Mirrors PptxBuildOptions.resolveImage: an image it cannot resolve becomes a disclaimer note. Default: every image resolves. */
-  readonly imageAvailable?: (path: string) => boolean;
-}
-
-export interface DeckPlan {
-  readonly pages: PlannedPage[];
-  readonly palette: Palette;
-  /** Cover line 「数据截止 …」, or "" when the spec has no asOf. */
-  readonly asOf: string;
-  /** Theme requested: accent bar, page numbers, KPI cards, coloured cover / section pages. */
-  readonly styled: boolean;
-}
 
 const cellText = (value: unknown): string => {
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "—";

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Check, Folder, FolderOpen } from "@/shared/icons/lucide";
-import { open as openDialog } from "@openbuddy/client/ipc";
+import { openDialog } from "@openbuddy/client";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
-import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { useSessionsStore } from "@/features/sessions";
 
 
 export function WorkspacePicker({

@@ -1,13 +1,13 @@
 /**
  * Cover / section pages, their KPI metrics, the table stretcher and public deck constants
- * (20261206 ARCH-2 split from pages.ts). Pagination itself stays in pages.ts; imports from
- * pages.ts are type-only so there is no runtime cycle.
+ * (20261206 ARCH-2 split from pages.ts). Pagination itself stays in pages.ts; shared page types
+ * live in page-types.ts so there is no pages ↔ pages-parts cycle.
  */
 import { chainLayout, stringOf } from "./diagram.js";
 import { BODY_W, MARGIN, sectionLayout, splitMetricValue, tableRowHeight, type CoverMetric } from "./layout.js";
 import { arrowSteps, type RefinedBlock, type RefinedSlide, translateEnums } from "./refine.js";
-import type { PptxSlideSpec, PptxSpec } from "./specs.js";
-import type { PageItem, PlannedPage } from "./pages.js";
+import type { PptxSlideSpec, PptxSpec } from "./types.js";
+import type { PageItem, PlannedPage } from "./page-types.js";
 
 const TABLE_MAX_PT = 16;
 

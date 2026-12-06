@@ -7,7 +7,7 @@ import {
   readZip,
   makeDocZipReader,
   makeDocZipReaderFromBytes,
-} from "../zip-reader";
+} from "../src/zip-reader";
 
 /** 构造一个本地文件头 zip 条目(method 由 caller 指定,数据由 caller 预先压缩/原样)。 */
 function buildLocalEntry(name: string, method: number, data: Uint8Array): Uint8Array {

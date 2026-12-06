@@ -6,7 +6,7 @@ import {
   ShieldCheckIcon,
 } from "@openbuddy/ui/icon/icons/index";
 import { permissionModeGet, permissionModeSet } from "@openbuddy/client/agent-client";
-import { listen } from "@openbuddy/client/ipc";
+import { listen } from "@openbuddy/client";
 import { appConfirmWithOption } from "../../shared/ui/AppDialog";
 import type { PermissionMode } from "@openbuddy/client/agent-client";
 

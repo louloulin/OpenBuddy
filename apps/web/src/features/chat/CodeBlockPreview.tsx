@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { save } from "@openbuddy/client/ipc";
+import { saveDialog } from "@openbuddy/client";
 import { artifactSave } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { classifyPreviewLanguage } from "@openbuddy/markdown/code-preview";
@@ -39,7 +39,7 @@ export function CodeBlockPreview({ code, language, sessionId, cwd, onToast }: Pr
     if (!canSave || saving || !sessionId || !cwd) return;
     setSaving(true);
     try {
-      const target = await save({
+      const target = await saveDialog({
         title: "保存为产物",
         defaultPath: joinPath(cwd, `preview.${ext}`),
         filters: [{ name: ext.toUpperCase(), extensions: [ext] }],

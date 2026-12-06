@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@openbuddy/client/ipc";
+import { openDialog } from "@openbuddy/client";
 import {
   SearchIcon, InstalledSkillIcon, AddCircleIcon, RefreshCwIcon,
   PuzzlePieceIcon, DeleteIcon, FolderOpenIcon, ChevronLeftIcon, SparklesIcon, DownloadIcon,
@@ -15,7 +15,7 @@ import { SkillCatalogCard } from "./SkillCatalogCard";
 import { SkillDetailModal } from "./SkillDetailModal";
 import { ImportSkillModal } from "./ImportSkillModal";
 import { SkillLayer } from "./SkillLayer";
-import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { useSessionsStore } from "@/features/sessions";
 import { t } from "@/shared/i18n";
 import { appConfirm } from "@/shared/ui/AppDialog";
 import { DropdownMenu } from "../shared/DropdownMenu";

@@ -11,7 +11,7 @@ import {
   extractWorkbookSheets,
   sheetNameFromPath,
   type ZipReader,
-} from "../doc-preview";
+} from "../src/doc-preview";
 
 describe("extractDocxParagraphs", () => {
   it("提取 <w:p>/<w:t> 段落", () => {

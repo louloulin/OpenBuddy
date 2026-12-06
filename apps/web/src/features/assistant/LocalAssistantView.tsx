@@ -1,7 +1,7 @@
-import { Composer } from "../composer/Composer";
+import { Composer } from "@/features/composer";
 import { SettingsIcon } from "@openbuddy/ui/icon/icons/index";
-import type { ModelOption } from "../models/ModelSelector";
-import { useSessionsStore, ASSISTANT_DRAFT_KEY } from "@/features/sessions/state/sessions-store";
+import type { ModelOption } from "@/features/models";
+import { ASSISTANT_DRAFT_KEY, useSessionsStore } from "@/features/sessions";
 
 /**
  * 本地助理页 — 1:1 对齐 WorkBuddy「本地助理」tab（claw-local-tab = 聊天壳）。

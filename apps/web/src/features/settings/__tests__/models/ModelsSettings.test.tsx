@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { invoke } from "@openbuddy/client/ipc";
-import { ModelsSettingsPanel } from "../ModelsSettingsPanel";
-import { formatTokens, levelsOf, mapFromLevels, uniqueProviderId } from "../model-config";
+import { ModelsSettingsPanel } from "../../models/ModelsSettingsPanel";
+import { formatTokens, levelsOf, mapFromLevels, uniqueProviderId } from "../../models/model-config";
 
 vi.mock("../../../../shared/ui/AppDialog", () => ({ appConfirm: vi.fn(async () => true) }));
 

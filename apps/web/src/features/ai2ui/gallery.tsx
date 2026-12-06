@@ -1,18 +1,15 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Ai2uiSurfaceView } from "./Ai2uiSurfaceView";
 import { AI2UI_GALLERY_SAMPLES, ALL_GALLERY_TYPES } from "./gallery-samples";
+import { createObExtensions } from "./ob";
 import "./gallery.css";
 
-/** ob: 命名组件的占位渲染（真实会话里由业务组件注入）。 */
-const GALLERY_EXTENSIONS: Record<string, (props: Record<string, unknown>) => ReactNode> = {
-  "ob:FinanceQuote": (props) => (
-    <div className="ai2ui-gallery__ob-demo" data-testid="gallery-ob-finance-quote">
-      <span className="ai2ui-gallery__ob-name">{String(props.name ?? "示例行情")}</span>
-      <span className="ai2ui-gallery__ob-symbol">{String(props.symbol ?? "")}</span>
-      <span className="ai2ui-gallery__ob-price">{String(props.price ?? "")}</span>
-    </div>
-  ),
-};
+/**
+ * ob: 命名组件用真实的业务适配层渲染（20261206 ARCH-3）：画廊展示的就是会话里会出现的
+ * 组件（`ob.tsx` 适配层 → FinanceDataCards 等），不再画一个假占位。
+ * 画廊里的按钮是演示用途，不发送消息，因此不注入 onInsertPrompt / onToast。
+ */
+const GALLERY_EXTENSIONS = createObExtensions();
 
 type GalleryMode = "both" | "light" | "dark";
 

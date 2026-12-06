@@ -1,15 +1,20 @@
 /**
  * 知识库面板 —— 对齐 WorkBuddy `knowledge-base-panel`(可插拔知识源)。
  *
- * OpenBuddy 的知识源 provider-agnostic(本地文件夹/网盘/文档库均可注册,见
- * lib/knowledge-base)。本面板提供搜索框 + 跨源结果列表。无 provider 时显示空态。
+ * 20261206 KB-1：知识源模型搬到了服务层(宿主持有 provider 注册表),这里只做渲染:
+ * 搜索框 + 跨源结果列表,全部经命令层(`knowledge_sources_*`)访问,渲染层不再自己注册 provider。
  */
 import { useEffect, useState } from "react";
-import { open as openDialog } from "@openbuddy/client/ipc";
-import { searchKb, listKbProvidersWithStats, registerKbProvider, unregisterKbProvider, rebuildAllKbProviders, type KbEntry, type KbIndexStats } from "@/features/library/knowledge-base";
-import { createLocalKbProvider } from "@/features/library/local-kb-provider";
-import { libraryAdd, libraryList, libraryRemove } from "@openbuddy/client/agent-client";
-import { createDesktopDirectoryReader, isDesktopAvailable } from "@/features/library/desktop-kb-reader";
+import { hasPreloadBridge, openDialog } from "@openbuddy/client";
+import {
+  knowledgeSourcesAdd,
+  knowledgeSourcesList,
+  knowledgeSourcesRebuild,
+  knowledgeSourcesRemove,
+  knowledgeSourcesSearch,
+  type KnowledgeSourceEntry,
+  type KnowledgeSourceInfo,
+} from "@openbuddy/client/agent-client";
 
 interface KnowledgeBasePanelProps {
   /** 打开条目回调(可选)。 */
@@ -20,15 +25,15 @@ interface KnowledgeBasePanelProps {
 
 export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<KbEntry[]>([]);
+  const [results, setResults] = useState<KnowledgeSourceEntry[]>([]);
   const [searching, setSearching] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [sources, setSources] = useState<Array<{ id: string; label: string; stats: KbIndexStats }>>([]);
+  const [sources, setSources] = useState<KnowledgeSourceInfo[]>([]);
   const q = query.trim();
   // 每当 refreshKey 变化(添加/移除/重建/搜索)重新拉取含索引状态的源列表。
   useEffect(() => {
     let cancelled = false;
-    void listKbProvidersWithStats().then((s) => {
+    void knowledgeSourcesList().then((s) => {
       if (!cancelled) setSources(s);
     });
     return () => {
@@ -36,9 +41,9 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
     };
   }, [refreshKey]);
 
-  /** 添加本地文件夹知识源:弹出原生目录选择 → 注册 local KbProvider。 */
+  /** 添加本地文件夹知识源:弹出原生目录选择 → 宿主登记 provider(并写进 library.json)。 */
   const addLocalFolder = async () => {
-    if (!isDesktopAvailable()) {
+    if (!hasPreloadBridge()) {
       onToast?.("添加知识源需要桌面环境(Electron)");
       return;
     }
@@ -46,9 +51,7 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
       const dir = await openDialog({ directory: true, multiple: false });
       if (!dir || Array.isArray(dir)) return;
       const folder = dir as string;
-      registerKbProvider(createLocalKbProvider(folder, createDesktopDirectoryReader()));
-      // 资料库 (W5.5): keep the source in library.json so it survives a restart.
-      await libraryAdd(folder).catch((e) => onToast?.(`已添加到本次会话，但保存失败：${String(e).replace(/^Error:\s*/, "")}`));
+      await knowledgeSourcesAdd(folder);
       setRefreshKey((k) => k + 1);
       onToast?.("已添加本地知识源");
     } catch (e) {
@@ -56,34 +59,23 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
     }
   };
 
-  /** 移除一个已注册知识源(by id)。 */
+  /** 移除一个已注册知识源(by id = 规范化后的文件夹路径)。 */
   const removeSource = (id: string) => {
-    const removed = unregisterKbProvider(id);
-    // 资料库 (W5.5): the same id is the folder path in library.json.
-    if (removed) void libraryRemove(id).catch(() => {});
-    if (removed) {
-      setRefreshKey((k) => k + 1);
-      onToast?.("已移除知识源");
-    }
+    void knowledgeSourcesRemove(id)
+      .then((removed) => {
+        if (!removed) return;
+        setRefreshKey((k) => k + 1);
+        onToast?.("已移除知识源");
+      })
+      .catch(() => {});
   };
-
-  // 资料库 (W5.5): rebuild the local providers from the persisted library.json on mount.
-  useEffect(() => {
-    let cancelled = false;
-    void libraryList().then((saved) => {
-      if (cancelled || !isDesktopAvailable()) return;
-      for (const source of saved) registerKbProvider(createLocalKbProvider(source.path, createDesktopDirectoryReader()));
-      if (saved.length) setRefreshKey((k) => k + 1);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
 
   /** 重建索引:刷新所有知识源缓存(本地文件夹内容变化后手动重新扫描)。 */
   const [rebuilding, setRebuilding] = useState(false);
   const rebuildIndex = async () => {
     setRebuilding(true);
     try {
-      const res = await rebuildAllKbProviders();
+      const res = await knowledgeSourcesRebuild();
       setRefreshKey((k) => k + 1);
       const total = res.reduce((s, r) => s + (r.count ?? 0), 0);
       onToast?.(res.length > 0 ? `已重建索引(${total} 项)` : "无可重建的知识源");
@@ -101,7 +93,7 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
     }
     let cancelled = false;
     setSearching(true);
-    void searchKb(q)
+    void knowledgeSourcesSearch(q)
       .then((r) => {
         if (!cancelled) setResults(r);
       })

@@ -14,7 +14,7 @@ import {
   previewTitle,
   PREVIEW_SANDBOX,
 } from "@/features/workbench/browser-preview";
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import {
   ChevronLeftIcon,
   ChevronRightIcon,

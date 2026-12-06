@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDownIcon } from "@openbuddy/ui/icon/icons/index";
-import { open as openDialog, invoke } from "@openbuddy/client/ipc";
+import { invoke, openDialog } from "@openbuddy/client";
 import {
   SearchIcon,
   AddIcon,

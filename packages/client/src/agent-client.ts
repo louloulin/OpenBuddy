@@ -23,6 +23,7 @@ export * from "./api/skills-catalog";
 export * from "./api/prompts";
 export * from "./api/usage";
 export * from "./api/library";
+export * from "./api/knowledge";
 export * from "./api/automations";
 export * from "./api/projects";
 

@@ -231,7 +231,7 @@ const inputsSample: GallerySample = {
 const obSample: GallerySample = {
   id: "ob-extension",
   title: "ob 扩展",
-  description: "通过 extensions 注入的命名组件（示例占位：ob:FinanceQuote）",
+  description: "通过 extensions 注入的命名组件（真实适配层：ob:FinanceQuote）",
   types: ["ob:FinanceQuote"],
   surface: {
     version: 1,
@@ -242,8 +242,21 @@ const obSample: GallerySample = {
     components: [
       { id: "root", type: "Column", children: ["h", "text", "quote"] },
       { id: "h", type: "Heading", props: { text: "ob 扩展示例", level: 2 } },
-      { id: "text", type: "Text", props: { text: "下面这块由调用方通过 extensions 渲染，画廊里是简单占位。" } },
-      { id: "quote", type: "ob:FinanceQuote", props: { symbol: "600519.SH", name: "贵州茅台", price: 1680.0, changePct: 1.23 } },
+      { id: "text", type: "Text", props: { text: "下面这块由调用方通过 extensions 渲染，这里接的是真实的 ob: 适配层（投研数据卡）。" } },
+      {
+        id: "quote",
+        type: "ob:FinanceQuote",
+        props: {
+          kind: "quote",
+          title: "贵州茅台",
+          asOf: "2026-12-06",
+          source: "画廊样例",
+          rows: [
+            { key: "price", label: "价格", value: "1680.00", tone: "up" },
+            { key: "changePct", label: "涨跌幅", value: "+1.23%", tone: "up" },
+          ],
+        },
+      },
     ],
   },
 };

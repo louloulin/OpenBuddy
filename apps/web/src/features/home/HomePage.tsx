@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Composer } from "../composer/Composer";
+import { Composer } from "@/features/composer";
 import { StartupSuggestions, STARTUP_SUGGESTION_LIMIT } from "./StartupSuggestions";
 import { HomeScheduleCard } from "./HomeScheduleCard";
 import { HomeResourceCard } from "./HomeResourceCard";
 import "./home-empty.css";
 import { useStatusStore } from "@/shared/state/status-store";
-import type { ModelOption } from "../models/ModelSelector";
+import type { ModelOption } from "@/features/models";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
 import type { AgentEntry, SessionSummary } from "@openbuddy/protocol/dto";
 import { LightbulbIcon } from "@openbuddy/ui/icon/icons/index";
 import { useLocale } from "../../shared/i18n";
-import { useSessionsStore, HOME_DRAFT_KEY } from "@/features/sessions/state/sessions-store";
+import { HOME_DRAFT_KEY, useSessionsStore } from "@/features/sessions";
 import { appsList, type AppEntry } from "@openbuddy/client/api/files";
 import { useAppsStore } from "@/features/apps";
 import { relativeTime } from "@/shared/lib/files/file-utils";
-import { usePendingExpertStore } from "@/features/experts/state/pending-expert-store";
+import { usePendingExpertStore } from "@/features/experts";
 import { HOME_MODES, getMode, type HomeModeId } from "../../shared/content/scenes";
-import { useSkillChipStore, type SkillChip } from "../composer/skill-chip-store";
+import { useSkillChipStore, type SkillChip } from "@/features/composer";
 import { useUiPrefs } from "@/app/state/ui-prefs-store";
 import { useExperiments } from "@/app/state/experiments-store";
 

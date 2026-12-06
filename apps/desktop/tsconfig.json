@@ -15,6 +15,7 @@
     "../../packages/protocol/src/**/*.ts",
     "../../packages/kernel/src/**/*.ts",
     "../../packages/services/src/**/*.ts",
+    "../../packages/office-preview/src/**/*.ts",
     "../../packages/engine/src/**/*.ts",
     "../../packages/host/src/**/*.ts",
     "../../packages/pi-bridge/src/server.ts",

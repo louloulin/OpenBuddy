@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { open as openDialog } from "@openbuddy/client/ipc";
+import { openDialog } from "@openbuddy/client";
 import {
   SearchIcon, AddCircleIcon, FolderOpenIcon, RefreshCwIcon, McpIcon,
 } from "@openbuddy/ui/icon/icons/index";
@@ -10,8 +10,8 @@ import {
   mcpAuthStatus, mcpConfigRead, mcpConfigSave,
   onConnectorCliAuthUrl, onConnectorCliAuthLog, openUrl, skillsAdd,
 } from "@openbuddy/client/agent-client";
-import { ensureSession } from "@/features/sessions/ensure-session";
-import { useSessionStore } from "@/features/chat/state/session-store";
+import { ensureSession } from "@/features/sessions";
+import { useSessionStore } from "@/features/chat";
 import type { ConnectorCatalog, ConnectorCliStatus, ConnectorItem } from "@openbuddy/protocol/dto";
 import { Chip } from "../shared/ui";
 import { ConnectorCard } from "./ConnectorCard";
@@ -23,7 +23,7 @@ import { McpModal } from "./McpModal";
 import { McpServersPanel } from "./McpServersPanel";
 import { McpImportWizard } from "./McpImportWizard";
 import { ProjectMcpList } from "./ProjectMcpList";
-import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { useSessionsStore } from "@/features/sessions";
 import { t } from "@/shared/i18n";
 import type { ConnectorAuthState } from "./shared";
 import { useMcpOauthFlow, type ConnectorAuthPhase } from "./use-mcp-oauth";

@@ -1,0 +1,11 @@
+{
+  "name": "@openbuddy/office-preview",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "纯数据层：Office 预览的版式几何、分页规划与图表格式化。无 node/electron/react 依赖，web 与 services 共用。",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*"
+  }
+}

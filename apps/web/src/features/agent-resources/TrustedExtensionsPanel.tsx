@@ -22,7 +22,7 @@ import {
   type ExtensionResourceKind,
   type ExtensionResources,
 } from "@openbuddy/protocol/extensions";
-import { dialog } from "@openbuddy/client/ipc";
+import { dialog } from "@openbuddy/client";
 import { PackagePatternEditor } from "./PackagePatternEditor";
 import { UpupPluginsCard } from "./UpupPluginsCard";
 import { SessionToolHealthCard } from "./SessionToolHealthCard";

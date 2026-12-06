@@ -2,7 +2,7 @@
  * 对话页顶栏工具条 —— 从 ChatView 抽出，保持 ChatView 在边界门禁的行数上限内。
  * 只负责工作区、搜索、历史、分享与右侧产物栏的开关，不持有会话状态。
  */
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import { FolderIcon, PanelIcon, SearchIcon } from "@openbuddy/ui/icon/icons/index";
 import type { ChatMessage } from "@/features/chat/state/session-store";
 import { PromptHistory } from "../PromptHistory";

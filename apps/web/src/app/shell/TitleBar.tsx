@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { editCommand } from "@openbuddy/platform/clipboard";
-import { win as windowControls } from "@openbuddy/client/ipc";
+import { win as windowControls } from "@openbuddy/client";
 import { XCloseIcon } from "@openbuddy/ui/icon/icons/index";
 import logoMarkUrl from "@/assets/openbuddy-logo.png";
 

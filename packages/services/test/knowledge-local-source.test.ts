@@ -22,8 +22,7 @@ import {
   KB_SHEET_EXTS,
   KB_OFFICE_EXTS,
   type DirectoryReader,
-} from "../local-kb-provider";
-import { resetKbRegistry } from "../knowledge-base";
+} from "../src/knowledge/local-source";
 
 /** 构造一个单 entry 的 method-8(DEFLATE) zip 字节,供 docx 提取测试。 */
 function buildDocxZip(documentXml: string): Uint8Array {
@@ -289,7 +288,9 @@ describe("collectKnowledgeFiles", () => {
 });
 
 describe("createLocalKbProvider", () => {
-  beforeEach(resetKbRegistry);
+  beforeEach(() => {
+    /* 每个用例独立：provider 自身带缓存，无需共享注册表 */
+  });
 
   it("空 root → isEnabled false,list 返回空", async () => {
     const p = createLocalKbProvider("", { listDir: async () => [], readText: async () => null });

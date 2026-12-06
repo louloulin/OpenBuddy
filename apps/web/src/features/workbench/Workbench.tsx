@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { artifactsWorkspaceList, previewUrl, type ArtifactInfo, type WorkspaceArtifact } from "@openbuddy/client/agent-client";
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import { IS_MACOS } from "@openbuddy/platform/platform";
 import { useSessionStore } from "../chat";
 import { FileTreeView } from "./workspace-panel/FileTreeView";

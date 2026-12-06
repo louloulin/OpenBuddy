@@ -2,10 +2,9 @@ import { TrustedExtensionsPanel } from "./TrustedExtensionsPanel";
 import { CapabilityPacksPanel } from "./CapabilityPacksPanel";
 import { useCallback, useEffect, useState } from "react";
 import { skillsAdd, skillsList, skillsRemove, skillsToggle } from "@openbuddy/client/agent-client";
-import { dialog } from "@openbuddy/client/ipc";
+import { dialog } from "@openbuddy/client";
 import type { SkillInfo } from "@openbuddy/protocol/dto";
-import { McpConfigEditor } from "../experts/connectors/McpConfigEditor";
-import { McpServersPanel } from "../experts/connectors/McpServersPanel";
+import { McpConfigEditor, McpServersPanel } from "@/features/experts";
 
 /** MVP resources use installed Pi skills and the actual MCP configuration. */
 export function AgentResourcesPanel({ cwd, onToast, sessionId, section, header }: {

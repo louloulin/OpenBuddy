@@ -1,13 +1,11 @@
 import { agentFollowUp, agentSteer, type AgentMode } from "@openbuddy/client/agent-client";
 import { ArrowDown } from "@/shared/icons/lucide";
-import { Composer } from "../../composer/Composer";
-import { QueuePanel } from "../../composer/QueuePanel";
-import { usePiQueueStore } from "@/features/composer/state/pi-queue-store";
+import { Composer, QueuePanel, usePiQueueStore } from "@/features/composer";
 import { DecisionDock } from "../../decisions";
 import { PlanPanel } from "../PlanPanel";
 import { SkillRecommendBar } from "./SkillRecommendBar";
 import { useExperiments } from "@/app/state/experiments-store";
-import type { ModelOption } from "../../models/ModelSelector";
+import type { ModelOption } from "@/features/models";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";
 import type { HomeModeId } from "../../../shared/content/scenes";

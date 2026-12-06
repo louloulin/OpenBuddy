@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRESET_ORDER, PRESETS } from "../model-config";
+import { PRESET_ORDER, PRESETS } from "../../models/model-config";
 
 describe("magpie 本机网关预设", () => {
   it("出现在厂商预设里，指向 127.0.0.1:3425 的 OpenAI 兼容端点", () => {

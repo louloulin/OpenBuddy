@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import type { ArtifactInfo } from "@openbuddy/client/agent-client";
 import { readTextFile, saveTextAs } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
-import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { useSessionsStore } from "@/features/sessions";
 import { useStableCallback } from "./hooks";
 import type { ArtifactsApi } from "../artifact-api";
 import type { BenchTarget } from "../../workbench";

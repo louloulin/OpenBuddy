@@ -1,6 +1,6 @@
-import { BODY_W, chartDecorations, COLOR, PT, type Palette } from "@openbuddy/services/office/layout";
-import { chartValueFormat } from "@openbuddy/services/office/chart-xml";
-import type { PageItem } from "@openbuddy/services/office/pages";
+import { BODY_W, chartDecorations, COLOR, PT, type Palette } from "@openbuddy/office-preview/layout";
+import { chartValueFormat } from "@openbuddy/office-preview/chart-xml";
+import type { PageItem } from "@openbuddy/office-preview/pages";
 
 /**
  * D-3: SVG drawing of a planned chart item (pages.ts), for every chart type buildPptx writes natively:

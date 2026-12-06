@@ -27,6 +27,10 @@ export interface MarketAvailability {
 }
 export { BoundExpertBadge } from "./experts/BoundExpertBadge";
 export { usePendingExpertStore, type PendingExpert } from "./state/pending-expert-store";
+// 跨 feature 复用（§5.2）：安装决策卡与 MCP 管理面板走本 feature 的出口，不深链内部文件。
+export { findingsFromBlockedError, InstallGateCard, isBlockedError } from "./plugins/InstallGateCard";
+export { McpConfigEditor } from "./connectors/McpConfigEditor";
+export { McpServersPanel } from "./connectors/McpServersPanel";
 
 interface Props {
   /** Navigate to the home page (after summoning an expert). */

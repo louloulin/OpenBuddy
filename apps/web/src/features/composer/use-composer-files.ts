@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { open as openDialog, getPathForFile } from "@openbuddy/client/ipc";
+import { getPathForFile, openDialog } from "@openbuddy/client";
 import { collectDroppedPaths } from "@/shared/lib/files/drop-utils";
 
 /**

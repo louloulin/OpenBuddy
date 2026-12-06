@@ -14,13 +14,13 @@ import {
   previewKindLabel,
   codeLanguage,
 } from "@/shared/lib/files/file-kind";
-import type { ZipReader } from "@/shared/lib/files/doc-preview";
+import type { ZipReader } from "@openbuddy/office-preview/doc-preview";
 import {
   extractDocxFromZip,
   extractPptxFromZip,
   extractSheetFromZip,
-} from "@/shared/lib/files/doc-preview";
-import { readZipFromBase64, makeDocZipReader } from "@/shared/lib/files/zip-reader";
+} from "@openbuddy/office-preview/doc-preview";
+import { readZipFromBase64, makeDocZipReader } from "@openbuddy/office-preview/zip-reader";
 
 /**
  * 默认文档解压器:把 content(data: URL 或 base64)用内置 zip-reader 解压,

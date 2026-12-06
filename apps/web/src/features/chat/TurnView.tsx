@@ -40,7 +40,7 @@ import { TurnFooter } from "./TurnFooter";
 import { FollowupChips } from "./FollowupChips";
 import { BranchMenuItems, BranchSwitcher, useBranchRefresh } from "./BranchSwitcher";
 import { CopyGlyph, MoreGlyph, RetryGlyph } from "../../shared/agent-ui/icons";
-import { getActiveTts } from "../composer/voice-contract";
+import { getActiveTts } from "@/features/composer";
 import { useLocale } from "../../shared/i18n";
 import { Square, Volume2 } from "@/shared/icons/lucide";
 import { reportImplicitSignal } from "./state/feedback-store";

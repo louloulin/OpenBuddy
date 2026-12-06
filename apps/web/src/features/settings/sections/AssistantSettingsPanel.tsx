@@ -1,4 +1,4 @@
-import { useAgentModelStore } from "@/features/models/state/agent-model-store";
+import { useAgentModelStore } from "@/features/models";
 import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Shield } from "@/shared/icons/lucide";
 import {

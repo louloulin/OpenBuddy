@@ -3,9 +3,8 @@ import { keyLabel } from "@/shared/lib/shortcuts";
 import { useUnseenStore } from "@/app/state/unseen-store";
 import { isUpdateNoticeVisible, useUpdateStore } from "@/app/state/update-store";
 import { useSessionsStore, selectHasFilter } from "@/features/sessions/state/sessions-store";
-import { usePermissionStore } from "@/features/approvals/state/permission-store";
-import { useQuestionStore } from "@/features/approvals/state/question-store";
-import { useProjectsStore, type ProjectMeta } from "@/features/projects/state/projects-store";
+import { usePermissionStore, useQuestionStore } from "@/features/approvals";
+import { useProjectsStore, type ProjectMeta } from "@/features/projects";
 import { IS_MACOS } from "@openbuddy/platform/platform";
 import logoMarkUrl from "@/assets/openbuddy-logo.png";
 

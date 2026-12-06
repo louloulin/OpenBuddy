@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { open as openDialog } from "@openbuddy/client/ipc";
+import { openDialog } from "@openbuddy/client";
 import { SearchIcon, MyExpertIcon, SparklesIcon, FolderOpenIcon, RefreshCwIcon } from "@openbuddy/ui/icon/icons/index";
 import { agentsDelete, agentsGet, agentsList, expertsImportWorkbuddy, expertsLinkAgents, expertsLoad, expertsSetRoots } from "@openbuddy/client/agent-client";
 import type { ExpertCenterCatalog, ExpertDraft, ExpertEntry, ExpertLinkImportResult, ExpertSceneInfo } from "@openbuddy/protocol/experts";

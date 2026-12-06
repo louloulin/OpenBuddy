@@ -116,15 +116,8 @@ export function uniqueProviderId(kind: ProviderKind, label: string, taken: Itera
   for (let i = 2; ; i++) if (!used.has(`${base}-${i}`)) return `${base}-${i}`;
 }
 
-/** 1000000 → "1M", 131072 → "128K", 384000 → "384K". */
-export function formatTokens(n?: number): string {
-  if (!n) return "";
-  // Round decimal sizes stay decimal (384000 → 384K); binary ones read as such (131072 → 128K).
-  const unit = n % 1000 !== 0 && n % 1024 === 0 ? 1024 : 1000;
-  if (n >= unit * unit) return `${+(n / (unit * unit)).toFixed(1)}M`;
-  if (n >= unit) return `${Math.round(n / unit)}K`;
-  return String(n);
-}
+// 令牌数格式化与模型选择器共用，走 models feature 的出口。
+export { formatTokens } from "@/features/models";
 
 export function formatPrice(cost?: ModelEntry["cost"]): string {
   if (!cost) return "";

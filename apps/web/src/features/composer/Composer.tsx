@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, type LucideIcon } from "@/shared/icons/lucide";
-import { ModelRuntimeContext, ModelSelector, type ModelOption } from "../models/ModelSelector";
+import { ModelRuntimeContext, ModelSelector, type ModelOption } from "@/features/models";
 import { ThumbImg } from "../../shared/ui/ThumbImg";
 import { ContextUsagePill } from "./ContextUsagePill";
 import { clipboardSaveImage, type AgentMode } from "@openbuddy/client/agent-client";
@@ -12,7 +12,7 @@ import { BangHint } from "./BangHint";
 import { ConnectorNeededBar } from "./ConnectorNeededBar";
 import { FileMentionPopover, type FileMentionHandle } from "./FileMentionPopover";
 import { WorkspacePicker } from "./WorkspacePicker";
-import { PermissionPicker } from "../approvals/PermissionPicker";
+import { PermissionPicker } from "@/features/approvals";
 import { SlashCommands, slashToken, type SlashCommandsHandle } from "./SlashCommands";
 import { InputAddMenu } from "./InputAddMenu";
 import { VoiceInputButton } from "./VoiceInputButton";

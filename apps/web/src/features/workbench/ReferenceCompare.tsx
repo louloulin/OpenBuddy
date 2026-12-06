@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { DeckReferenceProfile, DeckSlideSpec } from "./DeckPreview";
+import type { DeckReferenceProfile, DeckSlideSpec } from "./deck-spec-types";
 
 /**
  * D-7 参考资料对比视图（计划 20261130-cy §5 D-7）。

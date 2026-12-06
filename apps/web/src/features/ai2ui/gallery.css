@@ -126,20 +126,6 @@
   color: #e8eaed;
 }
 
-.ai2ui-gallery__ob-demo {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 10px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--ob-border, rgba(0, 0, 0, 0.16));
-  background: var(--ob-bg-elevated, #fff);
-  color: var(--ob-fg-primary, #1f2329);
-}
-.ai2ui-gallery__ob-name { font-weight: 600; }
-.ai2ui-gallery__ob-symbol { color: var(--ob-fg-tertiary, #8a8f98); font-size: 12px; }
-.ai2ui-gallery__ob-price { font-variant-numeric: tabular-nums; }
-
 @media (max-width: 720px) {
   .ai2ui-gallery__pair {
     grid-template-columns: minmax(0, 1fr);

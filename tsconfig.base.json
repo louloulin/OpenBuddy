@@ -36,6 +36,12 @@
       "@openbuddy/services/*": [
         "./packages/services/src/*"
       ],
+      "@openbuddy/office-preview": [
+        "./packages/office-preview/src/index.ts"
+      ],
+      "@openbuddy/office-preview/*": [
+        "./packages/office-preview/src/*"
+      ],
       "@openbuddy/engine": [
         "./packages/engine/src/index.ts"
       ],

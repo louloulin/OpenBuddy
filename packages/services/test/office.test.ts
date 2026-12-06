@@ -5,10 +5,10 @@ import { readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildDocx, buildPptx, buildXlsx, deckSpecToDocx, deckSpecToXlsx, mermaidTable, PPTX_CHART_TYPES, PPTX_THEMES, type PptxSpec } from "../src/office/index";
-import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, polishChartXml, radarChartXml, scatterChartXml, scatterXValues } from "../src/office/chart-xml";
-import { chainLayout, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, sankeyFlow, timelineLayout } from "../src/office/diagram";
-import { BODY_TOP, chartDecorations, chartSeriesColors, isNumericCell, MAX_CHART_SERIES, normalizePieSlices, paletteOf, tableFontSize, THEMES, TITLE_H, TITLE_Y, titleLayout, wrappedLines } from "../src/office/layout";
-import { planDeckPages } from "../src/office/pages";
+import { addAxisUnit, addReferenceLines, chartValueFormat, columnLetter, decorateChartXml, polishChartXml, radarChartXml, scatterChartXml, scatterXValues } from "@openbuddy/office-preview/chart-xml";
+import { chainLayout, flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, sankeyFlow, timelineLayout } from "@openbuddy/office-preview/diagram";
+import { BODY_TOP, chartDecorations, chartSeriesColors, isNumericCell, MAX_CHART_SERIES, normalizePieSlices, paletteOf, tableFontSize, THEMES, TITLE_H, TITLE_Y, titleLayout, wrappedLines } from "@openbuddy/office-preview/layout";
+import { planDeckPages } from "@openbuddy/office-preview/pages";
 
 // Same DeckSpec the UpUp industry pipeline produces (upup: packages/pi-investment-analysis/test/fixtures/industry-deck.json).
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
@@ -900,7 +900,7 @@ describe("版式纯函数与样例对标 (#8)", () => {
 
 describe("diagram.ts 浏览器侧共用布局 (D-3)", () => {
   it("lays out chains, timelines, branched flows and sankeys without node or officegen", () => {
-    const source = readFileSync(join(__dirname, "../src/office/diagram.ts"), "utf8");
+    const source = readFileSync(join(__dirname, "../../office-preview/src/diagram.ts"), "utf8");
     expect(source).not.toMatch(/from "(node:[^"]*|officegen)"/);
     const chain = chainLayout(flowChain("flowchart LR\nA[采集]-->B[清洗]-->C[建模]")!);
     expect(chain.boxes.map((box) => box.text)).toEqual(["采集", "清洗", "建模"]);

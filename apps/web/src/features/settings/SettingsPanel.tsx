@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "@/shared/icons/lucide";
 import { useFocusTrap } from "@/shared/ui/use-focus-trap";
-import { ModelsSettingsPanel } from "../models/settings/ModelsSettingsPanel";
+import { ModelsSettingsPanel } from "./models/ModelsSettingsPanel";
 // §12 性能：画廊（含示例 fixture 与渲染器）按需加载，不进入主设置包。
 const Ai2uiGallery = lazy(() => import("../ai2ui").then((m) => ({ default: m.Ai2uiGallery })));
 import {

@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState } from "r
 import { ChevronDown, Check, Lightbulb, LightbulbOff, Search, Star } from "@/shared/icons/lucide";
 import { THINKING_LABELS, agentCycleModel } from "@openbuddy/client/agent-client";
 import { matchShortcut } from "@/shared/lib/shortcuts";
-import { formatTokens } from "./settings/model-config";
+import { formatTokens } from "./format";
 import { nextFavorite, useFavoriteModels } from "./state/favorite-models";
 import "./model-favorites.css";
 
@@ -34,7 +34,6 @@ export interface ModelRuntimeControls {
   supportsThinking?: boolean;
 }
 export const ModelRuntimeContext = createContext<ModelRuntimeControls>({ busy: false, thinkingLevels: [] });
-const LEVEL_LABELS = THINKING_LABELS;
 
 /**
  * 思考等级 (WorkBuddy 输入区对齐): a borderless pill with a lightbulb, the current level
@@ -55,7 +54,7 @@ function ThinkingPicker({ levels, value, disabled, onChange }: {
     document.addEventListener("mousedown", outside);
     return () => document.removeEventListener("mousedown", outside);
   }, [open]);
-  const label = LEVEL_LABELS[value] ?? value;
+  const label = THINKING_LABELS[value] ?? value;
   return (
     <div className="model-thinking" ref={ref}>
       <button
@@ -82,7 +81,7 @@ function ThinkingPicker({ levels, value, disabled, onChange }: {
               className="wb-footer-menu__item"
               onClick={() => { setOpen(false); onChange(level); }}
             >
-              <span>{LEVEL_LABELS[level] ?? level}</span>
+              <span>{THINKING_LABELS[level] ?? level}</span>
               {level === value && <Check size={14} />}
             </button>
           ))}

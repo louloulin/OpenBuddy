@@ -3,7 +3,7 @@ import { PluginsIcon } from "@openbuddy/ui/icon/icons/index";
 import { pluginsAction, pluginsInspect, type PluginScanFinding } from "@openbuddy/client/agent-client";
 import type { ToolCallView } from "@/features/chat/state/session-store";
 import { appConfirm } from "@/shared/ui/AppDialog";
-import { InstallGateCard, findingsFromBlockedError, isBlockedError } from "../experts/plugins/InstallGateCard";
+import { findingsFromBlockedError, InstallGateCard, isBlockedError } from "@/features/experts";
 import "./plugin-draft-card.css";
 
 /** 插件草稿卡数据：`ob_plugin_validate` / `ob_plugin_try` 的 `details.draft`（engine/builtin/plugin-creator.ts `draftCardOf`）。 */

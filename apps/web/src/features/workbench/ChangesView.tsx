@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import { checkpointList, checkpointRead, checkpointRestore, type ArtifactInfo } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { appConfirm } from "../../shared/ui/AppDialog";

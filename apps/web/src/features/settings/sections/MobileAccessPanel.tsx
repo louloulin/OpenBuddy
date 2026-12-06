@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import { useCapability } from "@/app/state/capabilities-store";
 import { useLocale } from "@/shared/i18n";
 import { SectionShell } from "./shared";

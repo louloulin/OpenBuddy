@@ -4,10 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readWorkBuddyZip } from "../src/agents/workbuddy";
 import { buildPptx, type PptxSpec } from "../src/office/index";
-import { planDeckPages, type PlannedPage } from "../src/office/pages";
-import { arrowSteps, refineSlide, translateEnums } from "../src/office/refine";
-import { cardsLayout, pointsLayout, splitMetricValue, splitPoint, summaryLayout, BODY_W } from "../src/office/layout";
-import { canMergeTableChart, compactSlides, titleSimilar } from "../src/office/compact";
+import { planDeckPages, type PlannedPage } from "@openbuddy/office-preview/pages";
+import { arrowSteps, refineSlide, translateEnums } from "@openbuddy/office-preview/refine";
+import { cardsLayout, pointsLayout, splitMetricValue, splitPoint, summaryLayout, BODY_W } from "@openbuddy/office-preview/layout";
+import { canMergeTableChart, compactSlides, titleSimilar } from "@openbuddy/office-preview/compact";
 
 const industryDeck = JSON.parse(readFileSync(join(__dirname, "fixtures", "industry-deck.json"), "utf8")) as PptxSpec;
 

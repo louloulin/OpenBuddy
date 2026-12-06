@@ -6,7 +6,7 @@ import { EVENTS } from "@openbuddy/protocol/events";
 import { Sidebar } from "@/features/sessions/Sidebar";
 import type { CapabilitySnapshot } from "../../state/capabilities-store";
 import { FEATURES, LEGACY_BLOCKED_VIEWS } from "../features";
-import { capabilityFeature } from "../capability-features";
+import { CAPABILITY_FEATURES, capabilityFeature } from "../capability-features";
 import { isAvailable, missingFor, navItems, resolveView, routeEntry, settingsSections } from "../registry";
 
 const snapshot = (commands: readonly string[], events: readonly string[] = [], status: CapabilitySnapshot["status"] = "ready"): CapabilitySnapshot =>
@@ -93,5 +93,23 @@ describe("FeatureRegistry (pii W0.2)", () => {
     expect(new Set(FEATURES.map((e) => e.id)).size).toBe(FEATURES.length);
     // Offline entries are declared for the record (plan D8) and never rendered, so they need no route.
     expect(FEATURES.filter((e) => e.nav && !e.route && !e.offline)).toEqual([]);
+  });
+
+  it("ARCH-4：入口声明的命令与事件都在协议注册表里（漏登记即失败）", () => {
+    const commandSet = new Set<string>(COMMANDS);
+    const eventSet = new Set<string>(EVENTS);
+    const entries = [...FEATURES, ...CAPABILITY_FEATURES] as readonly {
+      id: string;
+      requires: readonly string[];
+      requiresEvents?: readonly string[];
+    }[];
+    for (const entry of entries) {
+      for (const command of entry.requires) {
+        expect(commandSet.has(command), `${entry.id} 需要未登记的命令 ${command}`).toBe(true);
+      }
+      for (const event of entry.requiresEvents ?? []) {
+        expect(eventSet.has(event), `${entry.id} 需要未登记的事件 ${event}`).toBe(true);
+      }
+    }
   });
 });

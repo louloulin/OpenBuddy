@@ -4,7 +4,7 @@
  * pretending to work. Visibility is shown as it really is — this file only exists on this machine.
  */
 import { useEffect, useRef } from "react";
-import { invoke } from "@openbuddy/client/ipc";
+import { invoke } from "@openbuddy/client";
 import { readTextFile, saveTextAs } from "@openbuddy/client/agent-client";
 import { copyText } from "@openbuddy/platform/clipboard";
 import { friendlyError } from "@openbuddy/chat-core/error-format";

@@ -1,33 +1,66 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join } from "node:path";
+import { extractDocxFromZip, extractPptxFromZip, extractSheetFromZip } from "@openbuddy/office-preview/doc-preview";
+import { readZip } from "@openbuddy/office-preview/zip-reader";
+import type { KnowledgeSourceEntry } from "@openbuddy/protocol/knowledge";
+import type { KbProvider } from "./sources.js";
 
-import type { KbEntry, KbProvider } from "./knowledge-base";
-import { readZip } from "../../shared/lib/files/zip-reader";
-import {
-  extractDocxFromZip,
-  extractPptxFromZip,
-  extractSheetFromZip,
-} from "../../shared/lib/files/doc-preview";
+/**
+ * 本地文件夹知识源（20261206 KB-1，从渲染层搬到服务层）。
+ *
+ * 之前它在渲染进程里注册与扫描，引擎和手机端都用不上；现在由宿主持有，命令层对外暴露。
+ * 目录遍历与文件读取走注入的 `DirectoryReader`：宿主用 node fs，测试用内存实现。
+ */
 
-/** 受支持的纯文本扩展名(大小写不敏感)。 */
+/** 受支持的纯文本扩展名（大小写不敏感）。 */
 export const KB_TEXT_EXTS = [".md", ".markdown", ".mdx", ".txt", ".rst", ".log"];
-
-/** 受支持的 OOXML 文档扩展名(需 zip 解压提取文本)。 */
+/** 受支持的 OOXML 文档扩展名（需 zip 解压提取文本）。 */
 export const KB_DOCX_EXTS = [".docx"];
 export const KB_PPTX_EXTS = [".pptx"];
 export const KB_SHEET_EXTS = [".xlsx"];
-/** 全部 OOXML 扩展(docx/pptx/xlsx)。 */
+/** 全部 OOXML 扩展（docx / pptx / xlsx）。 */
 export const KB_OFFICE_EXTS = [...KB_DOCX_EXTS, ...KB_PPTX_EXTS, ...KB_SHEET_EXTS];
 
-
+/** 目录读取器：宿主用 node fs，测试用内存实现。 */
 export interface DirectoryReader {
-  /** 列出某目录的直接子项(文件 + 子目录);不存在/失败返回空数组。 */
+  /** 列出某目录的直接子项（文件 + 子目录）；不存在 / 失败返回空数组。 */
   listDir(path: string): Promise<Array<{ name: string; path: string; isDir: boolean }>>;
-  /** 读取一个文本文件的字符串内容;失败返回 null。 */
+  /** 读取一个文本文件的字符串内容；失败返回 null。 */
   readText(path: string): Promise<string | null>;
-  /** 读取文件的原始字节(docx/pptx/xlsx 等二进制文档需要);失败/不支持返回 null。 */
+  /** 读取文件的原始字节（docx / pptx / xlsx 等二进制文档需要）；失败返回 null。 */
   readBytes?(path: string): Promise<Uint8Array | null>;
 }
 
-/** 取扩展名(小写,含点)。 */
+/** node fs 实现的目录读取器（宿主用）。 */
+export const nodeDirectoryReader: DirectoryReader = {
+  async listDir(path) {
+    try {
+      return readdirSync(path, { withFileTypes: true }).map((entry) => ({
+        name: entry.name,
+        path: join(path, entry.name),
+        isDir: entry.isDirectory(),
+      }));
+    } catch {
+      return [];
+    }
+  },
+  async readText(path) {
+    try {
+      return readFileSync(path, "utf8");
+    } catch {
+      return null;
+    }
+  },
+  async readBytes(path) {
+    try {
+      return new Uint8Array(readFileSync(path));
+    } catch {
+      return null;
+    }
+  },
+};
+
+/** 取扩展名（小写，含点）。 */
 function extOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot >= 0 ? name.slice(dot).toLowerCase() : "";
@@ -48,29 +81,28 @@ export function isPptxFile(name: string): boolean {
   return KB_PPTX_EXTS.includes(extOf(name));
 }
 
-/** 是否为受支持的表格(xlsx)知识文件。 */
+/** 是否为受支持的表格（xlsx）知识文件。 */
 export function isSheetFile(name: string): boolean {
   return KB_SHEET_EXTS.includes(extOf(name));
 }
 
-/** 是否为受支持的任意 OOXML 文档(docx/pptx/xlsx)。 */
+/** 是否为受支持的任意 OOXML 文档（docx / pptx / xlsx）。 */
 export function isOfficeFile(name: string): boolean {
   return KB_OFFICE_EXTS.includes(extOf(name));
 }
 
-/** 是否为受支持的任意知识文件(文本或 OOXML)。 */
+/** 是否为受支持的任意知识文件（文本或 OOXML）。 */
 export function isAnyKnowledgeFile(name: string): boolean {
   return isKnowledgeFile(name) || isOfficeFile(name);
 }
 
 /**
- * 从 OOXML 字节提取纯文本(复用 zip-reader + doc-preview),按扩展名分发:
- *  - .docx → extractDocxFromZip
- *  - .pptx → extractPptxFromZip(幻灯片文本,按数字序)
- *  - .xlsx → extractSheetFromZip(单元格 + 共享字符串)
- * 无对应内容/解压失败/未知类型返回 null。纯函数,可测。
+ * 从 OOXML 字节提取纯文本，按扩展名分发：
+ * - .docx → extractDocxFromZip
+ * - .pptx → extractPptxFromZip（幻灯片文本，按数字序）
+ * - .xlsx → extractSheetFromZip（单元格 + 共享字符串）
  *
- * `nameOrExt` 可以是文件名或扩展名(含点,如 ".pptx")。
+ * 无对应内容 / 解压失败 / 未知类型返回 null。纯函数，可测。
  */
 export function extractOfficeText(bytes: Uint8Array, nameOrExt: string): string | null {
   const ext = extOf(nameOrExt);
@@ -98,11 +130,7 @@ export function extractOfficeText(bytes: Uint8Array, nameOrExt: string): string 
   }
 }
 
-/**
- * 从 docx 字节提取纯文本(复用 zip-reader + doc-preview)。
- * 非 docx / 解压失败 / 无 word/document.xml 返回 null。纯函数,可测。
- * 保留为独立导出(向后兼容已有调用/测试)。
- */
+/** 从 docx 字节提取纯文本。 */
 export function extractDocxText(bytes: Uint8Array): string | null {
   return extractOfficeText(bytes, ".docx");
 }
@@ -118,7 +146,7 @@ export function extractSheetText(bytes: Uint8Array): string | null {
 }
 
 /**
- * 从一篇文章/笔记文本生成搜索片段:返回包含 query(大小写不敏感)的首个段落/行,
+ * 从一篇文章 / 笔记文本生成搜索片段：返回包含 query（大小写不敏感）的首个段落 / 行，
  * 截断到 maxLen。无命中返回开头摘要。
  */
 export function makeSnippet(text: string, query = "", maxLen = 120): string {
@@ -132,37 +160,29 @@ export function makeSnippet(text: string, query = "", maxLen = 120): string {
       return (start > 0 ? "…" : "") + snippet + (start + maxLen < clean.length ? "…" : "");
     }
   }
-  // 取第一段非空行(去掉 markdown 标题井号)。
   const firstLine = clean.split("\n").find((l) => l.replace(/^#+\s*/, "").trim().length > 0) ?? clean;
   const norm = firstLine.replace(/^#+\s*/, "").trim();
   return norm.length > maxLen ? norm.slice(0, maxLen) + "…" : norm;
 }
 
 /**
- * 从一个文件构造一条 KbEntry(标题取文件名去扩展名;snippet 由内容生成)。
- * 无 query 时不做命中过滤(列出全部)。
+ * 从一个文件构造一条 KnowledgeSourceEntry（标题取文件名去扩展名；snippet 由内容生成）。
+ * 无 query 时不做命中过滤（列出全部）。
  */
-export function fileToEntry(
-  file: { name: string; path: string },
-  content: string | null,
-  query?: string,
-): KbEntry | null {
+export function fileToEntry(file: { name: string; path: string }, content: string | null, query?: string): KnowledgeSourceEntry | null {
   const title = file.name.replace(/\.[^.]+$/, "");
   const snippet = content ? makeSnippet(content, query ?? "") : undefined;
-  // 有 query 时:标题或片段命中才算命中(避免列出不相关文件)。
   if (query) {
     const q = query.toLowerCase();
-    const hit =
-      title.toLowerCase().includes(q) ||
-      (content?.toLowerCase().includes(q) ?? false);
+    const hit = title.toLowerCase().includes(q) || (content?.toLowerCase().includes(q) ?? false);
     if (!hit) return null;
   }
   return { id: file.path, title, snippet, source: "local", url: file.path };
 }
 
 /**
- * 递归收集目录下所有受支持的知识文件(广度优先,限制深度与总数以防过大目录)。
- * 纯逻辑 + 注入 DirectoryReader,可测。
+ * 递归收集目录下所有受支持的知识文件（广度优先，限制深度与总数以防过大目录）。
+ * 纯逻辑 + 注入 DirectoryReader，可测。
  */
 export async function collectKnowledgeFiles(
   root: string,
@@ -196,10 +216,10 @@ export async function collectKnowledgeFiles(
   return out;
 }
 
-
+/** 本地文件夹知识源：列出 / 命中 / 重建索引 / 索引状态。 */
 export function createLocalKbProvider(
   root: string,
-  reader: DirectoryReader,
+  reader: DirectoryReader = nodeDirectoryReader,
   options: { maxDepth?: number; maxFiles?: number } = {},
 ): KbProvider {
   let cache: Array<{ name: string; path: string }> | null = null;
@@ -209,24 +229,20 @@ export function createLocalKbProvider(
     lastScannedAt = Date.now();
     return cache;
   };
-  const ensureCache = async () => {
-    if (cache) return cache;
-    return scanOnce();
-  };
+  const ensureCache = async () => (cache ? cache : scanOnce());
   return {
-    id: "local",
-    label: "本地文件夹",
+    // 知识源 id = 规范化的文件夹路径（与 library.json 的 id 一致，移除时才对得上）。
+    id: root,
+    label: basename(root) || root,
     isEnabled: () => !!root,
     async list(query) {
       if (!root) return [];
       const files = await ensureCache();
-      const out: KbEntry[] = [];
+      const out: KnowledgeSourceEntry[] = [];
       for (const f of files) {
-        // 有 query 时读内容做命中 + 片段;无 query 时只列标题(避免全量读文件)。
         let content: string | null = null;
         if (query) {
           if (isOfficeFile(f.name)) {
-            // OOXML(docx/pptx/xlsx):读字节 → zip-reader + doc-preview 提取文本。
             const bytes = reader.readBytes ? await reader.readBytes(f.path).catch(() => null) : null;
             content = bytes ? extractOfficeText(bytes, f.name) : null;
           } else {
@@ -238,17 +254,21 @@ export function createLocalKbProvider(
       }
       return out;
     },
-    /** 重建索引:清缓存并重新扫描目录(本地文件夹内容变化后手动刷新)。返回新条目数。 */
     async rebuild() {
       await scanOnce();
       return cache!.length;
     },
-    /** 查询索引覆盖范围:已索引文件数 + 最近扫描时间。 */
     getStats() {
-      return {
-        fileCount: cache?.length,
-        lastRebuiltAt: lastScannedAt,
-      };
+      return { fileCount: cache?.length, lastRebuiltAt: lastScannedAt };
     },
   };
+}
+
+/** 目录是否可用（存在且是目录）。 */
+export function isReadableFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }

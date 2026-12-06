@@ -3,7 +3,7 @@ import type { MarkdownConfig } from "@openbuddy/markdown";
 import type { ChatNode } from "@openbuddy/chat-core/turns";
 import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
 import type { ChatMessage, RetryState } from "@/features/chat/state/session-store";
-import type { ModelOption } from "../../models/ModelSelector";
+import type { ModelOption } from "@/features/models";
 import { TurnView } from "../TurnView";
 import { SubagentCards } from "../SubagentCards";
 import { ErrorCard } from "../ErrorCard";

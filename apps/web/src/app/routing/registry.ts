@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "@/shared/icons/lucide";
 import type { WbExpertNavIcon } from "@openbuddy/ui/icon/icons/index";
+import type { CommandName } from "@openbuddy/protocol/command-registry";
+import type { EventName } from "@openbuddy/protocol/events";
 import type { CapabilitySnapshot } from "../state/capabilities-store";
 
 /**
@@ -8,6 +10,9 @@ import type { CapabilitySnapshot } from "../state/capabilities-store";
  * item, settings section, PlaceholderPage view — is declared once with the host commands
  * (and events) it needs. Entries whose `requires` the host does not serve are not rendered:
  * no "即将推出", no toast. When another module lands its commands, its entry appears by itself.
+ *
+ * 20261206 ARCH-4：`requires` / `requiresEvents` 的元素类型来自协议层的命令注册表与事件表，
+ * 写错命令名会直接编译失败，而不是让入口永远不出现。
  */
 export type FeaturePlatform = "desktop" | "web";
 
@@ -35,9 +40,9 @@ export interface FeatureEntry<RouteProps = unknown> {
   route?: { view: string; aliases?: string[]; render: (props: RouteProps) => ReactNode };
   settingsSections?: SettingsSectionSpec[];
   /** Host command names the entry needs (all of them). */
-  requires: readonly string[];
+  requires: readonly CommandName[];
   /** Host event names the entry needs (all of them). */
-  requiresEvents?: readonly string[];
+  requiresEvents?: readonly EventName[];
   platforms?: readonly FeaturePlatform[];
   /** Declared but never rendered: taken offline, files kept (plan D8). The text says why. */
   offline?: string;

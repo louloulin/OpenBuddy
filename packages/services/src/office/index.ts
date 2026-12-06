@@ -8,14 +8,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import officegen from "officegen";
-import { stringOf } from "./diagram.js";
-import { NOTE_LABEL, type PageItem, type PlannedPage, planDeckPages } from "./pages.js";
-import type { CardItem } from "./refine.js";
+import { stringOf } from "@openbuddy/office-preview/diagram";
+import { NOTE_LABEL, type PageItem, type PlannedPage, planDeckPages } from "@openbuddy/office-preview/pages";
+import type { CardItem } from "@openbuddy/office-preview/refine";
 import {
   BADGE_H, BADGE_W, badgeFill, BODY_BOTTOM, BODY_PT, BODY_TOP, BODY_W, type Box, CARD_PAD, CARD_TITLE_PT, COLOR,
   COVER_METRIC_TOP, COVER_METRIC_W, COVER_METRIC_X, DIVIDER_H, FONT, FOOTER_H, FOOTER_Y, GAP, KICKER_H, KICKER_Y, lineHeight,
   MARGIN, navLayout, PAGE_NO_W, POINT_NUM_W, SLIDE_H, SLIDE_W, type Palette, titleLayout,
-} from "./layout.js";
+} from "@openbuddy/office-preview/layout";
 import { bad, collect, LIMITS, type PptxBuildOptions, type PptxSource, type PptxSpec } from "./specs.js";
 import {
   DECO, decoRect, diagramCaption, drawLine, emu, inlineBox, type PptxDoc, type RenderState, richBox, type SlideHandle,
@@ -27,9 +27,9 @@ export {
   PPTX_CHART_TYPES, type PptxChartType, type DocxBlock, type DocxSpec, type XlsxSheetSpec, type XlsxSpec,
   type PptxBlock, type PptxLayout, type PptxSlideSpec, type PptxSource, type PptxSpec, type PptxBuildOptions,
 } from "./specs.js";
-export { PPTX_THEMES, type PptxTheme } from "./layout.js";
+export { PPTX_THEMES, type PptxTheme } from "@openbuddy/office-preview/layout";
 export { readPptxTheme, type PptxThemeReadResult, type PptxThemeScheme, type PptxThemeFonts } from "./theme-read.js";
-export { mermaidTable } from "./diagram.js";
+export { mermaidTable } from "@openbuddy/office-preview/diagram";
 export { buildDocx, buildXlsx, deckSpecToXlsx, deckSpecToDocx } from "./docx-xlsx.js";
 
 /** Title band of a content page: kicker, title, optional takeaway, and (themed) the accent bar and rule. */

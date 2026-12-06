@@ -8,7 +8,7 @@
  * - 认不出的配色 / 字体如实返回空值，不猜。
  */
 
-import { PPTX_THEMES, THEMES, type PptxTheme } from "./layout.js";
+import { PPTX_THEMES, THEMES, type PptxTheme } from "@openbuddy/office-preview/layout";
 
 export interface PptxThemeScheme {
   /** 6 位大写十六进制（不含 #），缺失为 null。 */

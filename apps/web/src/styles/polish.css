@@ -564,7 +564,7 @@ body.bench-resizing iframe { pointer-events: none; }
 .sheet-editor__cell.is-dirty .sheet-editor__button { font-weight: 600; }
 .sheet-editor__input { width: 100%; min-height: 26px; padding: 4px 8px; border: 1px solid var(--ob-accent, #4a7dff); outline: none; font: inherit; background: var(--ob-card); color: var(--wb-text-strong); }
 .sheet-editor__cell.is-selected { background: color-mix(in srgb, #4a7dff 14%, transparent); }
-.sheet-editor__selection { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: var(--wb-hairline) solid var(--ob-card-border); font-size: 12.5px; color: var(--wb-text-medium); flex-wrap: wrap; }
+.sheet-editor__selection { display: flex; align-items: center; gap: 8px; min-height: 41px; box-sizing: border-box; padding: 6px 12px; border-bottom: var(--wb-hairline) solid var(--ob-card-border); font-size: 12.5px; color: var(--wb-text-medium); flex-wrap: wrap; }
 .sheet-editor__selection span { flex: 1; min-width: 160px; }
 .sheet-diff { padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
 .sheet-diff__more { margin-left: 8px; color: var(--wb-text-medium); }

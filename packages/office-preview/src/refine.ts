@@ -12,7 +12,7 @@
  * - Conclusion bullets of the form 「产业趋势：…」 on a 结论 / 摘要 slide become side-by-side conclusion
  *   cards with a rating badge.
  */
-import type { PptxBlock, PptxSlideSpec, PptxSpec } from "./index.js";
+import type { PptxBlock, PptxSlideSpec, PptxSpec } from "./types.js";
 import { isNumericCell } from "./layout.js";
 
 export type BadgeTone = "positive" | "neutral" | "negative" | "missing";

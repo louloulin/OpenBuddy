@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Check, Download, History, RotateCcw, Upload } from "@/shared/icons/lucide";
-import { invoke, open as openDialog } from "@openbuddy/client/ipc";
+import { invoke, openDialog } from "@openbuddy/client";
 import { agentInit } from "@openbuddy/client/agent-client";
 import { friendlyError } from "@openbuddy/chat-core/error-format";
 import { Alert, Button, Input, Tag } from "@/shared/ui";

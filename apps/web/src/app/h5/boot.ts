@@ -11,7 +11,7 @@
  */
 
 import { GatewayTransport } from "@openbuddy/client/gateway-transport";
-import { hasPreloadBridge, setBridgeFallback } from "@openbuddy/client/ipc";
+import { hasPreloadBridge, setBridgeFallback } from "@openbuddy/client";
 
 const KEY_GATEWAY = "openbuddy.h5.gateway";
 const KEY_TOKEN = "openbuddy.h5.deviceToken";

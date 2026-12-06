@@ -4,7 +4,7 @@
  * Pure: they return bytes and never touch the disk.
  */
 import officegen from "officegen";
-import { mermaidTable, stringOf } from "./diagram.js";
+import { mermaidTable, stringOf } from "@openbuddy/office-preview/diagram";
 import { bad, collect, LIMITS, type DocxBlock, type DocxSpec, type PptxSpec, type XlsxSheetSpec, type XlsxSpec } from "./specs.js";
 
 const columnName = (index: number): string => {

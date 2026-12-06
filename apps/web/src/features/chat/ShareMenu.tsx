@@ -13,7 +13,7 @@ import {
   type ShareFormat,
 } from "@openbuddy/chat-core/share";
 import type { ChatMessage } from "@/features/chat/state/session-store";
-import { save as saveDialog } from "@openbuddy/client/ipc";
+import { saveDialog } from "@openbuddy/client";
 import { agentExportHtml } from "@openbuddy/client/agent-client";
 import { sanitizeFilename } from "@openbuddy/chat-core/export-markdown";
 import { copyText } from "@openbuddy/platform/clipboard";

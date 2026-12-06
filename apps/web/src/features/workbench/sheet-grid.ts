@@ -7,8 +7,8 @@
  *  - 共享字符串、inline string、数值、布尔、公式（公式只读）
  *  - 返回网格尺寸，供 UI 渲染。
  */
-import { readZipFromBase64 } from "@/shared/lib/files/zip-reader";
-import { extractSharedStrings, extractWorkbookSheets } from "@/shared/lib/files/doc-preview";
+import { readZipFromBase64 } from "@openbuddy/office-preview/zip-reader";
+import { extractSharedStrings, extractWorkbookSheets } from "@openbuddy/office-preview/doc-preview";
 
 export interface GridCell {
   /** 展示用文本（公式显示缓存结果，布尔显示 TRUE/FALSE）。 */

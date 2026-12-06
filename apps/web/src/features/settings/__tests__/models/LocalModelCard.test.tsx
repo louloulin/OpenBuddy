@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { LocalModelCard } from "../LocalModelCard";
+import { LocalModelCard } from "../../models/LocalModelCard";
 import { providersLocalGet, providersLocalProbe, providersLocalSet } from "@openbuddy/client/agent-client";
 
 vi.mock("@openbuddy/client/agent-client", () => ({

@@ -4,8 +4,8 @@
  * (20261206 ARCH-2 split). No pagination or slide-type logic lives here.
  */
 import officegen from "officegen";
-import { type DiagramPlan, stringOf } from "./diagram.js";
-import { BODY_W, COLOR, FONT, MARGIN, type Palette } from "./layout.js";
+import { type DiagramPlan, stringOf } from "@openbuddy/office-preview/diagram";
+import { BODY_W, COLOR, FONT, MARGIN, type Palette } from "@openbuddy/office-preview/layout";
 import type { PptxBuildOptions, PptxSource } from "./specs.js";
 
 /** Shape name of decorative objects (accent bars, page numbers): they carry no content. */

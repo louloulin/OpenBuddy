@@ -1,7 +1,7 @@
 import { agentGetModelState, agentNewSession } from "@openbuddy/client/agent-client";
-import { useSessionStore } from "@/features/chat/state/session-store";
+import { useSessionStore } from "@/features/chat";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
-import { useAgentModelStore } from "@/features/models/state/agent-model-store";
+import { useAgentModelStore } from "@/features/models";
 
 let creating: Promise<string> | undefined;
 export async function ensureSession(): Promise<string> {

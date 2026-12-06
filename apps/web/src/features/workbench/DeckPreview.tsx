@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import type { PptxBlock, PptxChartType, PptxLayout, PptxSlideSpec, PptxSpec, PptxTheme } from "@openbuddy/services/office/index";
-import { COLOR } from "@openbuddy/services/office/layout";
-import { flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, mermaidTable, sankeyFlow } from "@openbuddy/services/office/diagram";
-import { NOTE_LABEL, planDeckPages, type DeckPlan, type NoteTone, type PlannedPage } from "@openbuddy/services/office/pages";
+import type { PptxChartType, PptxLayout, PptxSpec, PptxTheme } from "@openbuddy/office-preview/types";
+import { COLOR } from "@openbuddy/office-preview/layout";
+import { flowChain, flowGraph, funnelFlow, layoutFlowGraph, layoutFunnel, layoutSankey, mermaidTable, sankeyFlow } from "@openbuddy/office-preview/diagram";
+import { NOTE_LABEL, planDeckPages, type DeckPlan, type NoteTone, type PlannedPage } from "@openbuddy/office-preview/pages";
 import { DeckSlide, type SlideSource } from "./DeckSlide";
 import { MermaidView } from "./MermaidView";
 import { ReferenceCompare } from "./ReferenceCompare";
 
 /**
  * 报告规格预览 (P2-2, D-3/D-4/D-5): renders an UpUp `DeckSpec` (schemaVersion 1, `*.deck.json`) page by page
- * with the same page plan, boxes, fonts and palette `ob_pptx` uses for the PPTX (services office/pages.ts +
- * layout.ts), plus a quality sidebar (rubric, evidence gaps by chapter, evidence of the page) and the speaker
+ * with the same page plan, boxes, fonts and palette `ob_pptx` uses for the PPTX (@openbuddy/office-preview
+ * pages.ts + layout.ts), plus a quality sidebar (rubric, evidence gaps by chapter, evidence of the page) and the speaker
  * notes of each page. The file is untrusted data: it is shape-checked and every string is rendered as text.
  *
  * TODO(D-13P 上游导出侧): PptxSpec 的 navigation（每章导航页）、figureNumbering（「图 n-m」自动编号）、
@@ -19,53 +19,12 @@ import { ReferenceCompare } from "./ReferenceCompare";
  * 不自行插入页面或编号，以免与导出的页码 / 图号不一致。图表图注已随 block.caption（含「图 n-m」）显示。
  */
 
-export type DeckBlock = PptxBlock;
-export interface DeckSlideSpec extends PptxSlideSpec {
-  title: string; layout: PptxLayout; blocks: DeckBlock[]; evidenceIds?: string[];
-  /**
-   * 本页承载的内容块 id（B1–B28）：upup 的 `buildIndustryDeck` 写入，用于 D-7「报告 × 参考资料」覆盖对比。
-   * 缺失时该页不参与覆盖统计，不猜测内容块。
-   */
-  contentBlocks?: string[];
-  /**
-   * D-13P 口径脚注（方法 / 口径 / 范围说明），显示在每页质检条里。
-   * TODO(upup-analysis): 该字段由 upup 补齐（可能叫 footnote / basis）；未就绪时留空并显示占位，字段到了自动透传显示。
-   */
-  footnote?: string;
-}
-export interface DeckSource { id: string; name: string; url?: string; asOf: string }
-export interface DeckRubricCheck { id: string; label: string; pass: boolean; actual: string; target: string }
-export interface DeckRubric {
-  reportType: string; checks: DeckRubricCheck[]; passed: number; total: number;
-  /**
-   * D-13P 证据密度：直接取 upup rubric 写进旁路文件的字段，预览不自行统计，保证与导出口径同源。
-   * TODO(upup-analysis): 字段名 / 形状未最终确定；这里接受 number 或带 value / score / perPage 的对象，字段到了自动显示。
-   */
-  evidenceDensity?: number;
-}
-export interface DeckGap { field: string; reason: string }
-/**
- * D-7 参考资料画像（upup `industry_reference_profile` 的结构化 fixture）：
- * 每份资料只记内容块标签与版式计数，不含正文、不含数值、不含个人信息。
- */
-export interface DeckReferenceProfile {
-  docId: string;
-  reportType?: string;
-  /** 该资料覆盖的内容块 id。 */
-  blocks: string[];
-  /** 资料页数，用于覆盖率口径。 */
-  pageCount?: number;
-}
-export interface DeckSpec {
-  schemaVersion: 1; title: string; subtitle?: string; asOf: string; sources: DeckSource[]; slides: DeckSlideSpec[];
-  theme?: PptxTheme; agenda?: boolean;
-  /** Quality result written by ob_pptx into the `.deck.json` sidecar (D-1); absent for hand-made specs. */
-  rubric?: DeckRubric;
-  /** Evidence gaps (`field` like `hogCycle:warningLines`) from run_industry_analysis. */
-  missingEvidence?: DeckGap[];
-  /** D-7 参考资料画像；与本报告的覆盖对比在工作台展示。 */
-  references?: DeckReferenceProfile[];
-}
+import type {
+  DeckBlock, DeckGap, DeckReferenceProfile, DeckRubric, DeckSlideSpec, DeckSource, DeckSpec,
+} from "./deck-spec-types";
+export type {
+  DeckBlock, DeckGap, DeckReferenceProfile, DeckRubric, DeckRubricCheck, DeckSlideSpec, DeckSource, DeckSpec,
+} from "./deck-spec-types";
 
 const MAX_SLIDES = 100;
 const MAX_BLOCKS = 24;

@@ -1,5 +1,5 @@
-import { useSessionsStore, HOME_DRAFT_KEY } from "../../sessions/state/sessions-store";
-import { useSkillChipStore, type SkillChipRequest } from "../../composer/skill-chip-store";
+import { HOME_DRAFT_KEY, useSessionsStore } from "@/features/sessions";
+import { useSkillChipStore, type SkillChipRequest } from "@/features/composer";
 
 /**
  * 用对话创建 (20261130-buddy §7.2 入口 A / B2-3)：在首页输入框插入对应创建技能的胶囊 + 模板句，

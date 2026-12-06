@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flattenModels, subscribeAgentEvents } from "../agent-client";
-import { createDesktopDirectoryReader } from "../../../../apps/web/src/features/library/desktop-kb-reader";
 import { invoke, listen, dialog, getPathForFile, win, type OpenBuddyBridge } from "../ipc";
 
 const installBridge = () => {
@@ -89,10 +88,10 @@ describe("Electron renderer bridge", () => {
       if (command === "read_file_base64" && args.maxBytes && args.maxBytes <= 1024 * 1024) return "AQID";
       throw new Error("Unbounded or unsupported knowledge read");
     });
-    const reader = createDesktopDirectoryReader();
-    expect(await reader.listDir("/workspace")).toEqual([{ name: "docs", path: "/workspace/docs", isDir: true }]);
-    expect(await reader.readText("/workspace/a.md")).toBe("bounded text");
-    expect(await reader.readBytes?.("/workspace/a.docx")).toEqual(new Uint8Array([1, 2, 3]));
+    // 知识源目录读取（20261206 KB-1 起由宿主直接读盘，这里只验命令本身）。
+    expect(await invoke("list_dir", { path: "/workspace" })).toEqual([{ name: "docs", path: "/workspace/docs", kind: "directory" }]);
+    expect(await invoke("read_text_file", { path: "/workspace/a.md", cwd: null, maxBytes: 256 * 1024 })).toBe("bounded text");
+    expect(await invoke("read_file_base64", { path: "/workspace/a.docx", maxBytes: 1024 * 1024 })).toBe("AQID");
   });
 
   it("uses the preload file resolver and native dialog/window results", async () => {

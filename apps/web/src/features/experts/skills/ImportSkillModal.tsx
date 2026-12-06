@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { open as openDialog } from "@openbuddy/client/ipc";
+import { openDialog } from "@openbuddy/client";
 import { FolderOpenIcon } from "@openbuddy/ui/icon/icons/index";
 import { skillsAdd } from "@openbuddy/client/agent-client";
 import { Modal } from "@/shared/ui/Modal";

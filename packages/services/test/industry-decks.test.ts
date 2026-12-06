@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { readWorkBuddyZip } from "../src/agents/workbuddy";
 import { buildPptx, deckSpecToXlsx, type PptxSpec } from "../src/office/index";
-import { planDeckPages } from "../src/office/pages";
+import { planDeckPages } from "@openbuddy/office-preview/pages";
 
 /**
  * P2-6 跨仓 DeckSpec 快照（upup: packages/pi-investment-analysis/test/fixtures/）：

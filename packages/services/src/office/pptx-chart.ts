@@ -3,12 +3,12 @@
  * PowerPoint KPI cards and native charts (20261206 ARCH-2 split). Chart XML comes from officegen for the
  * native families and from chart-xml.ts for radar / scatter; the final chrome is normalised here.
  */
-import { stringOf } from "./diagram.js";
+import { stringOf } from "@openbuddy/office-preview/diagram";
 import {
   addAxisUnit, addReferenceLines, chartValueFormat, decorateChartXml, polishChartXml, prebuiltChart, radarChartXml, scatterChartXml, type ReferenceLine,
-} from "./chart-xml.js";
-import { BODY_W, CARD_PAD, chartDecorations, chartSeriesColors, COLOR, GAP, MARGIN, splitMetricValue } from "./layout.js";
-import type { PageItem } from "./pages.js";
+} from "@openbuddy/office-preview/chart-xml";
+import { BODY_W, CARD_PAD, chartDecorations, chartSeriesColors, COLOR, GAP, MARGIN, splitMetricValue } from "@openbuddy/office-preview/layout";
+import type { PageItem } from "@openbuddy/office-preview/pages";
 import { decoRect, inlineBox, type RenderState, type SlideHandle, textBox, textEmWidth } from "./pptx-primitives.js";
 
 /** Merged into officegen's column / line chart XML: category axis at the bottom, value axis on the left. */

@@ -49,13 +49,14 @@ const SIZE_CEILING = {
   // 外部并行会话文件（workbench Deck*→services/office 的 office 重构），不在本队拆分范围，
   // 按 20261130-buddy B0-5 交接约定冻结在引入时行数，避免 size 门禁被外部改动持续染红。
   'packages/services/src/office/index.ts': 994,
-  'packages/services/src/office/layout.ts': 630,
 };
 
 const LAYERS = [
   { name: 'protocol', match: ['packages/protocol/'], allow: [], forbid: [/^node:/, /^react/, /^electron$/, /^@earendil-works\//] },
   { name: 'kernel', match: ['packages/kernel/'], allow: ['protocol'], forbid: [/^electron$/, /^react/] },
-  { name: 'services', match: ['packages/services/'], allow: ['kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
+  // 纯数据层：Office 预览的版式几何 / 分页 / 图表格式化。web 与 services 共用，故意不含 node/react。
+  { name: 'office-preview', match: ['packages/office-preview/'], allow: [], forbid: [/^node:/, /^react/, /^electron$/] },
+  { name: 'services', match: ['packages/services/'], allow: ['office-preview', 'kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
   { name: 'engine', match: ['packages/engine/'], allow: ['services', 'kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
   { name: 'host', match: ['packages/host/'], allow: ['engine', 'services', 'kernel', 'protocol'], forbid: [/^electron$/, /^react/] },
   // 手机桥：pi-bridge 是主进程内的 HTTP/WS 服务，gateway 是独立部署的中继；desktop 的 mobile-bridge.ts
@@ -71,7 +72,7 @@ const LAYERS = [
   // markdown 是纯渲染包；protocol 是纯类型/纯函数层（AI2UI 归一化与校验在 20261128-ui §8 上移到这里），
   // 允许 markdown 依赖 protocol 才能在没有 host 注入的情况下渲染 ```ai2ui 代码块。
   { name: 'markdown', match: ['packages/markdown/'], allow: ['ui', 'protocol'], forbid: [/^node:/, /^electron$/] },
-  { name: 'web', match: ['apps/web/', 'src/'], allow: ['chat-core', 'client', 'platform', 'ui', 'markdown', 'protocol'], forbid: [/^node:/, /^electron$/] },
+  { name: 'web', match: ['apps/web/', 'src/'], allow: ['chat-core', 'client', 'platform', 'ui', 'markdown', 'office-preview', 'protocol'], forbid: [/^node:/, /^electron$/] },
   // The Expo app reuses the pure layers (protocol/chat-core/client) and writes
   // its own React Native views; it must never reach for Electron or Node.
   { name: 'mobile', match: ['apps/mobile/'], allow: ['protocol', 'client', 'chat-core'], forbid: [/^node:/, /^electron$/] },
@@ -214,10 +215,14 @@ for (const [f, deps] of graph) {
   // gateway（Bun 服务）与 pi-bridge 的独立启动脚本各有自己的进程入口。
   const entries = ['src/main.tsx', 'apps/web/src/app/main.tsx', 'apps/web/src/main.tsx', 'electron/main.ts', 'apps/desktop/src/main.ts', 'apps/desktop/src/main/index.ts',
     'packages/gateway/src/index.ts', 'packages/gateway/src/agent.ts', 'packages/gateway/src/generated/index.embedded.ts',
-    'packages/pi-bridge/src/main.ts', 'packages/pi-bridge/src/index.ts'].filter(e => fileSet.has(e));
+    'packages/pi-bridge/src/main.ts', 'packages/pi-bridge/src/index.ts',
+    'packages/office-preview/src/index.ts'].filter(e => fileSet.has(e));
   // expo-router discovers routes by file, so `app/**` are entry points the
   // static import walk cannot reach on its own.
   for (const f of files) if (/^apps\/mobile\/app\/.*\.tsx$/.test(f)) entries.push(f);
+  // Bun 侧的测试套件也是真实入口：`packages/pi-bridge/test/ws.test.ts` 直接跑
+  // `packages/client/src/ws-bridge-transport.ts` 的真栈用例，不登记会被误判为不可达。
+  for (const f of files) if (/^packages\/(pi-bridge|gateway)\/test\/.*\.test\.ts$/.test(f)) entries.push(f);
   const seen = new Set(); const todo = [...entries];
   while (todo.length) { const f = todo.pop(); if (seen.has(f)) continue; seen.add(f); for (const d of graph.get(f) ?? []) if (d.file && !d.mock) todo.push(d.file); }
   for (const f of files) {

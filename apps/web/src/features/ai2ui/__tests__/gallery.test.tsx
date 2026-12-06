@@ -42,11 +42,15 @@ describe("§8 M2-8 AI2UI 开发者画廊", () => {
     expect(container.querySelector('[data-ai2ui-fallback]')).toBeNull();
   });
 
-  it("ob: 扩展通过 extensions 渲染占位组件", () => {
+  it("ob: 扩展通过真实适配层渲染业务卡片（不再画假占位）", () => {
     render(<Ai2uiGallery />);
-    const quotes = screen.getAllByTestId("gallery-ob-finance-quote");
-    expect(quotes.length).toBe(2); // 明暗各一
-    expect(quotes[0]).toHaveTextContent("贵州茅台");
+    const cards = screen.getAllByLabelText("数据卡");
+    expect(cards.length).toBe(2); // 明暗各一
+    expect(cards[0]).toHaveTextContent("贵州茅台");
+    expect(cards[0]).toHaveTextContent("1680.00");
+    expect(cards[0]).toHaveTextContent("+1.23%");
+    // 旧占位（gallery-ob-finance-quote）已下线。
+    expect(screen.queryByTestId("gallery-ob-finance-quote")).toBeNull();
   });
 
   it("输入组件可交互，按钮为 local 演示（不会提交）", () => {

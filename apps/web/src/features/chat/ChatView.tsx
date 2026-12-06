@@ -1,7 +1,7 @@
 import { useExtensionUiStore } from "../approvals";
 import { useEffect, useMemo, useRef, useState, useCallback, useLayoutEffect } from "react";
 import { useSessionStore } from "@/features/chat/state/session-store";
-import { useSessionsStore } from "@/features/sessions/state/sessions-store";
+import { useSessionsStore } from "@/features/sessions";
 import { reportImplicitSignal } from "@/features/chat/state/feedback-store";
 import type { Ai2uiAction } from "@openbuddy/protocol/ai2ui";
 import { ai2uiActionSummary } from "@openbuddy/protocol/ai2ui";
@@ -31,7 +31,7 @@ import { openLightbox } from "@openbuddy/ui/ImageLightbox";
 import { matchShortcut } from "@/shared/lib/shortcuts";
 import { useUiPrefs } from "@/app/state/ui-prefs-store";
 import { onTaskOverview } from "./task-overview-bus";
-import type { ModelOption } from "../models/ModelSelector";
+import type { ModelOption } from "@/features/models";
 import type { HomeModeId } from "../../shared/content/scenes";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
 import type { WorkspaceInfo } from "@openbuddy/client/agent-client";

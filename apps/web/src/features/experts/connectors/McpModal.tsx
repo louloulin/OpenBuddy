@@ -3,8 +3,8 @@ import {
   XCloseIcon, SearchIcon, ConfigureIcon, McpIcon, OpenExternalIcon, DeleteIcon,
 } from "@openbuddy/ui/icon/icons/index";
 import { mcpDelete, mcpList, mcpToggle } from "@openbuddy/client/agent-client";
-import { ensureSession } from "@/features/sessions/ensure-session";
-import { useSessionStore } from "@/features/chat/state/session-store";
+import { ensureSession } from "@/features/sessions";
+import { useSessionStore } from "@/features/chat";
 import type { McpServerEntry } from "@openbuddy/protocol/dto";
 import { appConfirm } from "@/shared/ui/AppDialog";
 import { IconButton } from "@/shared/ui/IconButton";

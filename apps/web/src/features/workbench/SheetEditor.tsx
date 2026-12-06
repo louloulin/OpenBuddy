@@ -215,13 +215,18 @@ export function SheetEditor({ path, sessionId, version, onClose, onSaved, onToas
           ))}
         </div>
       )}
-      {rangeLabel && (
-        <div className="sheet-editor__selection" role="status">
-          <span>已选 {sheet.name}!{rangeLabel} · {selection.length} 格（拖动或 Shift+点击可扩选）</span>
-          {onAskEdit && <button type="button" className="bench-btn bench-btn--primary" onClick={() => setAskOpen(true)}>让 AI 修改选区</button>}
-          <button type="button" className="bench-btn bench-btn--ghost" onClick={() => { setAnchor(null); setFocus(null); setAskOpen(false); }}>清除选择</button>
-        </div>
-      )}
+      {/* 选区栏始终占位：第一次按下就插入会让表格下移，click 落到 tbody，首次单击进不了编辑。 */}
+      <div className="sheet-editor__selection" role="status">
+        {rangeLabel ? (
+          <>
+            <span>已选 {sheet.name}!{rangeLabel} · {selection.length} 格（拖动或 Shift+点击可扩选）</span>
+            {onAskEdit && <button type="button" className="bench-btn bench-btn--primary" onClick={() => setAskOpen(true)}>让 AI 修改选区</button>}
+            <button type="button" className="bench-btn bench-btn--ghost" onClick={() => { setAnchor(null); setFocus(null); setAskOpen(false); }}>清除选择</button>
+          </>
+        ) : (
+          <span>点击单元格编辑；拖动或 Shift+点击可扩选</span>
+        )}
+      </div>
       {askOpen && askTarget && onAskEdit && (
         <AskEditBar target={askTarget} onSubmit={submitAsk} onCancel={() => setAskOpen(false)} />
       )}
