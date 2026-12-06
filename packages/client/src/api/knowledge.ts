@@ -4,6 +4,10 @@ import type {
   KnowledgeLink,
   KnowledgeNote,
   KnowledgeNoteMeta,
+  KnowledgeSearchHit,
+  KnowledgeSearchOptions,
+  KnowledgeSearchResult,
+  KnowledgeSectionKind,
   KnowledgeSourceEntry,
   KnowledgeSourceInfo,
   KnowledgeSourceRef,
@@ -18,6 +22,10 @@ export type {
   KnowledgeLink,
   KnowledgeNote,
   KnowledgeNoteMeta,
+  KnowledgeSearchHit,
+  KnowledgeSearchOptions,
+  KnowledgeSearchResult,
+  KnowledgeSectionKind,
   KnowledgeSourceEntry,
   KnowledgeSourceInfo,
   KnowledgeSourceRef,
@@ -68,13 +76,26 @@ export async function knowledgeStats(): Promise<KnowledgeStats> {
 }
 
 /** 全量重建索引（真相源是 .md，索引只是缓存）。 */
-export async function knowledgeIndexRebuild(): Promise<{ builtAt: string; notes: number; stats: KnowledgeStats }> {
-  return invoke<{ builtAt: string; notes: number; stats: KnowledgeStats }>("knowledge_index_rebuild");
+export async function knowledgeIndexRebuild(): Promise<{
+  builtAt: string;
+  notes: number;
+  stats: KnowledgeStats;
+  search?: { chunks: number; reusedChunks: number; rechunkedNotes: number; droppedNotes: number };
+}> {
+  return invoke("knowledge_index_rebuild");
 }
 
-/** 检索笔记（KB-2 会换成 FTS5 BM25 + 向量融合）。 */
-export async function knowledgeSearch(query: string): Promise<KnowledgeNote[]> {
-  return invoke<KnowledgeNote[]>("knowledge_search", { query });
+/**
+ * 检索知识空间（KB-2：BM25 倒排 + 可选向量融合 + RRF + MMR + 时间衰减 + 过滤）。
+ *
+ * 返回的是**块级命中**：每条命中带标题面包屑、语义章节、起止行号与来源页码，
+ * 便于在 UI 里直接跳回原文对应段落。
+ */
+export async function knowledgeSearch(
+  query: string,
+  options: KnowledgeSearchOptions = {},
+): Promise<KnowledgeSearchResult> {
+  return invoke<KnowledgeSearchResult>("knowledge_search", { query, ...options });
 }
 
 /** 已注册的知识源 + 索引状态。 */

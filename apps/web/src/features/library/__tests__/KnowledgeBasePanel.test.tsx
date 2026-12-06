@@ -13,12 +13,20 @@ const knowledgeSourcesAdd = vi.fn(async (_path?: string) => ({ id: "/my/notes", 
 const knowledgeSourcesRemove = vi.fn(async (_id?: string) => true);
 const knowledgeSourcesRebuild = vi.fn(async (_p?: unknown) => [] as Array<{ id: string; count?: number }>);
 const knowledgeSourcesSearch = vi.fn(async (_q?: string) => [] as Array<{ id: string; title: string; snippet?: string; source?: string; url?: string }>);
+// KB-2：知识空间笔记检索（块级命中）。
+const knowledgeSearch = vi.fn(async (_q?: string, _o?: unknown) => ({
+  hits: [] as Array<{ chunkId: string; noteId: string; noteTitle: string; section: string; snippet: string; headingPath: string }>,
+  mode: "fts" as const,
+  candidates: 0,
+  tookMs: 0,
+}));
 vi.mock("@openbuddy/client/agent-client", () => ({
   knowledgeSourcesList: () => knowledgeSourcesList(),
   knowledgeSourcesAdd: (path: string) => knowledgeSourcesAdd(path),
   knowledgeSourcesRemove: (id: string) => knowledgeSourcesRemove(id),
   knowledgeSourcesRebuild: () => knowledgeSourcesRebuild(),
   knowledgeSourcesSearch: (q: string) => knowledgeSourcesSearch(q),
+  knowledgeSearch: (q: string, o?: unknown) => knowledgeSearch(q, o),
 }));
 
 import { KnowledgeBasePanel } from "../KnowledgeBasePanel";
@@ -31,6 +39,7 @@ describe("KnowledgeBasePanel（知识源在宿主侧）", () => {
     knowledgeSourcesRemove.mockResolvedValue(true);
     knowledgeSourcesRebuild.mockResolvedValue([]);
     knowledgeSourcesSearch.mockResolvedValue([]);
+    knowledgeSearch.mockResolvedValue({ hits: [], mode: "fts", candidates: 0, tookMs: 0 });
     openDialog.mockReset();
   });
 
@@ -109,6 +118,31 @@ describe("KnowledgeBasePanel（知识源在宿主侧）", () => {
   it("无知识源时不显示「刷新索引」按钮", () => {
     render(<KnowledgeBasePanel onToast={vi.fn()} />);
     expect(screen.queryByRole("button", { name: /刷新索引/ })).toBeNull();
+  });
+
+  it("知识空间命中显示笔记标题、语义章节与标题路径（KB-2）", async () => {
+    knowledgeSearch.mockResolvedValue({
+      hits: [
+        {
+          chunkId: "n1#0",
+          noteId: "n1",
+          noteTitle: "贵州茅台点评",
+          section: "risk",
+          snippet: "渠道库存降至 1.5 个月",
+          headingPath: "渠道库存跟踪 > 1.5 个月",
+        },
+      ],
+      mode: "fts",
+      candidates: 1,
+      tookMs: 3,
+    });
+    render(<KnowledgeBasePanel />);
+    fireEvent.change(screen.getByRole("textbox", { name: "搜索知识库" }), { target: { value: "渠道" } });
+    await waitFor(() => expect(screen.getByText("贵州茅台点评")).toBeInTheDocument());
+    expect(screen.getByText("风险")).toBeInTheDocument();
+    expect(screen.getByText("渠道库存跟踪 > 1.5 个月")).toBeInTheDocument();
+    expect(screen.getByText(/渠道库存降至/)).toBeInTheDocument();
+    expect(knowledgeSearch).toHaveBeenCalledWith("渠道", { limit: 20 });
   });
 
   it("索引状态指示:显示已索引文件数 + 最近更新时间", async () => {

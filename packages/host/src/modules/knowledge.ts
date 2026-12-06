@@ -6,9 +6,12 @@ import { createLocalKbProvider, isReadableFolder, nodeDirectoryReader } from "@o
 import {
   KNOWLEDGE_ENTITY_KINDS,
   KNOWLEDGE_LINK_KINDS,
+  KNOWLEDGE_SECTION_KINDS,
   type KnowledgeEntityKind,
   type KnowledgeLink,
   type KnowledgeNoteMeta,
+  type KnowledgeSearchOptions,
+  type KnowledgeSectionKind,
   type KnowledgeSourceEntry,
   type KnowledgeSourceRef,
   type KnowledgeStance,
@@ -79,6 +82,43 @@ const tagsOf = (value: unknown): string[] =>
     ? value.map((t) => opt(t)).filter((t): t is string => !!t)
     : (opt(value) ?? "").split(/[,，]/).map((t) => t.trim()).filter(Boolean);
 
+/** 字符串数组参数（去重、去空）。 */
+const stringListOf = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? [...new Set(value.map((v) => opt(v)).filter((v): v is string => !!v))]
+    : opt(value)
+      ? [opt(value)!]
+      : [];
+
+/** 有限正数（非法 → undefined）。 */
+const positiveNumberOf = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
+
+/** 检索过滤与调参（KB-2）。 */
+const searchOptionsOf = (p: Record<string, unknown>): KnowledgeSearchOptions => {
+  const stances = stringListOf(p.stances).filter((s): s is KnowledgeStance =>
+    s === "bullish" || s === "bearish" || s === "neutral",
+  );
+  const kinds = stringListOf(p.kinds).filter((k): k is KnowledgeEntityKind =>
+    KNOWLEDGE_ENTITY_KINDS.includes(k as KnowledgeEntityKind),
+  );
+  const sections = stringListOf(p.sections).filter((s): s is KnowledgeSectionKind =>
+    KNOWLEDGE_SECTION_KINDS.includes(s as KnowledgeSectionKind),
+  );
+  return {
+    limit: positiveNumberOf(p.limit),
+    tickers: stringListOf(p.tickers),
+    stances,
+    kinds,
+    sections,
+    halfLifeDays: positiveNumberOf(p.halfLifeDays),
+    textWeight: positiveNumberOf(p.textWeight),
+    vectorWeight: positiveNumberOf(p.vectorWeight),
+    rrfK: positiveNumberOf(p.rrfK),
+    mmrLambda: typeof p.mmrLambda === "number" && Number.isFinite(p.mmrLambda) ? Math.min(1, Math.max(0, p.mmrLambda)) : undefined,
+  };
+};
+
 export function knowledgeModule(ctx: HostContext): HostModule {
   let space: KnowledgeSpace | undefined;
   let sources: KnowledgeSourceRegistry | undefined;
@@ -115,11 +155,22 @@ export function knowledgeModule(ctx: HostContext): HostModule {
     knowledge_note_remove: (p) => knowledge().remove(opt(p.id) ?? ""),
     knowledge_note_backlinks: (p) => knowledge().backlinksOf(opt(p.id) ?? ""),
     knowledge_stats: () => knowledge().stats(),
-    knowledge_index_rebuild: () => {
+    knowledge_index_rebuild: async () => {
       const index = knowledge().rebuildIndex();
-      return { builtAt: index.builtAt, notes: index.notes.length, stats: index.stats };
+      const search = await knowledge().rebuildSearchIndex();
+      return {
+        builtAt: index.builtAt,
+        notes: index.notes.length,
+        stats: index.stats,
+        search: {
+          chunks: search.stats.chunks,
+          reusedChunks: search.stats.reusedChunks,
+          rechunkedNotes: search.stats.rechunkedNotes,
+          droppedNotes: search.stats.droppedNotes,
+        },
+      };
     },
-    knowledge_search: (p) => knowledge().search(opt(p.query) ?? ""),
+    knowledge_search: (p) => knowledge().search(opt(p.query) ?? "", searchOptionsOf(p)),
 
     // ---- 知识源（provider 注册表，从渲染层搬到宿主）----
     knowledge_sources_list: async () => {

@@ -9,10 +9,14 @@ import {
   type KnowledgeLink,
   type KnowledgeNote,
   type KnowledgeNoteMeta,
+  type KnowledgeSearchOptions,
+  type KnowledgeSearchResult,
   type KnowledgeStats,
 } from "@openbuddy/protocol/knowledge";
 import { writeAtomic } from "../persistence/snapshots.js";
 import type { Settings } from "../settings/settings.js";
+import { normalizeVector, type KnowledgeEmbeddingProvider } from "./embedding.js";
+import { buildSearchIndex, runSearch, type KnowledgeIndexBuildStats, type KnowledgeSearchIndexFile } from "./search.js";
 
 /**
  * 知识空间 (20261206 KB-1)：与三层记忆、项目平级的知识容器。
@@ -30,19 +34,26 @@ const ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/;
 export interface KnowledgeSpaceOptions {
   /** 注入的「现在」，便于测试。 */
   now?: () => Date;
+  /** 可选的 embedding provider（KB-2 向量通道）；不配则纯 BM25。 */
+  embedding?: KnowledgeEmbeddingProvider;
 }
 
 export class KnowledgeSpace {
   readonly root: string;
   readonly notesDir: string;
   readonly indexPath: string;
+  /** 检索索引（可重建缓存）。 */
+  readonly searchIndexPath: string;
   private readonly now: () => Date;
+  private readonly embedding?: KnowledgeEmbeddingProvider;
 
   constructor(settings: Settings, options: KnowledgeSpaceOptions = {}) {
     this.root = join(settings.dir, "knowledge");
     this.notesDir = join(this.root, "notes");
     this.indexPath = join(this.root, "index.json");
+    this.searchIndexPath = join(this.root, "search-index.json");
     this.now = options.now ?? (() => new Date());
+    this.embedding = options.embedding;
   }
 
   /** 建目录（幂等）。 */
@@ -259,22 +270,73 @@ export class KnowledgeSpace {
   }
 
   /**
-   * 简单全文检索（标题 / 正文 / 标签 / 实体）。
-   * KB-2 会换成 FTS5 BM25 + 向量融合；这里先保证「有搜」且不依赖索引格式。
+   * 检索（KB-2）：BM25 倒排 + 可选向量融合 + RRF + MMR + 时间衰减 + 过滤。
+   *
+   * 索引是**可重建缓存**（`search-index.json`）：笔记内容哈希变了就增量重建，
+   * 没变的笔记直接复用上一版的块（不重新解析 Markdown、不重新嵌入）。
    */
-  search(query: string, limit = 50): KnowledgeNote[] {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-    const out: KnowledgeNote[] = [];
+  async search(query: string, options: KnowledgeSearchOptions = {}): Promise<KnowledgeSearchResult> {
+    const started = Date.now();
+    const q = query.trim();
+    if (!q) return { hits: [], mode: "fts", candidates: 0, tookMs: 0 };
+    let index = this.readSearchIndex() ?? undefined;
+    if (!index || !this.isSearchIndexFresh(index)) {
+      index = (await this.rebuildSearchIndex()).index;
+    }
+    const metas = new Map(this.list().map((m) => [m.id, m]));
+    let queryVector: number[] | undefined;
+    if (this.embedding && index.vectors) {
+      const embedded = await this.embedding.embed([q]);
+      const vec = embedded[0];
+      if (Array.isArray(vec) && vec.length > 0) queryVector = normalizeVector(vec);
+    }
+    const { hits, candidates, mode } = runSearch(index, q, {
+      ...options,
+      now: this.now().getTime(),
+      noteMeta: (noteId) => metas.get(noteId),
+      queryVector,
+    });
+    return { hits, candidates, mode, tookMs: Date.now() - started };
+  }
+
+  /** 读检索索引缓存（坏掉返回 null）。 */
+  private readSearchIndex(): KnowledgeSearchIndexFile | null {
+    if (!existsSync(this.searchIndexPath)) return null;
+    try {
+      const raw = JSON.parse(readFileSync(this.searchIndexPath, "utf8")) as KnowledgeSearchIndexFile;
+      if (!raw || raw.version !== 1 || !Array.isArray(raw.chunks)) return null;
+      return raw;
+    } catch {
+      return null;
+    }
+  }
+
+  /** 检索索引是否仍与磁盘上的笔记一致（按内容哈希）。 */
+  private isSearchIndexFresh(index: KnowledgeSearchIndexFile): boolean {
+    const metas = this.list();
+    const hashes = index.noteHashes ?? {};
+    if (Object.keys(hashes).length !== metas.length) return false;
+    for (const meta of metas) {
+      if (!meta.hash) return false;
+      if (hashes[meta.id] !== meta.hash) return false;
+    }
+    return true;
+  }
+
+  /** 重建（增量）检索索引。 */
+  async rebuildSearchIndex(): Promise<{ index: KnowledgeSearchIndexFile; stats: KnowledgeIndexBuildStats }> {
+    const notes: KnowledgeNote[] = [];
     for (const meta of this.list()) {
       const note = this.read(meta.id);
-      if (!note) continue;
-      const haystack = [note.title, note.body, note.tags.join(" "), note.entities.map((e) => `${e.id} ${e.label ?? ""}`).join(" ")]
-        .join("\n")
-        .toLowerCase();
-      if (haystack.includes(q)) out.push(note);
-      if (out.length >= limit) break;
+      if (note) notes.push(note);
     }
-    return out;
+    const previous = this.readSearchIndex() ?? undefined;
+    const built = await buildSearchIndex(notes, {
+      previous,
+      now: this.now,
+      embedding: this.embedding,
+    });
+    writeAtomic(this.searchIndexPath, JSON.stringify(built.index));
+    return built;
   }
 }

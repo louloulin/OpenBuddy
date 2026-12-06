@@ -148,6 +148,124 @@ export interface KnowledgeIndex {
   stats: KnowledgeStats;
 }
 
+/**
+ * 研报语义章节（§3.8：投研场景不能照抄通用标题切分）。
+ *
+ * 通用 wiki 切的是「背景 / 详情」；投研要的是业绩、指引、风险、管理层、渠道、竞争——
+ * 检索时能按语义章节过滤，命中也能说清「这是风险段还是业绩段」。
+ */
+export type KnowledgeSectionKind =
+  | "overview"
+  | "performance"
+  | "guidance"
+  | "risk"
+  | "management"
+  | "channel"
+  | "competition"
+  | "general";
+
+export const KNOWLEDGE_SECTION_KINDS: readonly KnowledgeSectionKind[] = [
+  "overview",
+  "performance",
+  "guidance",
+  "risk",
+  "management",
+  "channel",
+  "competition",
+  "general",
+];
+
+/**
+ * 一个检索块（chunk）。
+ *
+ * 块是「检索的最小单位」：一条笔记按语义章节切成若干块，块带标题面包屑、起止行号与
+ * 来源页码——命中后能直接说清「命中了哪一段、哪一页」，也能跳回原文。
+ */
+export interface KnowledgeChunk {
+  /** 稳定 id：`${noteId}#${序号}`。 */
+  id: string;
+  noteId: string;
+  /** 标题面包屑（如 `2025 年报 > 渠道库存`）。 */
+  headingPath: string;
+  /** 该块所属的语义章节。 */
+  section: KnowledgeSectionKind;
+  /** 章节标题（面包屑最后一段；无标题时为空）。 */
+  heading: string;
+  /** 正文起始行（1 基，笔记正文内相对行号；配合 `note.path` 可跳回原文）。 */
+  startLine: number;
+  /** 正文结束行（含）。 */
+  endLine: number;
+  /** 块文本（含标题，便于标题词参与检索）。 */
+  text: string;
+  /** 内容哈希（增量重建凭据）。 */
+  hash: string;
+  /** 来源页码（继承自笔记的 `source.page`）。 */
+  page?: number;
+  /** 来源表号。 */
+  table?: string;
+}
+
+/** 一条检索命中。 */
+export interface KnowledgeSearchHit {
+  chunkId: string;
+  noteId: string;
+  noteTitle: string;
+  noteKind: KnowledgeEntityKind;
+  ticker?: string;
+  stance?: KnowledgeStance;
+  headingPath: string;
+  section: KnowledgeSectionKind;
+  /** 命中片段（含上下文窗口）。 */
+  snippet: string;
+  /** 最终得分（已含时间衰减）。 */
+  score: number;
+  /** 相关度（0..1，融合与去冗余前）。 */
+  relevance: number;
+  startLine: number;
+  endLine: number;
+  page?: number;
+  table?: string;
+  asOf?: string;
+  updatedAt: string;
+}
+
+/** 检索模式：`fts` = 纯 BM25；`fts+vector` = 含向量通道融合。 */
+export type KnowledgeSearchMode = "fts" | "fts+vector";
+
+/** 检索结果。 */
+export interface KnowledgeSearchResult {
+  hits: KnowledgeSearchHit[];
+  mode: KnowledgeSearchMode;
+  /** 参与融合的候选块数（截断前）。 */
+  candidates: number;
+  /** 耗时（ms）。 */
+  tookMs: number;
+}
+
+/** 检索过滤与调参（§3.8：时间衰减 + 标的 / 多空方向过滤）。 */
+export interface KnowledgeSearchOptions {
+  /** 返回条数（默认 20）。 */
+  limit?: number;
+  /** 只看这些标的（`note.ticker`）。 */
+  tickers?: string[];
+  /** 只看这些多空方向。 */
+  stances?: KnowledgeStance[];
+  /** 只看这几类实体。 */
+  kinds?: KnowledgeEntityKind[];
+  /** 只看这些语义章节。 */
+  sections?: KnowledgeSectionKind[];
+  /** 时间衰减半衰期（天，默认 180）。 */
+  halfLifeDays?: number;
+  /** BM25 通道权重（默认 1）。 */
+  textWeight?: number;
+  /** 向量通道权重（默认 0.7；未配置向量 provider 时忽略）。 */
+  vectorWeight?: number;
+  /** RRF 常数 k（默认 60）。 */
+  rrfK?: number;
+  /** MMR 的 λ：1 = 只看相关度，0 = 只看多样性（默认 0.7）。 */
+  mmrLambda?: number;
+}
+
 const MAX_TITLE = 200;
 const MAX_ID = 120;
 const MAX_TAGS = 32;

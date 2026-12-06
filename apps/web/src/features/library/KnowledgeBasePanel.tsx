@@ -3,15 +3,18 @@
  *
  * 20261206 KB-1：知识源模型搬到了服务层(宿主持有 provider 注册表),这里只做渲染:
  * 搜索框 + 跨源结果列表,全部经命令层(`knowledge_sources_*`)访问,渲染层不再自己注册 provider。
+ * 20261206 KB-2：检索同时覆盖「知识空间笔记」(块级命中,带语义章节与页码)与「本地文件」。
  */
 import { useEffect, useState } from "react";
 import { hasPreloadBridge, openDialog } from "@openbuddy/client";
 import {
+  knowledgeSearch,
   knowledgeSourcesAdd,
   knowledgeSourcesList,
   knowledgeSourcesRebuild,
   knowledgeSourcesRemove,
   knowledgeSourcesSearch,
+  type KnowledgeSearchHit,
   type KnowledgeSourceEntry,
   type KnowledgeSourceInfo,
 } from "@openbuddy/client/agent-client";
@@ -23,9 +26,22 @@ interface KnowledgeBasePanelProps {
   onToast?: (msg: string) => void;
 }
 
+/** 语义章节 → 中文标签(命中结果要能说清「命中的是哪一段」)。 */
+const SECTION_LABELS: Record<string, string> = {
+  overview: "核心观点",
+  performance: "业绩",
+  guidance: "指引",
+  risk: "风险",
+  management: "管理层",
+  channel: "渠道",
+  competition: "竞争",
+  general: "正文",
+};
+
 export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<KnowledgeSourceEntry[]>([]);
+  const [hits, setHits] = useState<KnowledgeSearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [sources, setSources] = useState<KnowledgeSourceInfo[]>([]);
@@ -86,16 +102,20 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
     }
   };
 
+  // KB-2：一次搜索同时问「知识空间笔记」(块级检索)与「本地文件」(知识源)。
   useEffect(() => {
     if (!q) {
       setResults([]);
+      setHits([]);
       return;
     }
     let cancelled = false;
     setSearching(true);
-    void knowledgeSourcesSearch(q)
-      .then((r) => {
-        if (!cancelled) setResults(r);
+    void Promise.allSettled([knowledgeSourcesSearch(q), knowledgeSearch(q, { limit: 20 })])
+      .then(([files, notes]) => {
+        if (cancelled) return;
+        setResults(files.status === "fulfilled" ? files.value : []);
+        setHits(notes.status === "fulfilled" ? notes.value.hits : []);
       })
       .finally(() => {
         if (!cancelled) setSearching(false);
@@ -179,29 +199,58 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
         aria-label="搜索知识库"
       />
       {q && (
-        <ul className="kb-panel__list">
-          {searching ? (
-            <li className="kb-panel__empty">搜索中…</li>
-          ) : results.length === 0 ? (
-            <li className="kb-panel__empty">无匹配结果</li>
-          ) : (
-            results.map((e) => (
-              <li
-                key={`${e.source}:${e.id}`}
-                className="kb-panel__row"
-                onClick={() => onOpen?.(e.id, e.url)}
-                title={e.url ?? e.title}
-              >
-                <span className="kb-panel__row-source">{e.source}</span>
-                <span className="kb-panel__row-title">{e.title}</span>
-                {e.snippet && <span className="kb-panel__row-snippet">{e.snippet}</span>}
-              </li>
-            ))
+        <>
+          {/* 知识空间笔记（KB-2 块级检索）：显示命中段落 + 语义章节 + 页码。 */}
+          {hits.length > 0 && (
+            <div className="kb-panel__group" aria-label="知识空间">
+              <div className="kb-panel__group-title">知识空间 · {hits.length} 条</div>
+              <ul className="kb-panel__list">
+                {hits.map((h) => (
+                  <li key={h.chunkId} className="kb-panel__row kb-panel__row--note" title={h.headingPath || h.noteTitle}>
+                    <span className="kb-panel__row-source">{SECTION_LABELS[h.section] ?? "正文"}</span>
+                    <span className="kb-panel__row-title">{h.noteTitle}</span>
+                    {h.headingPath.includes(" > ") && <span className="kb-panel__row-path">{h.headingPath}</span>}
+                    {h.snippet && <span className="kb-panel__row-snippet">{h.snippet}</span>}
+                    <span className="kb-panel__row-meta">
+                      {h.ticker ? `${h.ticker} ` : ""}
+                      {h.page ? `P${h.page}` : ""}
+                      {h.table ? ` ${h.table}` : ""}
+                      {h.stance ? ` ${stanceLabel(h.stance)}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-        </ul>
+          <ul className="kb-panel__list">
+            {searching ? (
+              <li className="kb-panel__empty">搜索中…</li>
+            ) : results.length === 0 && hits.length === 0 ? (
+              <li className="kb-panel__empty">无匹配结果</li>
+            ) : (
+              results.map((e) => (
+                <li
+                  key={`${e.source}:${e.id}`}
+                  className="kb-panel__row"
+                  onClick={() => onOpen?.(e.id, e.url)}
+                  title={e.url ?? e.title}
+                >
+                  <span className="kb-panel__row-source">{e.source}</span>
+                  <span className="kb-panel__row-title">{e.title}</span>
+                  {e.snippet && <span className="kb-panel__row-snippet">{e.snippet}</span>}
+                </li>
+              ))
+            )}
+          </ul>
+        </>
       )}
     </div>
   );
+}
+
+/** 多空方向 → 中文标签。 */
+function stanceLabel(stance: string): string {
+  return stance === "bullish" ? "看多" : stance === "bearish" ? "看空" : "中性";
 }
 
 /** 把时间戳(ms)格式化为相对时间(如「刚刚 / 3 分钟前 / 2 小时前 / 昨天」)。 */

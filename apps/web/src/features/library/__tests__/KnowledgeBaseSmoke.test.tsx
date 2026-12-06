@@ -20,11 +20,19 @@ const knowledgeSourcesList = vi.fn(async (_p?: unknown) => [] as Array<{ id: str
 const knowledgeSourcesAdd = vi.fn(async (_path?: string) => ({ id: "/notes", kind: "folder" as const, label: "notes", path: "/notes", addedAt: "" }));
 const knowledgeSourcesRemove = vi.fn(async (_id?: string) => true);
 const knowledgeSourcesSearch = vi.fn(async (_q: string) => [] as Array<{ id: string; title: string; snippet?: string; source?: string }>);
+// KB-2：知识空间笔记检索（块级命中）。
+const knowledgeSearch = vi.fn(async (_q?: string, _o?: unknown) => ({
+  hits: [] as Array<{ chunkId: string; noteId: string; noteTitle: string; section: string; snippet: string; headingPath: string }>,
+  mode: "fts" as const,
+  candidates: 0,
+  tookMs: 0,
+}));
 vi.mock("@openbuddy/client/agent-client", () => ({
   knowledgeSourcesList: () => knowledgeSourcesList(),
   knowledgeSourcesAdd: (path: string) => knowledgeSourcesAdd(path),
   knowledgeSourcesRemove: (id: string) => knowledgeSourcesRemove(id),
   knowledgeSourcesSearch: (q: string) => knowledgeSourcesSearch(q),
+  knowledgeSearch: (q: string, o?: unknown) => knowledgeSearch(q, o),
 }));
 
 import { Sidebar } from "../../sessions/Sidebar";
@@ -49,6 +57,7 @@ describe("知识库端到端冒烟", () => {
     knowledgeSourcesAdd.mockResolvedValue({ id: "/notes", kind: "folder", label: "notes", path: "/notes", addedAt: "" });
     knowledgeSourcesRemove.mockResolvedValue(true);
     knowledgeSourcesSearch.mockResolvedValue([]);
+    knowledgeSearch.mockResolvedValue({ hits: [], mode: "fts", candidates: 0, tookMs: 0 });
     openDialog.mockReset();
   });
 

@@ -2,7 +2,7 @@
  * 知识空间容器（20261206 KB-1）：真相源是真实 `.md`，索引可全量重建。
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KnowledgeSpace } from "../src/knowledge/space";
@@ -115,14 +115,25 @@ describe("知识空间容器", () => {
     expect(s.read("../evil")).toBeNull();
   });
 
-  it("检索命中标题 / 正文 / 标签", () => {
+  it("检索命中标题 / 正文 / 标签（KB-2 块级检索）", async () => {
     const s = space();
     s.write({ id: "n1", title: "白酒周报", kind: "report", body: "动销平稳", tags: ["白酒"] });
     s.write({ id: "n2", title: "煤炭跟踪", kind: "report", body: "价格回落", tags: ["煤炭"] });
-    expect(s.search("白酒").map((n) => n.id)).toEqual(["n1"]);
-    expect(s.search("动销").map((n) => n.id)).toEqual(["n1"]);
-    expect(s.search("煤炭").map((n) => n.id)).toEqual(["n2"]);
-    expect(s.search("")).toEqual([]);
+    const hitIds = async (q: string) => (await s.search(q)).hits.map((h) => h.noteId);
+    expect(await hitIds("白酒")).toEqual(["n1"]);
+    expect(await hitIds("动销")).toEqual(["n1"]);
+    expect(await hitIds("煤炭")).toEqual(["n2"]);
+    expect((await s.search("")).hits).toEqual([]);
+  });
+
+  it("检索索引落盘且可从 .md 全量重建", async () => {
+    const s = space();
+    s.write({ id: "n1", title: "白酒", kind: "view", body: "动销平稳" });
+    await s.rebuildSearchIndex();
+    expect(existsSync(join(s.searchIndexPath))).toBe(true);
+    const built = await s.rebuildSearchIndex();
+    expect(built.stats.chunks).toBeGreaterThan(0);
+    expect(built.stats.reusedChunks).toBeGreaterThan(0);
   });
 });
 

@@ -1344,6 +1344,34 @@
   text-align: center;
   color: var(--wb-text-light);
 }
+/* KB-2：知识空间命中分组（笔记块级命中 vs 本地文件命中） */
+.kb-panel__group {
+  border-bottom: var(--wb-hairline) solid var(--wb-border-default);
+}
+.kb-panel__group-title {
+  padding: 8px 12px 2px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--wb-text-light);
+}
+.kb-panel__row--note {
+  cursor: default;
+  border-left: 2px solid transparent;
+}
+.kb-panel__row--note:hover {
+  border-left-color: var(--wb-brand);
+}
+.kb-panel__row-path {
+  font-size: 10px;
+  color: var(--wb-text-light);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-panel__row-meta {
+  font-size: 10px;
+  color: var(--wb-text-light);
+}
 /* 消息队列面板(对齐 WorkBuddy message-queue-panel) */
 .queue-panel {
   margin: 0 0 6px;

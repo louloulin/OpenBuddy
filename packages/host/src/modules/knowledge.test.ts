@@ -59,11 +59,49 @@ describe("knowledge 宿主模块（20261206 KB-1）", () => {
     expect(typeof rebuilt.builtAt).toBe("string");
   });
 
-  it("检索笔记命中标题与正文", async () => {
+  it("检索笔记命中标题与正文（KB-2 块级命中）", async () => {
     const commands = host().commands;
     await commands.knowledge_note_write({ id: "n1", title: "白酒周报", kind: "report", body: "动销平稳" });
-    const hits = (await commands.knowledge_search({ query: "动销" })) as Array<{ id: string }>;
-    expect(hits.map((n) => n.id)).toEqual(["n1"]);
+    const result = (await commands.knowledge_search({ query: "动销" })) as {
+      hits: Array<{ noteId: string; snippet: string }>;
+      mode: string;
+    };
+    expect(result.mode).toBe("fts");
+    expect(result.hits.map((h) => h.noteId)).toEqual(["n1"]);
+    expect(result.hits[0].snippet).toContain("动销");
+  });
+
+  it("检索支持标的 / 多空方向 / 章节过滤（KB-2）", async () => {
+    const commands = host().commands;
+    await commands.knowledge_note_write({
+      id: "bull",
+      title: "看多",
+      kind: "view",
+      body: "## 渠道\n\n渠道库存下降。",
+      ticker: "600519.SH",
+      stance: "bullish",
+    });
+    await commands.knowledge_note_write({
+      id: "bear",
+      title: "看空",
+      kind: "view",
+      body: "## 风险\n\n渠道库存下降。",
+      ticker: "601088.SH",
+      stance: "bearish",
+    });
+    const byTicker = (await commands.knowledge_search({ query: "渠道库存", tickers: ["600519.SH"] })) as {
+      hits: Array<{ noteId: string }>;
+    };
+    expect(byTicker.hits.map((h) => h.noteId)).toEqual(["bull"]);
+    const byStance = (await commands.knowledge_search({ query: "渠道库存", stances: ["bearish"] })) as {
+      hits: Array<{ noteId: string; section: string }>;
+    };
+    expect(byStance.hits.map((h) => h.noteId)).toEqual(["bear"]);
+    expect(byStance.hits[0].section).toBe("risk");
+    const bySection = (await commands.knowledge_search({ query: "渠道库存", sections: ["channel"] })) as {
+      hits: Array<{ noteId: string }>;
+    };
+    expect(bySection.hits.map((h) => h.noteId)).toEqual(["bull"]);
   });
 
   it("知识源：添加本地文件夹 → 可搜索 → 移除", async () => {
