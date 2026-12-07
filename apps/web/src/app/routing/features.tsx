@@ -4,7 +4,6 @@ import {
   WbAssistantNavIcon, WbAutomationNavIcon, WbExpertNavIcon, WbProjectNavIcon,
 } from "@openbuddy/ui/icon/icons/index";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
-import { openPath } from "@openbuddy/client/api/files";
 import type { ModelOption } from "../../features/models/ModelSelector";
 import type { ProjectMeta } from "../../features/projects/state/projects-store";
 import { createElement, lazy, Suspense, type ComponentType } from "react";
@@ -27,7 +26,8 @@ const ResourcesPanel = lazyPanel(() => import("../../features/library/ResourcesP
 const InspirationPanel = lazyPanel(() => import("../../features/library/InspirationPanel").then((m) => m.InspirationPanel));
 const MyFilesPanel = lazyPanel(() => import("../../features/library/MyFilesPanel").then((m) => m.MyFilesPanel));
 const AppsPanel = lazyPanel(() => import("../../features/apps/AppsPanel").then((m) => m.AppsPanel));
-const KnowledgeBasePanel = lazyPanel(() => import("../../features/library/KnowledgeBasePanel").then((m) => m.KnowledgeBasePanel));
+// 20261206 KB-6：Obsidian 式知识库工作区（用户自选目录为唯一真相源）。
+const KnowledgeWorkspace = lazyPanel(() => import("../../features/library/KnowledgeWorkspace").then((m) => m.KnowledgeWorkspace));
 const CloudStoragePanel = lazyPanel(() => import("../../features/library/CloudStoragePanel").then((m) => m.CloudStoragePanel));
 const DiscoverPanel = lazyPanel(() => import("../../features/experts/DiscoverPanel").then((m) => m.DiscoverPanel));
 // 20261201-kb：一级「发现」= 内嵌在线知识库（对齐 lumos 的 KnowledgeBase）。
@@ -90,6 +90,8 @@ export interface FeatureRouteProps {
 }
 
 const panel = (node: React.ReactNode) => <div className="placeholder-page placeholder-page--panel">{node}</div>;
+/** 全宽工作区容器（KB-6 三栏布局不受 860px 阅读列限制）。 */
+const workbench = (node: React.ReactNode) => <div className="kbw-page">{node}</div>;
 
 /**
  * Every entry point of the app (pii W0.2). `requires` names host commands as the renderer
@@ -176,7 +178,12 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
     id: "knowledge-base",
     nav: { label: "本地知识库", slot: "more", order: 20, icon: MoreMenuImaKnowledgeIcon },
     // Opening an entry used to only show a toast; local entries carry their file path.
-    route: { view: "本地知识库", render: (p) => panel(<KnowledgeBasePanel onToast={p.onToast} onOpen={(_id, url) => { if (url) void openPath(url).catch(() => p.onToast?.("无法打开该文件，请重新添加知识源后再试")); }} />) },
+    route: {
+      view: "本地知识库",
+      // KB-6：主视图换成 Obsidian 式工作区（文件树 / 编辑器 / 反链）。
+      // 旧的跨源搜索面板仍从「资料库 → 知识」进入，这里不再重复承载。
+      render: (p) => workbench(<KnowledgeWorkspace onToast={p.onToast} />),
+    },
     requires: ["list_dir"],
   },
   {

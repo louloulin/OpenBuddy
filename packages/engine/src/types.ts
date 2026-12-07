@@ -5,9 +5,10 @@ export type AgentMode = "craft" | "plan" | "ask";
 /**
  * Read-only tools kept in 想一想 / 问一问: `ob_todo` records the plan (W3.1); `ob_remember`
  * writes a memory note the user confirms at the permission gate (W5.3), so ask mode keeps it
- * available but never silently approved. `ob_conversation_search` (B3-3) only reads saved sessions.
+ * available but never silently approved. `ob_conversation_search` (B3-3) only reads saved sessions;
+ * `ob_knowledge` (KB-5) only searches / reads approved knowledge and vault evidence.
  */
-export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "ob_todo", "ob_remember", "ob_conversation_search"];
+export const READ_ONLY_TOOLS = ["read", "grep", "find", "ls", "ob_todo", "ob_remember", "ob_conversation_search", "ob_knowledge"];
 export type ThinkingLevel = Parameters<AgentSession["setThinkingLevel"]>[0];
 export function validateThinkingLevel(value: unknown): ThinkingLevel {
   if (

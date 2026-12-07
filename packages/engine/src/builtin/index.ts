@@ -14,6 +14,7 @@ import { personalizationBuiltin } from "./personalization.js";
 import { RENDER_UI_TOOL, createRenderUiExtension } from "./render-ui.js";
 import { COMPUTER_USE_TOOL, createComputerUseExtension } from "./computer-use.js";
 import { BROWSER_USE_TOOL, createBrowserUseExtension } from "./browser-use.js";
+import { KNOWLEDGE_PROPOSE_TOOL, KNOWLEDGE_READ_TOOL, createKnowledgeProposeExtension, createKnowledgeReadExtension } from "./knowledge-use.js";
 import { trackBuiltinTools } from "./reserved-tools.js";
 
 /**
@@ -101,6 +102,23 @@ BUILTIN_EXTENSIONS.push({
   description: "在用户 Chrome 里读页面并执行点击、输入等操作；扩展未连接时不提供该能力",
   tools: [BROWSER_USE_TOOL] as readonly string[],
   create: (ctx) => createBrowserUseExtension(ctx.engine.browserUse),
+});
+
+// 20261206 KB-5 知识空间：只读检索 / 读取 / 证据 + 只产待审提案（改写 / 链接 / 创建）。
+// 宿主经 `engine.knowledgeUse` 注入实现；每次调用按 KB-3 的 tool 平面授权判定。
+BUILTIN_EXTENSIONS.push({
+  id: "knowledge-read",
+  label: "知识检索",
+  description: "检索并读取已批准的投研知识，从资料舱取证据（外部内容套不可信信封）；受模型读授权约束",
+  tools: [KNOWLEDGE_READ_TOOL] as readonly string[],
+  create: (ctx) => createKnowledgeReadExtension(ctx.engine.knowledgeUse),
+});
+BUILTIN_EXTENSIONS.push({
+  id: "knowledge-propose",
+  label: "知识提案",
+  description: "把创建 / 改写 / 加链接写成待审提案，批准前不写笔记；受模型写授权约束",
+  tools: [KNOWLEDGE_PROPOSE_TOOL] as readonly string[],
+  create: (ctx) => createKnowledgeProposeExtension(ctx.engine.knowledgeUse),
 });
 
 /**

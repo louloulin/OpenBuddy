@@ -23,6 +23,7 @@ import type { AgentMode, PoolLimits, PromptImages, SessionRunStatus, Slot, Think
 import type { SessionModelState } from "@openbuddy/protocol/agent-settings";
 import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 import type { BrowserUsePort } from "@openbuddy/protocol/browser-use";
+import type { KnowledgeUsePort } from "@openbuddy/protocol/knowledge-use";
 import type { OfficeCellEdit } from "@openbuddy/protocol/office-edit";
 import type { AppEntry } from "@openbuddy/services/apps/manifest";
 import type { InstalledPackage } from "@openbuddy/services/apps/catalog";
@@ -59,6 +60,8 @@ export interface EngineContext {
   readonly computerUse?: ComputerUsePort;
   /** 浏览器操控 (20261206 BR-2)：桌面宿主注入；扩展未连接时不提供，对应内置工具不注册。 */
   readonly browserUse?: BrowserUsePort;
+  /** 知识工具 (20261206 KB-5)：宿主注入；工具平面授权在服务层逐次判定。 */
+  readonly knowledgeUse?: KnowledgeUsePort;
   modes: Map<string, AgentMode>;
   slots: Map<string, Slot>;
   focusedId?: string;

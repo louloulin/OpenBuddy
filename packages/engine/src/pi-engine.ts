@@ -22,6 +22,7 @@ import type { AppUsageStore } from "@openbuddy/services/apps/usage";
 import type { Settings } from "@openbuddy/services/settings/settings";
 import type { ComputerUsePort } from "@openbuddy/protocol/computer-use";
 import type { BrowserUsePort } from "@openbuddy/protocol/browser-use";
+import type { KnowledgeUsePort } from "@openbuddy/protocol/knowledge-use";
 import type { OfficeCellEdit } from "@openbuddy/protocol/office-edit";
 import { Permissions, type Emit } from "./permissions/permissions.js";
 import { AuditLog } from "./permissions/audit-log.js";
@@ -112,6 +113,8 @@ export class PiEngine {
     readonly computerUse?: ComputerUsePort,
     /** 浏览器操控 (20261206 BR-2)：桌面宿主注入的扩展桥端口。 */
     readonly browserUse?: BrowserUsePort,
+    /** 知识工具 (20261206 KB-5)：宿主注入；授权由服务层按 tool 平面判定。 */
+    readonly knowledgeUse?: KnowledgeUsePort,
   ) {
     this.emit = (name, payload) => {
       if (name === "agent://model-state") {

@@ -97,11 +97,16 @@ export class KnowledgeSourceRegistry {
     return out;
   }
 
-  /** 重建所有已启用 provider 的索引。返回每个 provider 重建后的条目数。 */
-  async rebuildAll(): Promise<Array<{ id: string; count: number | undefined }>> {
+  /**
+   * 重建已启用 provider 的索引。返回每个 provider 重建后的条目数。
+   *
+   * `allow` 用于访问控制（KB-3）：只重建已授权的知识源，被撤销的源不扫描。
+   */
+  async rebuildAll(allow?: (id: string) => boolean): Promise<Array<{ id: string; count: number | undefined }>> {
     const out: Array<{ id: string; count: number | undefined }> = [];
     for (const p of this.providers) {
       if (!p.isEnabled() || !p.rebuild) continue;
+      if (allow && !allow(p.id)) continue;
       try {
         const count = await p.rebuild();
         const c = typeof count === "number" ? count : undefined;
@@ -114,11 +119,16 @@ export class KnowledgeSourceRegistry {
     return out;
   }
 
-  /** 跨所有启用 provider 搜索（每条带 source 标识），按 provider 顺序返回。 */
-  async search(query: string): Promise<KnowledgeSourceEntry[]> {
+  /**
+   * 跨启用 provider 搜索（每条带 source 标识），按 provider 顺序返回。
+   *
+   * `allow` 用于访问控制（KB-3）：未授权 / 已撤销的源不参与检索。
+   */
+  async search(query: string, allow?: (id: string) => boolean): Promise<KnowledgeSourceEntry[]> {
     const out: KnowledgeSourceEntry[] = [];
     for (const p of this.providers) {
       if (!p.isEnabled()) continue;
+      if (allow && !allow(p.id)) continue;
       try {
         const list = await p.list(query);
         for (const e of list) out.push({ ...e, source: e.source || p.id });

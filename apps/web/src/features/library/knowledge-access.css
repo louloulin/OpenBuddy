@@ -1,0 +1,142 @@
+/*
+ * 知识访问控制（20261206 KB-3）样式。
+ * 从 app.css 迁出：功能样式跟随组件目录，避免继续抬高全局样式表的 px 基线。
+ */
+
+/* KB-3：访问控制（挂载项 + owner / tool 双平面 + 无痕） */
+.kb-panel__access {
+  border-bottom: var(--wb-hairline) solid var(--wb-border-default);
+  background: var(--wb-bg-primary);
+}
+.kb-panel__access-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px 4px;
+}
+.kb-panel__access-title {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--wb-text-light);
+}
+.kb-panel__privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--wb-text-medium);
+  cursor: pointer;
+}
+.kb-panel__privacy input {
+  margin: 0;
+  accent-color: var(--wb-brand);
+}
+.kb-panel__privacy:has(input:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.kb-panel__access-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-panel__access-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: 8px;
+}
+.kb-panel__access-mount {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.kb-panel__access-label {
+  font-size: 12px;
+  color: var(--wb-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kb-panel__access-kind {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  color: var(--wb-text-light);
+  background: var(--wb-bg-tertiary);
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  white-space: nowrap;
+}
+.kb-panel__access-kind--space {
+  color: var(--wb-brand);
+  border-color: var(--wb-brand);
+}
+.kb-panel__access-revoke {
+  margin-left: auto;
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  background: transparent;
+  color: var(--wb-text-light);
+  border-radius: 6px;
+  font-size: 10px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.kb-panel__access-revoke:hover {
+  border-color: #dc2626;
+  color: #dc2626;
+}
+.kb-panel__access-grants {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.kb-panel__access-plane {
+  font-size: 10px;
+  color: var(--wb-text-light);
+  margin-right: 1px;
+}
+.kb-panel__access-plane + .kb-panel__access-plane {
+  margin-left: 10px;
+}
+.kb-panel__access-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 8px;
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  color: var(--wb-text-light);
+  background: transparent;
+}
+.kb-panel__access-pill.is-on {
+  color: var(--wb-brand);
+  border-color: var(--wb-brand);
+  background: color-mix(in srgb, var(--wb-brand) 10%, transparent);
+}
+.kb-panel__access-toggle {
+  cursor: pointer;
+  font-family: inherit;
+}
+.kb-panel__access-toggle:hover {
+  border-color: var(--wb-brand);
+  color: var(--wb-brand);
+}
+.kb-panel__access-denied,
+.kb-panel__access-incognito {
+  font-size: 10px;
+  color: #b45309;
+}
+.kb-panel__access-incognito {
+  padding: 0 12px 8px;
+  color: #dc2626;
+}

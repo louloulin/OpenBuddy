@@ -17,6 +17,7 @@ import { expertsModule } from "./experts.js";
 import { memoryModule } from "./memory.js";
 import { libraryModule } from "./library.js";
 import { knowledgeModule } from "./knowledge.js";
+import { knowledgeLibraryModule } from "./knowledge-library.js";
 import { automationModule } from "./automation.js";
 import { projectsModule } from "./projects.js";
 import { dataModule } from "./data.js";
@@ -44,6 +45,7 @@ export const HOST_MODULES: readonly HostModuleFactory[] = [
   memoryModule,
   libraryModule,
   knowledgeModule,
+  knowledgeLibraryModule,
   automationModule,
   projectsModule,
   dataModule,

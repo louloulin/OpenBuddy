@@ -410,8 +410,10 @@ export function runSearch(
       endLine: chunk.endLine,
       page: chunk.page,
       table: chunk.table,
+      sourceTitle: meta.source?.title,
       asOf: meta.asOf,
       updatedAt: meta.updatedAt,
+      noteHash: meta.hash,
     });
   }
   return { hits, candidates: filtered.length, mode };

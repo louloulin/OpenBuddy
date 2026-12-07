@@ -94,8 +94,8 @@ const READ_ONLY = ["read", "grep", "find", "ls"];
  * tool of that name is the enabled built-in itself (`builtinTool`). They still pass this gate.
  */
 export const SESSION_ONLY_TOOLS = ["ob_todo"];
-/** Read-only built-in tools (B3-3 `ob_conversation_search` reads the user's own saved sessions): auto mode approves them like `read`. */
-export const BUILTIN_READ_ONLY_TOOLS = ["ob_conversation_search"];
+/** Read-only built-in tools (B3-3 `ob_conversation_search` reads the user's own saved sessions; KB-5 `ob_knowledge` only searches / reads): auto mode approves them like `read`. */
+export const BUILTIN_READ_ONLY_TOOLS = ["ob_conversation_search", "ob_knowledge"];
 /** The input field a rule pattern is matched against, per tool. */
 function subject(toolName: string, input: unknown): string {
   const value = input && typeof input === "object" ? (input as Record<string, unknown>) : {};

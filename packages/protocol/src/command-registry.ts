@@ -197,6 +197,24 @@ export const COMMAND_REGISTRY = {
   knowledge_sources_list: host("read"), knowledge_sources_search: host("read"),
   knowledge_note_write: host("denied"), knowledge_note_remove: host("denied"),
   knowledge_sources_add: host("denied"), knowledge_sources_remove: host("denied"), knowledge_sources_rebuild: host(),
+  // 知识访问控制 (20261206 KB-3)：挂载 / 授权 / 撤销 / 诊断手机端只读可见；
+  // 授权与撤销会改变「模型能读什么」，因此手机端一律拒绝——授权只能在桌面端做。
+  knowledge_mounts_list: host("read"), knowledge_access_status: host("read"),
+  knowledge_mount_grant: host("denied"), knowledge_mount_revoke: host("denied"), knowledge_session_privacy: host("denied"),
+  // 资料舱与编译提案 (20261206 KB-4)：原始资料与笔记隔离；提案批准前不落盘。
+  // 读接口手机端可用；导入 / 刷新 / 删除 / 提案创建与审批只在桌面端（会改写知识空间）。
+  knowledge_vault_list: host("read"), knowledge_vault_get: host("read"), knowledge_vault_read: host("read"),
+  knowledge_vault_diff: host("read"), knowledge_vault_stats: host("read"),
+  knowledge_vault_import: host("denied"), knowledge_vault_refresh: host("denied"), knowledge_vault_remove: host("denied"),
+  knowledge_proposals_list: host("read"), knowledge_proposal_get: host("read"), knowledge_proposal_preview: host("read"),
+  knowledge_proposal_create: host("denied"), knowledge_proposal_approve: host("denied"), knowledge_proposal_reject: host("denied"),
+  // Obsidian 式知识库 (20261206 KB-6)：用户自选目录是唯一真相源（路径即笔记身份）。
+  // 读接口手机端可达；选库 / 写 / 删 / 移动 / 导入会改写用户文件，只在桌面端。
+  knowledge_library_status: host("read"), knowledge_library_tree: host("read"), knowledge_library_read: host("read"),
+  knowledge_library_backlinks: host("read"), knowledge_library_outgoing: host("read"), knowledge_library_search: host("read"),
+  knowledge_library_set_root: host("denied"), knowledge_library_clear_root: host("denied"),
+  knowledge_library_write: host("denied"), knowledge_library_create: host("denied"), knowledge_library_remove: host("denied"),
+  knowledge_library_move: host("denied"), knowledge_library_import_legacy: host("denied"),
 } as const satisfies Record<string, CommandSpec>;
 
 /** 命令名：注册表的键。加一个命令 = 在上面加一行。 */

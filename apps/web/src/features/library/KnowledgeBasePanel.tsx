@@ -7,6 +7,8 @@
  */
 import { useEffect, useState } from "react";
 import { hasPreloadBridge, openDialog } from "@openbuddy/client";
+import { KnowledgeAccessPanel } from "./KnowledgeAccessPanel";
+import { KnowledgeVaultPanel } from "./KnowledgeVaultPanel";
 import {
   knowledgeSearch,
   knowledgeSourcesAdd,
@@ -154,6 +156,10 @@ export function KnowledgeBasePanel({ onOpen, onToast }: KnowledgeBasePanelProps)
           )}
         </div>
       </div>
+      {/* KB-3 访问控制：显式挂载 + 读写分级 + owner / tool 双平面 + 无痕零访问。 */}
+      <KnowledgeAccessPanel onToast={onToast} />
+      {/* KB-4 资料舱：原始资料版本化隔离 + 待审编译提案（批准前不写笔记）。 */}
+      <KnowledgeVaultPanel onToast={onToast} onChanged={() => setRefreshKey((k) => k + 1)} />
       {/* 已注册知识源 chip 列表(每个可移除)。 */}
       {sources.length > 0 && (
         <div className="kb-panel__sources-row">

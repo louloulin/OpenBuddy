@@ -1,4 +1,5 @@
 import { createSettings } from "@openbuddy/services/settings/settings";
+import { KnowledgeToolService } from "@openbuddy/services/knowledge/tool";
 import { NotifyChannelsService } from "@openbuddy/services/notifications/channels";
 import { PiEngine } from "@openbuddy/engine/pi-engine";
 import { pluginRuntimeExtension, toolHintsExtension } from "@openbuddy/engine/plugins/runtime-extension";
@@ -69,6 +70,7 @@ export async function createEngineHandlers(options: EngineOptions) {
     options.shell.trash ? (path: string) => options.shell.trash!(path) : undefined,
     options.computerUse,
     options.browserUse,
+    new KnowledgeToolService(settings),
   );
   // Skills 打通 (B1-10 运行时收尾): 输给同名另一份的技能目录不进会话，运行时与 skills_list 的「生效」一致。
   engine.skillShadows = (cwd) => shadowedSkillDirs(plugins(), plugins().resources(), engine.skills.list(cwd), { cwd, builtinRoots });

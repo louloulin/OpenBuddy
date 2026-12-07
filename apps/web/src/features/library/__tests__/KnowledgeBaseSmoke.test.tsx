@@ -33,6 +33,25 @@ vi.mock("@openbuddy/client/agent-client", () => ({
   knowledgeSourcesRemove: (id: string) => knowledgeSourcesRemove(id),
   knowledgeSourcesSearch: (q: string) => knowledgeSourcesSearch(q),
   knowledgeSearch: (q: string, o?: unknown) => knowledgeSearch(q, o),
+  // KB-3 访问控制：冒烟测试只关心知识源链路，访问控制保持空态。
+  knowledgeMountsList: async () => [],
+  knowledgeAccessStatus: async () => ({ sessionId: null, incognito: false, planes: ["owner", "tool"], actions: ["read", "write"], mounts: [] }),
+  knowledgeMountGrant: async () => ({}),
+  knowledgeMountRevoke: async () => true,
+  knowledgeSessionPrivacy: async (sessionId: string, incognito: boolean) => ({ sessionId, incognito }),
+  // KB-4 资料舱：冒烟测试只关心知识源链路，资料舱保持空态。
+  knowledgeVaultList: async () => [],
+  knowledgeVaultStats: async () => ({ sources: 0, versions: 0, pendingProposals: 0, approvedProposals: 0, rejectedProposals: 0, unsourcedRatio: 0 }),
+  knowledgeProposalsList: async () => [],
+  knowledgeVaultImportText: async () => ({}),
+  knowledgeVaultImportFile: async () => ({}),
+  knowledgeVaultRead: async () => ({ id: "", version: 1, content: "", untrusted: true }),
+  knowledgeVaultDiff: async () => ({ id: "", diff: "" }),
+  knowledgeVaultRefresh: async () => ({}),
+  knowledgeVaultRemove: async () => true,
+  knowledgeProposalPreview: async () => ({}),
+  knowledgeProposalApprove: async () => ({}),
+  knowledgeProposalReject: async () => ({}),
 }));
 
 import { Sidebar } from "../../sessions/Sidebar";

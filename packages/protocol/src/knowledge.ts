@@ -225,8 +225,12 @@ export interface KnowledgeSearchHit {
   endLine: number;
   page?: number;
   table?: string;
+  /** 来源标题（检索结果直接给模型引用用）。 */
+  sourceTitle?: string;
   asOf?: string;
   updatedAt: string;
+  /** 笔记内容哈希（KB-5：模型拿它做 edit / link 的 expectedHash）。 */
+  noteHash?: string;
 }
 
 /** 检索模式：`fts` = 纯 BM25；`fts+vector` = 含向量通道融合。 */
@@ -264,6 +268,53 @@ export interface KnowledgeSearchOptions {
   rrfK?: number;
   /** MMR 的 λ：1 = 只看相关度，0 = 只看多样性（默认 0.7）。 */
   mmrLambda?: number;
+}
+
+/**
+ * 访问平面（KB-3）。
+ *
+ * - `owner`：用户本人在应用里的操作（UI、命令层）。
+ * - `tool`：模型 / 工具发起的访问——受限于显式挂载与读写分级。
+ */
+export type KnowledgePlane = "owner" | "tool";
+
+/** 访问动作（读 / 写分级）。 */
+export type KnowledgeAccessAction = "read" | "write";
+
+/** 一个挂载项的授权。 */
+export interface KnowledgeMountGrant {
+  read: boolean;
+  write: boolean;
+}
+
+/** 挂载项：把一个知识空间或知识源文件夹显式挂到某个平面上。 */
+export interface KnowledgeMount {
+  id: string;
+  /** `space` = 内置笔记空间；`folder` = 本地文件夹知识源。 */
+  kind: "space" | "folder";
+  label: string;
+  path: string;
+  /** owner 平面授权（用户本人）。 */
+  owner: KnowledgeMountGrant;
+  /** tool 平面授权（模型 / 工具）——默认全 false，必须显式提升。 */
+  tool: KnowledgeMountGrant;
+}
+
+/** 挂载项的对外视图。 */
+export type KnowledgeMountInfo = KnowledgeMount;
+
+/** 授权判定结果。 */
+export interface KnowledgeAccessDecision {
+  allowed: boolean;
+  /** 拒绝原因（机器可读）：未挂载 / 未授权 / 无痕会话。 */
+  reason:
+    | "granted"
+    | "knowledge_not_mounted"
+    | "knowledge_read_not_granted"
+    | "knowledge_write_not_granted"
+    | "incognito_session_has_no_knowledge_access";
+  /** 命中的挂载 id（放行时）。 */
+  mountId?: string;
 }
 
 const MAX_TITLE = 200;

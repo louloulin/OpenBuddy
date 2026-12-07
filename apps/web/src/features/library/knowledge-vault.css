@@ -1,0 +1,192 @@
+/*
+ * 资料舱与待审提案（20261206 KB-4）样式。
+ * 从 app.css 迁出：新增样式集中到 feature 目录，避免继续抬高全局样式表的 px 基线。
+ */
+
+.kvault {
+  border-bottom: var(--wb-hairline) solid var(--wb-border-default);
+  background: var(--wb-bg-primary);
+  font-size: 12px;
+}
+.kvault__head,
+.kvault__proposals-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 4px;
+}
+.kvault__title {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--wb-text-light);
+}
+.kvault__stats {
+  font-size: 10px;
+  color: var(--wb-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.kvault__actions {
+  display: flex;
+  gap: 6px;
+  padding: 0 12px 6px;
+}
+.kvault__btn {
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  background: var(--wb-bg-primary);
+  color: var(--wb-text-medium);
+  border-radius: 6px;
+  font-size: 11px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.kvault__btn:hover {
+  border-color: var(--wb-brand);
+  color: var(--wb-brand);
+}
+.kvault__btn--primary {
+  background: var(--wb-brand);
+  border-color: var(--wb-brand);
+  color: #fff;
+}
+.kvault__btn--primary:hover {
+  color: #fff;
+  opacity: 0.9;
+}
+.kvault__import {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+.kvault__input,
+.kvault__textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--wb-text-strong);
+  background: var(--wb-bg-primary);
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: 6px;
+  font-family: inherit;
+  resize: vertical;
+}
+.kvault__input:focus,
+.kvault__textarea:focus {
+  outline: none;
+  border-color: var(--wb-brand);
+}
+.kvault__import .kvault__btn {
+  align-self: flex-start;
+}
+.kvault__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.kvault__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: 8px;
+}
+.kvault__row--proposal {
+  border-left: 2px solid var(--wb-brand);
+}
+.kvault__row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.kvault__row-title {
+  font-size: 12px;
+  color: var(--wb-text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+.kvault__badge {
+  font-size: 10px;
+  color: var(--wb-brand);
+  border: var(--wb-hairline) solid var(--wb-brand);
+  border-radius: 8px;
+  padding: 1px 6px;
+  white-space: nowrap;
+}
+.kvault__badge--model {
+  color: #7c3aed;
+  border-color: #7c3aed;
+}
+.kvault__badge--kind {
+  color: #0369a1;
+  border-color: #0369a1;
+}
+.kvault__row-meta {
+  font-size: 10px;
+  color: var(--wb-text-light);
+}
+.kvault__row-actions {
+  display: flex;
+  gap: 10px;
+}
+.kvault__link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 11px;
+  color: var(--wb-brand);
+  cursor: pointer;
+  font-family: inherit;
+}
+.kvault__link:disabled {
+  color: var(--wb-text-tertiary);
+  cursor: default;
+}
+.kvault__link--danger {
+  color: #dc2626;
+}
+.kvault__link--ok {
+  color: #15803d;
+}
+.kvault__pre {
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--wb-text-medium);
+  background: var(--wb-bg-tertiary);
+  border-radius: 6px;
+}
+.kvault__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kvault__excerpt-label {
+  font-size: 10px;
+  color: var(--wb-text-light);
+}
+.kvault__warn {
+  font-size: 10px;
+  color: #b45309;
+}
+.kvault__empty {
+  padding: 6px 12px 10px;
+  font-size: 11px;
+  color: var(--wb-text-light);
+}
