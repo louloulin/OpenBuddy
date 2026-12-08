@@ -117,6 +117,13 @@ export interface BrowserHistoryStep {
  * 只对**已被会话接管的标签页**截图，是只读视图：UI 不能借此派发动作。
  * 没有受控标签页 / 扩展未连接时 `available=false` 并给出真实原因。
  */
+/** 会话内一个受控标签页的摘要，供右侧舱在多个标签间切换。 */
+export interface BrowserMirrorTab {
+  tabId: number;
+  title?: string;
+  url?: string;
+}
+
 export interface BrowserMirrorFrame {
   available: boolean;
   reason?: string;
@@ -126,6 +133,8 @@ export interface BrowserMirrorFrame {
   /** `data:image/png;base64,...`；单帧超过上限时不返回图像，只给元数据。 */
   image?: string;
   at?: number;
+  /** 当前会话的全部受控标签页（最近接管在前）；不传 sessionId 的全局视图不返回。 */
+  tabs?: BrowserMirrorTab[];
 }
 
 /** 桌面宿主注入给引擎的端口；Web / 网关 / 移动端宿主不提供。 */

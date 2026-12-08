@@ -46,6 +46,28 @@ export interface ComputerUsePort {
   ): Promise<ComputerUseResult>;
 }
 
+/**
+ * 电脑操控的执行时间线（20261208 BD-3，与浏览器历史同构）。
+ *
+ * 每条记录一次模型动作：只记目标应用、成功与否和输入长度，不落输入内容；
+ * 截图动作带缩略图，供右侧舱显示「最近一次截图」。按会话过滤，避免串台。
+ */
+export interface ComputerHistoryStep {
+  /** 时间戳（ms）。 */
+  at: number;
+  sessionId: string;
+  command: string;
+  /** 本次动作的目标应用（已授权并实际派发时）。 */
+  app?: string;
+  ok: boolean;
+  /** 失败原因（已截断）。 */
+  error?: string;
+  /** 输入类动作的字符数（只记长度，不落内容）。 */
+  textLength?: number;
+  /** 截图缩略图（`data:image/png;base64,...`）。 */
+  image?: string;
+}
+
 const MAX_ARGS = 256;
 const MAX_INPUT_BYTES = 1_048_576;
 /** 原生运行时对批处理的上限（实测 64 项；超过会在派发前被拒绝）。 */

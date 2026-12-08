@@ -147,4 +147,31 @@ describe("BrowserDockPanel（右侧浏览器舱）", () => {
     render(<BrowserDockPanel sessionId="s1" />);
     expect(await screen.findByText("浏览器需要桌面端")).toBeInTheDocument();
   });
+
+  it("多个受控标签页时提供切换条并按选中标签取图", async () => {
+    mirror.mockImplementation(async (_sessionId?: string, tabId?: number) => ({
+      available: true,
+      tabId: tabId ?? 42,
+      url: tabId === 77 ? "https://example.com/side" : "https://example.com/report",
+      title: tabId === 77 ? "参考资料" : "券商研报",
+      image: "data:image/png;base64,aGVsbG8=",
+      tabs: [
+        { tabId: 42, title: "券商研报", url: "https://example.com/report" },
+        { tabId: 77, title: "参考资料", url: "https://example.com/side" },
+      ],
+    }));
+    render(<BrowserDockPanel sessionId="s1" />);
+
+    const first = await screen.findByRole("button", { name: "券商研报" });
+    const second = await screen.findByRole("button", { name: "参考资料" });
+    // 未显式选择时，镜像当前标签（最近租约）即选中项。
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    expect(second).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(second);
+    // 点击后立即以第二个 tabId 重新取图。
+    await waitFor(() => expect(mirror).toHaveBeenLastCalledWith("s1", 77));
+    await waitFor(() => expect(screen.getByRole("button", { name: "参考资料" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByRole("button", { name: "券商研报" })).toHaveAttribute("aria-pressed", "false");
+  });
 });

@@ -104,7 +104,7 @@ export const COMMAND_REGISTRY = {
   // 手机接入 (20261115-mobile.md §4.4): desktop-only pairing management.
   mobile_pair_start: desktop("denied"), mobile_devices_list: desktop("denied"), mobile_device_revoke: desktop("denied"),
   // 电脑操控 (20261204-cu): desktop-only settings for the imported agent-desktop runtime.
-  computer_use_status: desktop("denied"), computer_use_set_enabled: desktop("denied"), computer_use_set_grant: desktop("denied"), computer_use_list_apps: desktop("denied"), computer_use_request_access: desktop("denied"), computer_use_stop: desktop("denied"),
+  computer_use_status: desktop("denied"), computer_use_set_enabled: desktop("denied"), computer_use_set_grant: desktop("denied"), computer_use_list_apps: desktop("denied"), computer_use_request_access: desktop("denied"), computer_use_stop: desktop("denied"), computer_use_history: desktop("denied"),
   // 浏览器操控 (20261206 BR-7): 扩展状态、开关、登记本机宿主与停止控制。
   browser_use_status: desktop("denied"), browser_use_set_enabled: desktop("denied"), browser_use_install_host: desktop("denied"), browser_use_stop: desktop("denied"), browser_use_history: desktop("denied"), browser_use_mirror: desktop("denied"),
   // 站点授权与受控下载落地 (20261206 BR-7)：站点白名单开关 / 授权 / 撤销 + 下载归目录开关。

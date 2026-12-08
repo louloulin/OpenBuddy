@@ -39,24 +39,38 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [enabling, setEnabling] = useState(false);
+  /** 用户在标签切换条里显式选中的受控标签；undefined 表示跟随最近接管的标签。 */
+  const [selectedTabId, setSelectedTabId] = useState<number | undefined>(undefined);
   const alive = useRef(true);
   const inflight = useRef(false);
   const gen = useRef(0);
+  // 用 ref 读取选中标签，避免 refresh 因 state 变化重建、打断轮询节奏。
+  const selectedTabRef = useRef<number | undefined>(undefined);
+  // 轮询进行中用户又点了切换：记下来，本轮结束后立即补拉一次，保证「点了就刷新」。
+  const queued = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (inflight.current) return; // 截图可能超过轮询间隔，跳过一次，避免请求堆积和乱序覆盖。
+    if (inflight.current) { queued.current = true; return; } // 截图可能超过轮询间隔，跳过一次，避免请求堆积和乱序覆盖。
     inflight.current = true;
     const my = ++gen.current;
     try {
       const [nextStatus, nextSteps, nextMirror] = await Promise.all([
         browserUseStatus(sessionId),
         browserUseHistory(sessionId),
-        browserUseMirror(sessionId),
+        // 没有显式选中时保持原调用形态（旧宿主不认第二个参数也能工作）。
+        selectedTabRef.current === undefined ? browserUseMirror(sessionId) : browserUseMirror(sessionId, selectedTabRef.current),
       ]);
       if (!alive.current || my !== gen.current) return;
       setStatus(nextStatus ?? null);
       // 旧宿主不认 sessionId 参数时会返回全局历史，这里再按会话收一次，避免串台。
       setSteps(Array.isArray(nextSteps) ? nextSteps.filter((step) => step.sessionId === sessionId) : []);
+      // 选中的标签已从会话中消失：回落为未指定（跟随最近租约），并立刻再拉一帧。
+      const nextTabs = nextMirror?.tabs;
+      if (selectedTabRef.current !== undefined && nextTabs && nextTabs.length > 0 && !nextTabs.some((tab) => tab.tabId === selectedTabRef.current)) {
+        selectedTabRef.current = undefined;
+        setSelectedTabId(undefined);
+        queued.current = true;
+      }
       // 单帧不可用（导航瞬间 / 截图失败）时保留上一张同标签页的图，避免画面闪回空态。
       setMirror((prev) => {
         if (!nextMirror) return prev; // 旧宿主不返回镜像：保留上一帧，不崩。
@@ -74,11 +88,15 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
     } finally {
       inflight.current = false;
       if (alive.current && my === gen.current) setLoading(false);
+      if (queued.current) { queued.current = false; if (alive.current) void refresh(); }
     }
   }, [sessionId]);
 
   useEffect(() => {
     alive.current = true;
+    // 换会话时丢弃上一会话的标签选择，避免按错误 tabId 取图。
+    selectedTabRef.current = undefined;
+    setSelectedTabId(undefined);
     setLoading(true);
     void refresh();
     const tick = () => {
@@ -148,6 +166,14 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
     }
   };
 
+  /** 切换受控标签：写入选择后立即拉一帧，轮询进行中则在本轮结束后补拉。 */
+  const selectTab = (tabId: number) => {
+    if (tabId === selectedTabRef.current) { void refresh(); return; }
+    selectedTabRef.current = tabId;
+    setSelectedTabId(tabId);
+    void refresh();
+  };
+
   if (unavailable) {
     return (
       <div className="bdock" role="region" aria-label="浏览器">
@@ -186,6 +212,9 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
   const countText = steps.length
     ? `${steps.length > MAX_STEPS ? `${shown.length} / ${steps.length}` : steps.length} 步${failures ? ` · ${failures} 失败` : ""}`
     : "暂无";
+  // 仅在会话确实有多个受控标签时显示切换条；未显式选择时以镜像当前标签为选中项。
+  const tabItems = enabled && Array.isArray(mirror?.tabs) && mirror.tabs.length > 1 ? mirror.tabs : null;
+  const activeTabId = selectedTabId ?? mirror?.tabId;
 
   return (
     <div className="bdock" role="region" aria-label="浏览器">
@@ -228,6 +257,26 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
       ) : (
         <div className="bdock__body">
           <section className="bdock__stage" aria-label="实时镜像">
+            {tabItems ? (
+              <div className="bdock__tabs" role="group" aria-label="受控标签页">
+                {tabItems.map((tab) => {
+                  const label = tab.title || tab.url || `标签页 #${tab.tabId}`;
+                  const selected = activeTabId === tab.tabId;
+                  return (
+                    <button
+                      key={tab.tabId}
+                      type="button"
+                      className={"bdock__tab" + (selected ? " is-selected" : "")}
+                      aria-pressed={selected}
+                      title={label}
+                      onClick={() => selectTab(tab.tabId)}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
             {!enabled ? (
               <div className="bdock__stage-empty">
                 <ShieldCheck size={22} strokeWidth={1.5} />

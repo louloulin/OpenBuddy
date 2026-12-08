@@ -18,6 +18,7 @@ export function ChatToolbar({
   sessionId,
   onToast,
   panelActive,
+  browserActive,
   onTogglePanel,
   onOpenBrowser,
   artifactCount,
@@ -32,6 +33,8 @@ export function ChatToolbar({
   sessionId?: string;
   onToast?: (message: string) => void;
   panelActive: boolean;
+  /** 工作台当前停在浏览器类目：只有这时地球按钮才高亮。 */
+  browserActive: boolean;
   onTogglePanel: () => void;
   /** 打开右侧浏览器舱（对标 Codex / Lumos 的右侧浏览器）。 */
   onOpenBrowser: () => void;
@@ -59,9 +62,10 @@ export function ChatToolbar({
       {messages.length > 0 && <ShareMenu messages={messages} title={title} onDone={onToast} sessionId={sessionId} />}
       <button
         type="button"
-        className={"main-topbar__btn" + (panelActive ? " main-topbar__btn--active" : "")}
+        className={"main-topbar__btn" + (browserActive ? " main-topbar__btn--active" : "")}
         onClick={onOpenBrowser}
         aria-label="浏览器"
+        aria-pressed={browserActive}
         data-tip="浏览器（实时镜像）"
       >
         <GlobeIcon size="md" />

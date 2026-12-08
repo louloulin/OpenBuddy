@@ -2,6 +2,7 @@
 // invoke-based dialog wrappers so feature code never reaches the preload bridge directly.
 import { invoke } from "../ipc";
 import type { BrowserHistoryStep, BrowserMirrorFrame } from "@openbuddy/protocol/browser-use";
+import type { ComputerHistoryStep } from "@openbuddy/protocol/computer-use";
 import type {
   BrowserBackendState,
   BrowserBackendStatus,
@@ -100,6 +101,9 @@ export const computerUseSetGrant = (app: string, granted: boolean) => invoke<Com
 export const computerUseListApps = () => invoke<ComputerUseApp[]>("computer_use_list_apps");
 export const computerUseRequestAccess = () => invoke<{ launched: boolean; message?: string }>("computer_use_request_access");
 export const computerUseStop = () => invoke<{ stopped: boolean }>("computer_use_stop");
+/** 电脑操控执行历史（最新在前，每会话最多 100 条）；可按会话过滤，供右侧电脑舱使用。 */
+export const computerUseHistory = (sessionId?: string) =>
+  invoke<ComputerHistoryStep[]>("computer_use_history", sessionId ? { sessionId } : {});
 
 // ---------- 浏览器操控 (20261206 BR-7) ----------
 
@@ -134,9 +138,12 @@ export const browserUseStop = (sessionId?: string) =>
 /** 浏览器执行历史（最新在前，最多 100 条）；可按会话过滤，供右侧浏览器舱使用。 */
 export const browserUseHistory = (sessionId?: string) =>
   invoke<BrowserHistoryStep[]>("browser_use_history", sessionId ? { sessionId } : {});
-/** 受控标签页的实时镜像（只读截图）；优先该会话接管的标签页。 */
-export const browserUseMirror = (sessionId?: string) =>
-  invoke<BrowserMirrorFrame>("browser_use_mirror", sessionId ? { sessionId } : {});
+/** 受控标签页的实时镜像（只读截图）；可指定会话与其内部某个受控标签页。 */
+export const browserUseMirror = (sessionId?: string, tabId?: number) =>
+  invoke<BrowserMirrorFrame>("browser_use_mirror", {
+    ...(sessionId ? { sessionId } : {}),
+    ...(tabId !== undefined ? { tabId } : {}),
+  });
 
 /** 站点授权与受控下载策略（20261206 BR-7）。 */
 export interface BrowserGuardState {

@@ -6,11 +6,15 @@ import { matchShortcut } from "@/shared/lib/shortcuts";
 import { appConfirm } from "../../../shared/ui/AppDialog";
 import { useStableCallback } from "./hooks";
 
+/** 工作台当前的固定类目；动态文件 tab 不复位它，顶栏据此决定地球按钮高亮。 */
+export type ActiveBenchTab = "list" | "files" | "outline" | "browser";
+
 /** Right-panel state, artifact index and revert actions (§5.10 / §10.6). */
 export function useWorkbenchPanel(opts: { sessionId: string | null; streaming: boolean; toast: (msg: string) => void }) {
   const { sessionId, streaming, toast } = opts;
   const [panelOpen, setPanelOpen] = useState(false);
   const [benchFocus, setBenchFocus] = useState<BenchTarget>({ kind: "list" });
+  const [activeBenchTab, setActiveBenchTab] = useState<ActiveBenchTab>("list");
   const artifacts = useArtifactsStore(selectArtifacts(sessionId));
   const artifactsVersion = useArtifactsStore(selectArtifactsVersion(sessionId));
   const refreshArtifacts = useStableCallback(() => { if (sessionId) void useArtifactsStore.getState().refresh(sessionId); });
@@ -24,6 +28,7 @@ export function useWorkbenchPanel(opts: { sessionId: string | null; streaming: b
   useEffect(() => {
     setPanelOpen(false);
     setBenchFocus({ kind: "list" });
+    setActiveBenchTab("list");
   }, [sessionId]);
 
   const showBench = useCallback((target: BenchTarget) => {
@@ -59,7 +64,7 @@ export function useWorkbenchPanel(opts: { sessionId: string | null; streaming: b
     if (ok) await revertToolCalls(sessionId, toolCallIds, { onToast: toast, onChanged: refreshArtifacts });
   });
 
-  return { panelOpen, setPanelOpen, benchFocus, setBenchFocus, artifacts, artifactsVersion, refreshArtifacts, showBench, handleOpenArtifacts, revertTurn };
+  return { panelOpen, setPanelOpen, benchFocus, setBenchFocus, activeBenchTab, setActiveBenchTab, artifacts, artifactsVersion, refreshArtifacts, showBench, handleOpenArtifacts, revertTurn };
 }
 
 export { filesTouchedBy };

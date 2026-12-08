@@ -97,6 +97,44 @@
   overflow: hidden;
   flex: 0 0 auto;
 }
+/* 多受控标签切换条：单行、可横向滚动、长标题省略；选中项用品牌色描边。 */
+.bdock__tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  border-bottom: var(--wb-hairline) solid var(--wb-border-weak);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.bdock__tab {
+  flex: none;
+  max-width: 12rem;
+  padding: 0.2rem 0.55rem;
+  border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: var(--wb-radius-pill, 999px);
+  background: transparent;
+  color: var(--wb-text-tertiary);
+  font: inherit;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease), border-color var(--ob-dur-fast) var(--ob-ease);
+}
+.bdock__tab:hover { color: var(--wb-text-medium); border-color: color-mix(in srgb, var(--wb-brand) 30%, transparent); }
+.bdock__tab.is-selected {
+  color: var(--wb-brand);
+  border-color: color-mix(in srgb, var(--wb-brand) 48%, transparent);
+  background: color-mix(in srgb, var(--wb-brand) 10%, transparent);
+}
+.bdock__tab:focus-visible {
+  outline: var(--wb-hairline) solid var(--wb-focus, var(--wb-brand));
+  outline-offset: 2px;
+}
+
 .bdock__shot-wrap { position: relative; display: flex; }
 .bdock__shot {
   display: block;

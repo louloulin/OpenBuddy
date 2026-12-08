@@ -74,10 +74,10 @@ export interface BrowserUserStop {
 }
 
 export interface BrowserService extends BrowserUsePort {
-  /** 执行历史（最新在前，最多 100 条）；供「浏览器活动」时间线回放。可按会话过滤。 */
+  /** 执行历史（最新在前，每个会话各自最多 100 条）；供「浏览器活动」时间线回放。可按会话过滤。 */
   history(sessionId?: string): BrowserHistoryStep[];
-  /** 受控标签页的实时镜像（只读截图）；没有受控标签页时返回原因。优先该会话的租约。 */
-  mirror(sessionId?: string): Promise<BrowserMirrorFrame>;
+  /** 受控标签页的实时镜像（只读截图）；没有受控标签页时返回原因。优先该会话的租约，可指定会话内某个 tabId。 */
+  mirror(sessionId?: string, tabId?: number): Promise<BrowserMirrorFrame>;
   execute(input: BrowserUseInput, context: { sessionId: string; toolCallId: string; signal?: AbortSignal }): Promise<BrowserUseResult>;
   status(sessionId?: string): BrowserStatus;
   /** 双后端状态 + 三档策略 + 受管 profile 摘要。 */
@@ -216,6 +216,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return found;
   };
   const firstLease = (): TabLease | undefined => leases.values().next().value as TabLease | undefined;
+  const sessionLeases = (sessionId: string): TabLease[] => [...leases.values()].filter((lease) => lease.sessionId === sessionId).reverse().sort((a, b) => b.at - a.at);
   // 写入新租约前清理同号但不同后端的旧租约，避免扩展/受管 tabId 命名空间碰撞时互相覆盖。
   const evictOtherBackend = (tabId: number, backend: BrowserBackend): void => {
     const prev = leases.get(tabId);
@@ -481,17 +482,15 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       return noBackendReason('status');
     },
     execute: executeWithHistory,
-    history(sessionId) {
-      return history.list(sessionId);
-    },
-    async mirror(sessionId) {
+    history: (sessionId) => history.list(sessionId),
+    async mirror(sessionId, tabId) {
       return captureMirror(
         {
           enabled: () => guard.enabled,
           disabledReason: DISABLED_REASON,
           hasBackend: () => extension.available() || managed?.connected === true,
           noBackendReason: () => noBackendReason('snapshot'),
-          pick: (id) => (id ? activeLease(id) : firstLease()),
+          list: sessionLeases, pick: (id, tab) => (tab === undefined ? (id ? activeLease(id) : firstLease()) : (id ? sessionLeases(id) : [...leases.values()]).find((lease) => lease.tabId === tab)),
           stillLeased: (lease) => leases.get(lease.tabId) === lease,
           meta: (tabId) => history.meta(tabId),
           attach: ensureAttached,
@@ -502,7 +501,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
               params: { format: 'png' },
             }) as Promise<{ data?: string; bytes?: Buffer; mime?: string } | undefined>,
         },
-        sessionId,
+        sessionId, tabId,
       );
     },
     status(sessionId) {
@@ -573,6 +572,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         void host.request('debugger.detach', { tabId }).catch(() => undefined);
         leases.delete(tabId); snaps.clear(tabId); history.forgetTab(tabId);
       }
+      history.forgetSession(sessionId); // 删除会话后不再残留该会话的浏览器历史。
     },
     handleExtensionEvent,
     setUserStopHandler(handler) {

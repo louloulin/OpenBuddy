@@ -6,14 +6,15 @@ import { parseBrowserRef } from '@openbuddy/protocol/browser-use';
  * 浏览器执行历史（20261206 UI-2，BR-4/BR-7 复用）。
  *
  * 逐步记录 navigate / snapshot / act / screenshot / stop / download；填写内容只记长度，
- * 截图带缩略图；最多保留 100 条，最新在前。抽成独立类是为了让 browser-service 保持在 600 行内。
+ * 截图带缩略图；每个会话各自最多保留 100 条，最新在前（A 会话不会把 B 挤掉）。
+ * 抽成独立类是为了让 browser-service 保持在 600 行内。
  */
 export interface TabMeta {
   url?: string;
   title?: string;
 }
 
-const MAX_STEPS = 100;
+const MAX_STEPS_PER_SESSION = 100;
 
 export class BrowserHistory {
   private readonly steps: BrowserHistoryStep[] = [];
@@ -93,8 +94,23 @@ export class BrowserHistory {
     return sessionId ? this.steps.filter((step) => step.sessionId === sessionId) : this.steps.slice();
   }
 
+  /** 会话被删除时清空它的全部历史步骤（标签页 meta 由调用方在释放租约时清理）。 */
+  forgetSession(sessionId: string): void {
+    for (let i = this.steps.length - 1; i >= 0; i--) {
+      if (this.steps[i].sessionId === sessionId) this.steps.splice(i, 1);
+    }
+  }
+
   private push(step: BrowserHistoryStep): void {
     this.steps.unshift(step);
-    if (this.steps.length > MAX_STEPS) this.steps.length = MAX_STEPS;
+    // 每个会话独立限量：只裁剪本会话最旧的步骤，保留其它会话的尾巴。
+    let excess = 0;
+    for (const existing of this.steps) if (existing.sessionId === step.sessionId) excess += 1;
+    excess -= MAX_STEPS_PER_SESSION;
+    for (let i = this.steps.length - 1; i >= 0 && excess > 0; i--) {
+      if (this.steps[i].sessionId !== step.sessionId) continue;
+      this.steps.splice(i, 1);
+      excess -= 1;
+    }
   }
 }

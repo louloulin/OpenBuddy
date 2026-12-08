@@ -29,6 +29,10 @@ export type BenchTarget =
 
 type TabId = "list" | "files" | "outline" | "browser" | `file:${string}`;
 
+/** 固定类目标签（文件预览等动态 tab 不参与方向键循环）。 */
+type BenchTab = "list" | "files" | "outline" | "browser";
+const FIXED_TABS: BenchTab[] = ["list", "files", "outline", "browser"];
+
 const WIDTH_KEY = "openbuddy.bench.width";
 const MIN_WIDTH = 340;
 const MAX_RATIO = 0.7;
@@ -47,7 +51,7 @@ function relTime(ms: number): string {
   return new Date(ms).toLocaleDateString();
 }
 
-export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, onRefresh, onAddToChat, onAskEdit, onToast, onLocateTurn, onLocateMessage }: {
+export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, onRefresh, onAddToChat, onAskEdit, onToast, onLocateTurn, onLocateMessage, onActiveTab }: {
   sessionId: string;
   cwd?: string;
   artifacts: ArtifactInfo[];
@@ -64,6 +68,8 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
   onLocateTurn?: (info: ArtifactInfo) => void;
   /** 大纲项跳转：同上，由聊天视图接入。 */
   onLocateMessage?: (messageId: string) => void;
+  /** 当前激活的固定类目变化时通知父级（顶栏地球按钮据此高亮）。 */
+  onActiveTab?: (tab: BenchTab) => void;
 }) {
   const [files, setFiles] = useState<string[]>([]);
   const [active, setActive] = useState<TabId>("list");
@@ -121,8 +127,36 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
   const [overflow, setOverflow] = useState(false);
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 900px)").matches);
   const [tabsMenuOpen, setTabsMenuOpen] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const pickerBtnRef = useRef<HTMLButtonElement>(null);
   const activeTab = tabs.find((tab) => tab.id === active) ?? tabs[0];
+  const activeIndex = Math.max(0, tabs.findIndex((tab) => tab.id === active));
   const collapsed = overflow || (narrow && tabs.length > 2);
+
+  // 折叠菜单：Esc 关闭并把焦点还给开关，点击菜单外也关闭。
+  useEffect(() => {
+    if (!tabsMenuOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) setTabsMenuOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setTabsMenuOpen(false);
+      pickerBtnRef.current?.focus();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [tabsMenuOpen]);
+
+  // 把激活的固定类目告诉父级；动态文件 tab 不改变顶栏高亮语义。
+  useEffect(() => {
+    if (active === "list" || active === "files" || active === "outline" || active === "browser") onActiveTab?.(active);
+  }, [active, onActiveTab]);
   useEffect(() => {
     const el = measureRef.current;
     if (!el) return;
@@ -145,6 +179,21 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
     if (id.startsWith("file:")) setFiles((list) => list.filter((p) => `file:${p}` !== id));
     if (active === id) setActive(tabs[index - 1]?.id ?? "list");
   }, [tabs, active]);
+
+  /** 固定标签间左右方向键切换；焦点跟随到新激活的 tab（roving tabindex）。 */
+  const moveFixedTab = (event: React.KeyboardEvent<HTMLButtonElement>, id: TabId) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (!FIXED_TABS.includes(id as BenchTab)) return;
+    const present = FIXED_TABS.filter((fixed) => tabs.some((tab) => tab.id === fixed));
+    const at = present.indexOf(id as BenchTab);
+    if (at < 0) return;
+    event.preventDefault();
+    const dir = event.key === "ArrowRight" ? 1 : -1;
+    const nextId = present[(at + dir + present.length) % present.length];
+    setActive(nextId);
+    const nextIndex = tabs.findIndex((tab) => tab.id === nextId);
+    if (nextIndex >= 0) document.getElementById(`bench-tab-${nextIndex}`)?.focus();
+  };
 
   // Ctrl+Tab cycles tabs; Esc leaves fullscreen. Only while focus is in the panel
   // (or nowhere), so the composer and dialogs keep their own keys.
@@ -210,8 +259,8 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
           ))}
         </div>
         {collapsed ? (
-          <div className="bench__tabs-picker-wrap">
-            <button type="button" className="bench__tabs-picker" aria-haspopup="menu" aria-expanded={tabsMenuOpen} onClick={() => setTabsMenuOpen((value) => !value)}>
+          <div className="bench__tabs-picker-wrap" ref={pickerRef}>
+            <button ref={pickerBtnRef} id="bench-tab-picker" type="button" className="bench__tabs-picker" aria-haspopup="menu" aria-expanded={tabsMenuOpen} onClick={() => setTabsMenuOpen((value) => !value)}>
               <span className="bench-tab__label">{activeTab?.label ?? "标签"}</span>
               <span className="bench-tab__badge">{tabs.length}</span>
               <span className="bench__tabs-caret" aria-hidden="true">▾</span>
@@ -231,15 +280,19 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
           </div>
         ) : (
         <div className="bench__tabs" role="tablist" aria-label="工作台标签" {...drag}>
-          {tabs.map((t) => (
+          {tabs.map((t, index) => (
             <div key={t.id} className={"bench-tab" + (active === t.id ? " bench-tab--active" : "") + (t.closable ? " bench-tab--closable" : "")}>
               <button
                 type="button"
                 role="tab"
+                id={`bench-tab-${index}`}
+                aria-controls="bench-panel"
                 aria-selected={active === t.id}
+                tabIndex={active === t.id ? 0 : -1}
                 className="bench-tab__btn"
                 title={t.title ?? t.label}
                 onClick={() => setActive(t.id)}
+                onKeyDown={(e) => moveFixedTab(e, t.id)}
                 onAuxClick={(e) => { if (e.button === 1 && t.closable) closeTab(t.id); }}
               >
                 <span className="bench-tab__label">{t.label}</span>
@@ -263,7 +316,12 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
           </button>
         </div>
       </header>
-      <div className="bench__body">
+      <div
+        className="bench__body"
+        id="bench-panel"
+        role="tabpanel"
+        aria-labelledby={collapsed ? "bench-tab-picker" : `bench-tab-${activeIndex}`}
+      >
         {active === "list" && (
           changesPath !== null ? (
             <div className="bench-changes-host">

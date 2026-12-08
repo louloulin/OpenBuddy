@@ -3,6 +3,7 @@ import type { ArtifactInfo } from "@openbuddy/client/agent-client";
 import { Workbench, type BenchTarget } from "../../workbench";
 import { SelectionToolbar } from "./SelectionToolbar";
 import type { useAnswerSelection } from "./use-answer-selection";
+import type { ActiveBenchTab } from "./use-workbench-panel";
 import { QuickQaSheet } from "../QuickQaSheet";
 
 export interface ChatOverlaysProps {
@@ -12,6 +13,8 @@ export interface ChatOverlaysProps {
   artifacts: ArtifactInfo[];
   artifactsVersion: number;
   benchFocus: BenchTarget;
+  /** 工作台激活的固定类目变化时上报，供顶栏地球按钮判断高亮。 */
+  onActiveTab?: (tab: ActiveBenchTab) => void;
   modelId?: string;
   onClosePanel: () => void;
   onRefreshArtifacts: () => void;
@@ -25,7 +28,7 @@ export interface ChatOverlaysProps {
 
 /** Right workbench panel, the answer-selection toolbar and the quick Q&A sheet. */
 export function ChatOverlays({
-  panelOpen, sessionId, cwd, artifacts, artifactsVersion, benchFocus, modelId, onClosePanel, onRefreshArtifacts,
+  panelOpen, sessionId, cwd, artifacts, artifactsVersion, benchFocus, onActiveTab, modelId, onClosePanel, onRefreshArtifacts,
   onAddToChat, onAskEdit, onToast, answerPick, quickQaQuote, onCloseQuickQa,
 }: ChatOverlaysProps) {
   return (
@@ -38,6 +41,7 @@ export function ChatOverlays({
           artifacts={artifacts}
           version={artifactsVersion}
           focus={benchFocus}
+          onActiveTab={onActiveTab}
           onClose={onClosePanel}
           onRefresh={onRefreshArtifacts}
           onAddToChat={onAddToChat}

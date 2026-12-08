@@ -253,3 +253,64 @@ describe('双后端策略（20261207 BR-3 / BR-5）', () => {
     expect((await browser.mirror('s2')).available).toBe(false);
   });
 });
+
+describe('同一会话多受控标签页（20261208 BD-1）', () => {
+  it('镜像返回本会话全部标签页（最近接管在前），可按 tabId 切换', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's1', toolCallId: 't2' });
+
+    const view = await browser.mirror('s1');
+    expect(view.tabId).toBe(102);
+    expect(view.tabs).toHaveLength(2);
+    expect(view.tabs?.[0]?.tabId).toBe(102);
+    expect(view.tabs?.map((tab) => tab.tabId).sort()).toEqual([101, 102]);
+    expect(view.tabs?.[0]).toMatchObject({ tabId: 102, url: 'https://b.example' });
+
+    const pinned = await browser.mirror('s1', 101);
+    expect(pinned.available).toBe(true);
+    expect(pinned.tabId).toBe(101);
+    expect(pinned.url).toBe('https://a.example');
+    expect(pinned.image).toBe(`data:image/png;base64,${Buffer.from('tab-101').toString('base64')}`);
+  });
+
+  it('tabId 不属于本会话时拒绝，绝不回退到别的会话画面', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's2', toolCallId: 't2' });
+
+    // 102 属于 s2：s1 指定 102 必须拒绝，而不是截到 s2 的画面。
+    const denied = await browser.mirror('s1', 102);
+    expect(denied.available).toBe(false);
+    expect(denied.reason).toContain('不属于本会话');
+    expect(denied.tabId).toBeUndefined();
+    expect(denied.image).toBeUndefined();
+    expect(denied.tabs?.map((tab) => tab.tabId)).toEqual([101]);
+
+    // s2 自己仍旧可以镜像 102。
+    expect((await browser.mirror('s2', 102)).tabId).toBe(102);
+  });
+
+  it('历史按会话各自限量，A 不会挤掉 B', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    for (let i = 0; i < 101; i += 1) {
+      await browser.execute({ command: 'status' }, { sessionId: 's1', toolCallId: `t-${i}` });
+    }
+    await browser.execute({ command: 'status' }, { sessionId: 's2', toolCallId: 't-s2' });
+
+    expect(browser.history('s1')).toHaveLength(100); // 超出后只保留本会话最近 100 条
+    expect(browser.history('s2')).toHaveLength(1); // s2 不被 s1 的 100+ 条挤掉
+  });
+
+  it('releaseSession 清空该会话历史，其它会话不受影响', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's2', toolCallId: 't2' });
+
+    browser.releaseSession('s1');
+    expect(browser.history('s1')).toHaveLength(0);
+    expect(browser.history('s2')).toHaveLength(1);
+    expect((await browser.mirror('s1')).available).toBe(false);
+    expect((await browser.mirror('s2')).available).toBe(true);
+  });
+});

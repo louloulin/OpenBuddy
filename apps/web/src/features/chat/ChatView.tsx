@@ -249,7 +249,7 @@ export function ChatView({
   });
 
   // ---- 工作台 (right panel): artifacts / files / changes ----
-  const { panelOpen, setPanelOpen, benchFocus, artifacts, artifactsVersion, refreshArtifacts, showBench, handleOpenArtifacts, revertTurn } = useWorkbenchPanel({ sessionId, streaming, toast });
+  const { panelOpen, setPanelOpen, benchFocus, activeBenchTab, setActiveBenchTab, artifacts, artifactsVersion, refreshArtifacts, showBench, handleOpenArtifacts, revertTurn } = useWorkbenchPanel({ sessionId, streaming, toast });
   const openBrowser = useCallback(() => showBench({ kind: "browser" }), [showBench]);
   const closePanel = useBrowserAutoOpen({ sessionId, messages, showBench, setPanelOpen });
   useEffect(() => { setFindOpen(false); }, [sessionId]);
@@ -527,6 +527,7 @@ export function ChatView({
         panelOpen={panelOpen}
         onTogglePanel={() => (panelOpen ? setPanelOpen(false) : handleOpenArtifacts())}
         onOpenBrowser={openBrowser}
+        browserActive={panelOpen && activeBenchTab === "browser"}
         artifactCount={artifacts.length}
         onJumpToMessage={jumpToMessage}
         onCloseFind={() => { setFindOpen(false); setFindHits([]); setFindCurrent(null); }}
@@ -628,6 +629,7 @@ export function ChatView({
         artifacts={artifacts}
         artifactsVersion={artifactsVersion}
         benchFocus={benchFocus}
+        onActiveTab={setActiveBenchTab}
         modelId={modelId}
         onClosePanel={closePanel}
         onRefreshArtifacts={refreshArtifacts}

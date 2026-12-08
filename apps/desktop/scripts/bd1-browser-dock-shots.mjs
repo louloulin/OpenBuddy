@@ -42,10 +42,18 @@ const FIXTURE_HTML = `<!doctype html>
   <button id="go" type="button">开始研究</button>
 </body>
 </html>`;
+const SECOND_HTML = `<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>第二个研究页面</title></head>
+<body>
+  <h1>第二个研究页面</h1>
+  <p>同一会话的第二个受控标签页</p>
+</body>
+</html>`;
 const fixture = createServer((req, res) => {
-  if (req.url === '/' || req.url === '/index.html') {
+  if (req.url === '/' || req.url === '/index.html' || req.url === '/second') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(FIXTURE_HTML);
+    res.end(req.url === '/second' ? SECOND_HTML : FIXTURE_HTML);
     return;
   }
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -73,11 +81,13 @@ function toolTexts(messages) {
   return (messages ?? []).filter((m) => m?.role === 'tool').map((m) => textOf(m.content)).filter(Boolean);
 }
 function parseTabId(texts) {
+  // 取最后一个：同会话可能有多个标签页，最新打开的才是当前要操作的那个。
+  let found;
   for (const text of texts) {
     const match = /标签页 id：(\d+)/.exec(text);
-    if (match) return Number(match[1]);
+    if (match) found = Number(match[1]);
   }
-  return undefined;
+  return found;
 }
 
 let callSeq = 0;
@@ -104,16 +114,20 @@ if (realModel) {
     const messages = Array.isArray(data.messages) ? data.messages : [];
     const texts = toolTexts(messages);
     const tabId = parseTabId(texts);
+    callSeq += 1;
+    // 两页状态机：打开 A → 快照 A → 打开 B → 快照 B → 回答（验证同会话多标签切换）。
+    const secondUrl = new URL('/second', fixtureUrl).href;
     let action = null;
-    if (tabId === undefined) action = { command: 'navigate', url: fixtureUrl };
-    else if (texts.length < 2) action = { command: 'snapshot', tabId };
+    if (callSeq === 1) action = { command: 'navigate', url: fixtureUrl };
+    else if (callSeq === 2) action = { command: 'snapshot', tabId };
+    else if (callSeq === 3) action = { command: 'navigate', url: secondUrl };
+    else if (callSeq === 4) action = { command: 'snapshot', tabId };
 
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
     const chunk = (delta, finish = null) =>
       res.write(`data: ${JSON.stringify({ id: 'fixture', object: 'chat.completion.chunk', created: 1, model: 'fixture', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
     chunk({ role: 'assistant' });
     if (action) {
-      callSeq += 1;
       chunk({
         tool_calls: [{
           index: 0,
@@ -216,9 +230,10 @@ try {
 
   // 从首页发送，走真实 UI 建立会话（侧栏与 ChatView 都会出现）。
   // 先填内容：空输入时发送键本来就禁用，不能作为「模型已就绪」的判断。
+  const secondUrl = new URL('/second', fixtureUrl).href;
   const prompt = realModel
-    ? `请用浏览器工具完成：1) navigate 打开 ${fixtureUrl}；2) snapshot 读取页面元素；3) 用一句话告诉我页面标题。必须真实调用 ob_browser_use，不要只描述步骤。`
-    : '打开测试页并读取页面元素';
+    ? `请用浏览器工具完成：1) navigate 打开 ${fixtureUrl} 并 snapshot 读取页面元素；2) 再 navigate 打开 ${secondUrl} 并 snapshot；3) 用一句话告诉我两个页面的标题。必须真实调用 ob_browser_use 两次 navigate，不要只描述步骤。`
+    : '打开两个测试页并读取页面元素';
   await page.locator('.wb-composer__input').fill(prompt);
   await page.waitForFunction(() => {
     const send = document.querySelector('.wb-composer__send');
@@ -247,7 +262,14 @@ try {
 
   const mirror = await call('browser_use_mirror', { sessionId });
   check('镜像命令返回真实截图', mirror.available === true && String(mirror.image ?? '').startsWith('data:image/png;base64,'), mirror.available ? `${String(mirror.image).length} chars` : String(mirror.reason));
-  check('镜像地址是本地 fixture', mirror.url === fixtureUrl, String(mirror.url));
+  check('镜像地址是本地 fixture', mirror.url === fixtureUrl || mirror.url === secondUrl, String(mirror.url));
+  const mirrorTabs = Array.isArray(mirror.tabs) ? mirror.tabs : [];
+  check('镜像按会话返回受控标签页列表', Array.isArray(mirror.tabs), JSON.stringify(mirror.tabs));
+  if (realModel) {
+    if (mirrorTabs.length < 2) console.log('REAL_MODEL_SINGLE_TAB', JSON.stringify(mirrorTabs));
+  } else {
+    check('同会话两个受控标签页', mirrorTabs.length === 2, JSON.stringify(mirrorTabs.map((tab) => tab.tabId)));
+  }
 
   // 对标 Codex / Lumos：模型第一次用浏览器工具时，右侧舱应自动出现，无需用户先点按钮。
   const dock = page.getByRole('region', { name: '浏览器' });
@@ -265,7 +287,24 @@ try {
   await dock.locator('.bdock__shot').waitFor({ state: 'visible', timeout: 30000 });
   check('舱内显示真实镜像', (await dock.locator('.bdock__shot').count()) === 1);
   const address = await dock.getByRole('textbox', { name: '当前受控标签页地址' }).inputValue();
-  check('地址只读且为 fixture 地址', address === fixtureUrl, address);
+  check('地址只读且为本地 fixture', address === fixtureUrl || address === secondUrl, address);
+  // 选中本会话的另一个标签页：镜像必须切到对应页面，而不是一直停在最新那个。
+  if (mirrorTabs.length >= 2) {
+    const tabButtons = dock.locator('.bdock__tab');
+    check('舱内显示受控标签切换', (await tabButtons.count()) === mirrorTabs.length, `${await tabButtons.count()}`);
+    // tabs 最近接管在前：nth(0) 是第二个页面，最后一个是最早的页面。
+    await tabButtons.nth(mirrorTabs.length - 1).click();
+    await page.waitForFunction((url) => {
+      const input = document.querySelector('.bdock__address-input');
+      return !!input && input.value === url;
+    }, fixtureUrl, { timeout: 15000 });
+    check('点击标签切换镜像', (await dock.getByRole('textbox', { name: '当前受控标签页地址' }).inputValue()) === fixtureUrl);
+    await tabButtons.nth(0).click();
+    await page.waitForFunction((url) => {
+      const input = document.querySelector('.bdock__address-input');
+      return !!input && input.value === url;
+    }, secondUrl, { timeout: 15000 });
+  }
   const dockText = await dock.innerText();
   check('状态为受控中（不谎报扩展已连接）', dockText.includes('受控中') && !dockText.includes('扩展已连接'), dockText.slice(0, 80));
   check('时间线显示 navigate / snapshot', dockText.includes('navigate') && dockText.includes('snapshot'), dockText.slice(0, 160));

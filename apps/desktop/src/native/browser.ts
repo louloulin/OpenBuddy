@@ -27,7 +27,10 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
     browser_use_history: (payload) =>
       service().history(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
     browser_use_mirror: (payload) =>
-      service().mirror(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
+      service().mirror(
+        typeof payload.sessionId === 'string' ? payload.sessionId : undefined,
+        typeof payload.tabId === 'number' ? payload.tabId : undefined,
+      ),
     browser_use_set_enabled: async (payload) => {
       const status = service().setEnabled(Boolean(payload.enabled));
       // 开关变化后重建会话，让内置工具的可用性重新生效。
