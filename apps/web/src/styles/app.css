@@ -13433,18 +13433,6 @@ button.diff__path {
 }
 .home__guide-action:hover { opacity: 0.9; }
 
-/* 侧栏场景标签页 (20261206 §5.4 #6 / WorkBuddy 四件套)。与首页场景共享状态。 */
-.sidebar__scenes { display: flex; align-items: center; gap: 0.25rem; padding: 0 0.75rem 0.5rem 1.375rem; overflow-x: auto; scrollbar-width: none; }
-.sidebar__scenes::-webkit-scrollbar { display: none; }
-.sidebar__scene {
-  display: inline-flex; align-items: center; gap: 0.25rem; flex: none;
-  height: 1.625rem; padding: 0 0.5rem; border-radius: 62.4375rem;
-  border: var(--wb-hairline) solid transparent; background: transparent;
-  color: var(--wb-text-tertiary); font: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap;
-}
-.sidebar__scene:hover { background: var(--wb-bg-hover); color: var(--wb-text-medium); }
-.sidebar__scene--on { background: var(--wb-bg-secondary); border-color: var(--wb-border-default); color: var(--wb-text-strong); font-weight: 500; }
-
 /* Buddy 应用切换器 (20261126-upup / WorkBuddy 1:1)。品牌行后的当前应用药丸 + 面板。 */
 .sidebar__app-row { display: flex; align-items: center; flex: none; padding: 2px 12px 10px 22px; }
 .app-switcher { position: relative; display: inline-flex; }

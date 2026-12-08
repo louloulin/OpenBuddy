@@ -15,6 +15,7 @@ export interface ChatChromeProps {
   onToast?: (msg: string) => void;
   panelOpen: boolean;
   onTogglePanel: () => void;
+  onOpenBrowser: () => void;
   artifactCount: number;
   onJumpToMessage: (id: string) => void;
   onCloseFind: () => void;
@@ -25,7 +26,7 @@ export interface ChatChromeProps {
 /** Topbar portal (toolbar + find toggle) and the in-chat find bar. */
 export function ChatChrome({
   toolbarSlot, cwd, homeCwd, findOpen, onToggleFind, messages, title, sessionId, onToast, panelOpen, onTogglePanel,
-  artifactCount, onJumpToMessage, onCloseFind, onHitsChange, onActiveChange,
+  onOpenBrowser, artifactCount, onJumpToMessage, onCloseFind, onHitsChange, onActiveChange,
 }: ChatChromeProps) {
   return (
     <>
@@ -41,6 +42,7 @@ export function ChatChrome({
           onToast={onToast}
           panelActive={panelOpen}
           onTogglePanel={onTogglePanel}
+          onOpenBrowser={onOpenBrowser}
           artifactCount={artifactCount}
           onJumpToMessage={onJumpToMessage}
         />,

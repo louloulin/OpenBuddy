@@ -94,7 +94,8 @@ describe('双后端策略（20261207 BR-3 / BR-5）', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('需要 Chrome 扩展');
     expect(browser.history()[0]).toMatchObject({ command: 'status', backend: 'extension', ok: false });
-    expect(browser.isAvailable()).toBe(false);
+    // 开关开启即注册工具（可用性由 execute 解析），否则安装引导不可达。
+    expect(browser.isAvailable()).toBe(true);
   });
 
   it('allow-cdp：扩展未连接时只读命令回退已启动的受管 Chrome，历史标注 managed', async () => {
@@ -156,5 +157,42 @@ describe('双后端策略（20261207 BR-3 / BR-5）', () => {
     const browser = service(host, { managed: managed.controller, store: memoryStore({ policy: 'allow-cdp' }) });
     browser.setEnabled(false);
     expect(vi.mocked(managed.controller.stop)).toHaveBeenCalled();
+  });
+
+  it('mirror / history 按会话隔离，右侧浏览器舱不串台', async () => {
+    // 一个能真实接标签页的扩展桥：navigate 建标签、attach / overlay 成功、截图返回自身 tab 标记。
+    let nextTab = 100;
+    const host = {
+      connected: true,
+      onConnectionChange: () => () => undefined,
+      async request(method: string, payload: Record<string, unknown> = {}) {
+        if (method === 'tabs.create') return { id: ++nextTab, url: payload.url, title: `T${nextTab}` };
+        if (method === 'debugger.attach' || method === 'overlay.show') return {};
+        if (method === 'debugger.sendCommand' && payload.command === 'Page.captureScreenshot') {
+          return { data: Buffer.from(`tab-${payload.tabId}`).toString('base64') };
+        }
+        throw new Error(`unexpected extension request ${method}`);
+      },
+    } as unknown as BrowserExtensionHost;
+    const browser = service(host, { store: memoryStore() });
+
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's2', toolCallId: 't2' });
+
+    // 历史按会话过滤：s1 只看得到自己的 navigate。
+    expect(browser.history('s1').every((step) => step.sessionId === 's1')).toBe(true);
+    expect(browser.history('s1').map((step) => step.command)).toEqual(['navigate']);
+    expect(browser.history('s2').every((step) => step.sessionId === 's2')).toBe(true);
+    expect(browser.history()).toHaveLength(2);
+
+    // 镜像优先该会话的租约，不返回别的会话的标签页。
+    const first = await browser.mirror('s1');
+    const second = await browser.mirror('s2');
+    expect(first.available).toBe(true);
+    expect(second.available).toBe(true);
+    expect(first.tabId).toBe(101);
+    expect(second.tabId).toBe(102);
+    expect(first.url).toBe('https://a.example');
+    expect(second.url).toBe('https://b.example');
   });
 });

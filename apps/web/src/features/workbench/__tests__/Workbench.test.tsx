@@ -78,7 +78,7 @@ describe("工作台", () => {
     expect(screen.getByText("最近产物")).toBeInTheDocument();
   });
 
-  it("keeps three fixed categories and folds changes into the artifact tab", async () => {
+  it("keeps fixed categories and folds changes into the artifact tab", async () => {
     const { rerender } = render(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "changes", path: "/w/a.md" }} />));
     // 变更不再是独立 tab；focus 落到产物 tab 并内嵌变更页。
     expect(screen.getByRole("tab", { name: /产物/ })).toHaveAttribute("aria-selected", "true");
@@ -86,8 +86,15 @@ describe("工作台", () => {
     expect(screen.getByRole("button", { name: "← 返回产物" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "文件" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "大纲" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "浏览器" })).toBeInTheDocument();
     rerender(themed(<Workbench {...base} artifacts={[art("/w/a.md")]} focus={{ kind: "file", path: "/w/a.md" }} />));
     expect(await screen.findByRole("tab", { name: "a.md" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens the right-side browser dock from the 浏览器 tab", async () => {
+    render(themed(<Workbench {...base} artifacts={[]} focus={{ kind: "browser" }} />));
+    expect(screen.getByRole("tab", { name: "浏览器" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "浏览器" })).toBeInTheDocument();
   });
 
   it("groups artifacts by turn, shows version count, and routes 定位到回合", () => {

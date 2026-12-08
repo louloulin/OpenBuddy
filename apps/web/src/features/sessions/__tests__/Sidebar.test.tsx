@@ -4,7 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { Sidebar } from "../Sidebar";
 import { useSessionsStore } from "@/features/sessions/state/sessions-store";
 import { useProjectsStore } from "@/features/projects/state/projects-store";
-import { useStatusStore } from "@/shared/state/status-store";
 import { MyFilesIconV2, WbExpertNavIcon, WbProjectNavIcon } from "@openbuddy/ui/icon/icons/index";
 
 // The app passes these from its FeatureRegistry (pii W0.2); see app/routing/__tests__/registry.test.tsx.
@@ -113,20 +112,6 @@ describe("Sidebar", () => {
       .map((el) => el.textContent);
     expect(names).toEqual(["置顶项目", "普通项目"]);
     act(() => useProjectsStore.setState({ projects: [] }));
-  });
-
-  it("侧栏场景标签页与首页共享状态，切换时回首页", () => {
-    const onOpenHome = vi.fn();
-    useStatusStore.getState().setScene("working");
-    render(<Sidebar {...base} onOpenHome={onOpenHome} />);
-    const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["日常办公", "代码开发", "设计创意"]);
-    expect(screen.getByRole("tab", { name: "日常办公" })).toHaveAttribute("aria-selected", "true");
-
-    fireEvent.click(screen.getByRole("tab", { name: "代码开发" }));
-    expect(useStatusStore.getState().scene).toBe("coding");
-    expect(onOpenHome).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("tab", { name: "代码开发" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("更多菜单只列注册表给出的入口", async () => {

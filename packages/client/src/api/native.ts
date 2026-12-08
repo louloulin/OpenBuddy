@@ -127,10 +127,12 @@ export const browserUseStatus = () => invoke<BrowserUseStatus>("browser_use_stat
 export const browserUseSetEnabled = (enabled: boolean) => invoke<BrowserUseStatus>("browser_use_set_enabled", { enabled });
 export const browserUseInstallHost = () => invoke<{ manifestFile: string; launcherFile: string }>("browser_use_install_host");
 export const browserUseStop = () => invoke<{ stopped: boolean }>("browser_use_stop");
-/** 浏览器执行历史（最新在前，最多 100 条）；供「浏览器活动」时间线回放。 */
-export const browserUseHistory = () => invoke<BrowserHistoryStep[]>("browser_use_history");
-/** 受控标签页的实时镜像（只读截图）；无受控标签页时返回原因。 */
-export const browserUseMirror = () => invoke<BrowserMirrorFrame>("browser_use_mirror");
+/** 浏览器执行历史（最新在前，最多 100 条）；可按会话过滤，供右侧浏览器舱使用。 */
+export const browserUseHistory = (sessionId?: string) =>
+  invoke<BrowserHistoryStep[]>("browser_use_history", sessionId ? { sessionId } : {});
+/** 受控标签页的实时镜像（只读截图）；优先该会话接管的标签页。 */
+export const browserUseMirror = (sessionId?: string) =>
+  invoke<BrowserMirrorFrame>("browser_use_mirror", sessionId ? { sessionId } : {});
 
 /** 站点授权与受控下载策略（20261206 BR-7）。 */
 export interface BrowserGuardState {

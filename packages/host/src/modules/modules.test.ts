@@ -23,6 +23,26 @@ describe("host modules (20261115-md §5.3)", () => {
     expect([owner.get("agent_tree"), owner.get("agent_navigate"), owner.get("agent_handoff"), owner.get("agent_bash"), owner.get("agent_bash_abort"), owner.get("files_search")]).toEqual(["session", "session", "session", "turn", "turn", "files"]);
   });
 
+  it("执行后端命令（BR-3 / BR-5）是桌面原生命令，不经宿主模块注册", async () => {
+    const { COMMANDS } = await import("@openbuddy/protocol/commands");
+    const { COMMAND_REGISTRY } = await import("@openbuddy/protocol/command-registry");
+    const hostKeys = HOST_MODULES.flatMap((create) => Object.keys(create(ctx).commands));
+    const backendCommands = [
+      "browser_use_backends",
+      "browser_use_set_policy",
+      "browser_use_profiles_list",
+      "browser_use_profiles_create",
+      "browser_use_profiles_rename",
+      "browser_use_profiles_delete",
+      "browser_use_managed_launch",
+      "browser_use_managed_stop",
+    ] as const;
+    // 协议表里能看到这 8 条，但宿主模块一条都不注册（实现方是桌面 native）。
+    expect(COMMANDS).toEqual(expect.arrayContaining([...backendCommands]));
+    expect(backendCommands.filter((key) => hostKeys.includes(key))).toEqual([]);
+    for (const key of backendCommands) expect(COMMAND_REGISTRY[key].origin, key).toBe("desktop");
+  });
+
   it("host_capabilities reports what the host serves plus what the embedding app serves", async () => {
     const { COMMANDS } = await import("@openbuddy/protocol/commands");
     const { EVENTS } = await import("@openbuddy/protocol/events");

@@ -1,0 +1,254 @@
+/*
+ * 右侧浏览器舱（20261208 BD-1，对标 Codex / Lumos / hope-agent）。
+ * 简约风格：安静表面、细边、单一品牌色强调，尺寸统一用 rem。
+ */
+
+.bdock {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 0.75rem;
+  padding: 0.75rem 0.875rem 0.625rem;
+  color: var(--wb-text-medium);
+  font-size: 0.75rem;
+}
+
+.bdock__bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-height: 1.75rem;
+}
+
+.bdock__pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--wb-border-default);
+  color: var(--wb-text-tertiary);
+  white-space: nowrap;
+}
+.bdock__pill.is-on {
+  color: var(--wb-brand);
+  border-color: color-mix(in srgb, var(--wb-brand) 42%, transparent);
+  background: color-mix(in srgb, var(--wb-brand) 8%, transparent);
+}
+
+.bdock__meta {
+  color: var(--wb-text-tertiary);
+  white-space: nowrap;
+}
+.bdock__spacer { flex: 1 1 auto; }
+
+.bdock__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--wb-text-tertiary);
+  cursor: pointer;
+  transition: background var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease);
+}
+.bdock__icon-btn:hover {
+  background: var(--wb-palette-gray-5, rgba(0, 0, 0, 0.05));
+  color: var(--wb-text-strong);
+}
+
+.bdock__stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.75rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--wb-border-default);
+  border-radius: 0.5rem;
+  background: var(--wb-bg-primary);
+  color: var(--wb-text-medium);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease);
+}
+.bdock__stop:hover:not(:disabled) { color: #d14343; border-color: color-mix(in srgb, #d14343 35%, transparent); }
+.bdock__stop:disabled { opacity: 0.45; cursor: default; }
+
+.bdock__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.bdock__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--wb-border-weak);
+  border-radius: 0.75rem;
+  background: var(--wb-bg-primary);
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+.bdock__shot {
+  display: block;
+  width: 100%;
+  max-height: 42vh;
+  object-fit: contain;
+  background: var(--wb-bg-secondary, #f7f7f8);
+}
+.bdock__address {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  border-top: 1px solid var(--wb-border-weak);
+  color: var(--wb-text-tertiary);
+}
+.bdock__address-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 1.6rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--wb-border-default);
+  border-radius: 0.4rem;
+  background: var(--wb-bg-secondary, #f7f7f8);
+  color: var(--wb-text-medium);
+  font: inherit;
+  font-size: 0.72rem;
+  outline: none;
+}
+.bdock__address-input:read-only { cursor: default; }
+
+.bdock__stage-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 9rem;
+  padding: 1rem;
+  text-align: center;
+  color: var(--wb-text-tertiary);
+}
+.bdock__stage-title { font-size: 0.8rem; font-weight: 600; color: var(--wb-text-medium); }
+
+.bdock__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--wb-text-tertiary);
+}
+.bdock__empty-title { font-size: 0.82rem; font-weight: 600; color: var(--wb-text-medium); }
+.bdock__empty-text { margin: 0; font-size: 0.72rem; line-height: 1.65; color: var(--wb-text-tertiary); max-width: 22rem; }
+
+.bdock__timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.bdock__timeline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.bdock__timeline-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--wb-text-medium);
+}
+.bdock__timeline-empty {
+  padding: 0.75rem 0.85rem;
+  border: 1px dashed var(--wb-border-default);
+  border-radius: 0.6rem;
+  color: var(--wb-text-tertiary);
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.bdock__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+.bdock__step {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.45rem;
+  border-radius: 0.45rem;
+  background: var(--wb-bg-secondary, #f7f7f8);
+  font-size: 0.72rem;
+  min-width: 0;
+}
+.bdock__step.is-error { background: color-mix(in srgb, #d14343 7%, transparent); }
+.bdock__dot {
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+  background: var(--wb-brand);
+  flex: none;
+}
+.bdock__step.is-error .bdock__dot { background: #d14343; }
+.bdock__time { color: var(--wb-text-tertiary); font-variant-numeric: tabular-nums; flex: none; }
+.bdock__chip {
+  flex: none;
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--wb-border-default);
+  color: var(--wb-text-medium);
+  font-size: 0.66rem;
+}
+.bdock__chip--act { color: var(--wb-brand); border-color: color-mix(in srgb, var(--wb-brand) 35%, transparent); }
+.bdock__step-target {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wb-text-tertiary);
+}
+.bdock__badge {
+  flex: none;
+  padding: 0.05rem 0.35rem;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--wb-brand) 8%, transparent);
+  color: var(--wb-brand);
+  font-size: 0.66rem;
+}
+.bdock__fail { flex: none; color: #d14343; font-size: 0.66rem; }
+
+.bdock__hint {
+  margin: 0;
+  font-size: 0.66rem;
+  line-height: 1.55;
+  color: var(--wb-text-tertiary);
+}
+
+.bdock__spin { animation: bdock-spin 0.9s linear infinite; }
+@keyframes bdock-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .bdock__spin { animation: none; }
+}

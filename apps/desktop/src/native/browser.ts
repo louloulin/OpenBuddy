@@ -23,8 +23,10 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
   };
   return {
     browser_use_status: () => service().status(),
-    browser_use_history: () => service().history(),
-    browser_use_mirror: () => service().mirror(),
+    browser_use_history: (payload) =>
+      service().history(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
+    browser_use_mirror: (payload) =>
+      service().mirror(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
     browser_use_set_enabled: async (payload) => {
       const status = service().setEnabled(Boolean(payload.enabled));
       // 开关变化后重建会话，让内置工具的可用性重新生效。
@@ -41,31 +43,22 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
     browser_use_site_grant: (payload) => service().grantSite(originOf(payload.origin)),
     browser_use_site_revoke: (payload) => service().revokeSite(originOf(payload.origin)),
     browser_use_set_download_policy: (payload) => service().setDownloadsManaged(payload.managed === true),
-    // 执行后端与受管 Chrome (20261207 BR-3 / BR-5)：策略与受管实例会改变工具可用性，变更后重建会话。
+    // 执行后端与受管 Chrome (20261207 BR-3 / BR-5)：工具注册只看开关（isAvailable = enabled），
+    // 策略 / 受管实例的可用性在 execute 时解析，因此无需重建会话。
     browser_use_backends: () => service().backends(),
-    browser_use_set_policy: async (payload) => {
-      const state = service().setPolicy(payload.policy as BrowserPolicy);
-      await reload();
-      return state;
-    },
+    browser_use_set_policy: (payload) => service().setPolicy(payload.policy as BrowserPolicy),
     browser_use_profiles_list: () => service().profiles(),
     browser_use_profiles_create: (payload) =>
       service().createProfile(typeof payload.name === 'string' ? payload.name : undefined),
     browser_use_profiles_rename: (payload) => service().renameProfile(String(payload.id), String(payload.name)),
     browser_use_profiles_delete: (payload) => service().deleteProfile(String(payload.id)),
-    browser_use_managed_launch: async (payload) => {
-      const state = await service().launchManaged({
+    browser_use_managed_launch: (payload) =>
+      service().launchManaged({
         ...(typeof payload.profileId === 'string' ? { profileId: payload.profileId } : {}),
         ...(typeof payload.headless === 'boolean' ? { headless: payload.headless } : {}),
-      });
-      await reload();
-      return state;
-    },
-    browser_use_managed_stop: async (payload) => {
-      const state = await service().stopManaged(typeof payload.profileId === 'string' ? payload.profileId : undefined);
-      await reload();
-      return state;
-    },
+      }),
+    browser_use_managed_stop: (payload) =>
+      service().stopManaged(typeof payload.profileId === 'string' ? payload.profileId : undefined),
   };
 }
 

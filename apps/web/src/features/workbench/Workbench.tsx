@@ -6,12 +6,14 @@ import { useSessionStore } from "../chat";
 import { FileTreeView } from "./workspace-panel/FileTreeView";
 import { CloseIcon, MaximizeIcon, RestoreIcon } from "@openbuddy/ui/icon/icons/index";
 import { ArtifactViewer } from "./ArtifactViewer";
+import { BrowserDockPanel } from "./BrowserDockPanel";
 import { ChangesView } from "./ChangesView";
 import { KIND_GLYPH, benchKind, formatSize } from "./bench-kind";
 import { buildOutline, buildTurns, type Outline, type TurnSummary } from "./outline";
 import { groupArtifactsByTurn, messageIdForArtifact, versionCount } from "./artifact-groups";
 import { scrollChatToMessage } from "../commands";
 import "./workbench.css";
+import "./browser-dock.css";
 
 /**
  * 右侧工作台 (20261128-ui §10.6): 产物（含文件变更）、文件、大纲三个类目，
@@ -21,10 +23,11 @@ import "./workbench.css";
 export type BenchTarget =
   | { kind: "list" }
   | { kind: "files" }
+  | { kind: "browser" }
   | { kind: "changes"; path?: string }
   | { kind: "file"; path: string };
 
-type TabId = "list" | "files" | "outline" | `file:${string}`;
+type TabId = "list" | "files" | "outline" | "browser" | `file:${string}`;
 
 const WIDTH_KEY = "openbuddy.bench.width";
 const MIN_WIDTH = 340;
@@ -97,6 +100,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
     if (focus.kind === "file") openFile(focus.path);
     else if (focus.kind === "changes") { setChangesPath(focus.path ?? null); setActive("list"); }
     else if (focus.kind === "files") { setActive("files"); }
+    else if (focus.kind === "browser") { setActive("browser"); }
     else { setChangesPath(null); setActive("list"); }
   }, [focus, openFile]);
 
@@ -104,10 +108,11 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
 
   const byPath = useMemo(() => new Map(artifacts.map((a) => [a.path, a])), [artifacts]);
   const tabs = useMemo<{ id: TabId; label: string; title?: string; closable?: boolean; badge?: number }[]>(() => [
-    // 三个固定类目：产物（含文件变更）、文件、大纲；打开的文件各占一个 tab。
+    // 四个固定类目：产物（含文件变更）、文件、大纲、浏览器；打开的文件各占一个 tab。
     { id: "list", label: "产物", badge: artifacts.length || undefined },
     { id: "files", label: "文件" },
     { id: "outline", label: "大纲" },
+    { id: "browser", label: "浏览器" },
     ...files.map((p) => ({ id: `file:${p}` as TabId, label: baseName(p), title: p, closable: true })),
   ], [artifacts.length, files]);
 
@@ -279,6 +284,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
           )
         )}
         {active === "outline" && <BenchOutline outline={outline} onLocate={onLocateMessage} onToast={onToast} />}
+        {active === "browser" && <BrowserDockPanel sessionId={sessionId} onToast={onToast} />}
         {activeFile && (
           <ArtifactViewer
             key={activeFile}

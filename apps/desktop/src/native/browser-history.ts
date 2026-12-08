@@ -84,8 +84,8 @@ export class BrowserHistory {
     });
   }
 
-  list(): BrowserHistoryStep[] {
-    return this.steps.slice();
+  list(sessionId?: string): BrowserHistoryStep[] {
+    return sessionId ? this.steps.filter((step) => step.sessionId === sessionId) : this.steps.slice();
   }
 
   private push(step: BrowserHistoryStep): void {

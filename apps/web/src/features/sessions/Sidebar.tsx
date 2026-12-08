@@ -31,7 +31,6 @@ import { APP_VERSION } from "@/app/app-version";
 import { AppSwitcher } from "../apps";
 import { basename, relativeTime, sortPinnedFirst, ProjectNodeIcon } from "./sidebar-parts/helpers";
 import { filterSessions, TaskFilterMenu } from "./sidebar-parts/TaskFilterMenu";
-import { SidebarScenes } from "./sidebar-parts/SidebarScenes";
 import { SessionContextMenu } from "./sidebar-parts/SessionContextMenu";
 import { MoreDropdown } from "./sidebar-parts/MoreDropdown";
 import { useLocale } from "../../shared/i18n";
@@ -67,7 +66,6 @@ export function Sidebar({
   onToast,
   onOpenProject,
   onStartProjectConversation,
-  onOpenHome,
   activeNav,
   nav = [],
   moreItems = [],
@@ -93,8 +91,6 @@ export function Sidebar({
   onOpenProject?: (projectId: string) => void;
   /** Start a new conversation within a project. */
   onStartProjectConversation?: (projectId: string) => void;
-  /** 场景标签页切换后回到首页（§5.4 #6）。 */
-  onOpenHome?: () => void;
   activeNav: string;
 }) {
   const independent = useSessionsStore((s) => s.independent);
@@ -317,9 +313,6 @@ export function Sidebar({
       <div className="sidebar__app-row">
         <AppSwitcher cwd={homeCwd} onToast={onToast} />
       </div>
-
-      {/* WorkBuddy 侧栏四件套之一：场景标签页（与首页场景共享状态）。 */}
-      <SidebarScenes onOpenHome={onOpenHome} />
 
       <nav className="sidebar__nav">
         <button

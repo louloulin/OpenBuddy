@@ -33,6 +33,28 @@ it("mounts only the newest nodes of a long session and the rest on demand", () =
   expect(container.querySelectorAll("[data-msg-ids]")).toHaveLength(60);
 });
 
+it("auto-opens the right browser dock the first time the model uses the browser", async () => {
+  act(() => useSessionStore.setState({
+    sessionId: "browser-session",
+    streaming: false,
+    error: null,
+    messages: [
+      { id: "u1", role: "user", complete: true, parts: [{ kind: "text", text: "打开研究页面" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        complete: true,
+        parts: [{
+          kind: "tool_call",
+          toolCall: { toolCallId: "b1", title: "ob_browser_use", kind: "ob_browser_use", status: "completed", content: [] },
+        }],
+      },
+    ],
+  }));
+  render(<ThemeProvider><ChatView onSend={vi.fn()} onCancel={vi.fn()} /></ThemeProvider>);
+  expect(await screen.findByRole("region", { name: "浏览器" })).toBeInTheDocument();
+});
+
 it("starts windowed again for another session and mounts find hits that are not rendered", async () => {
   const { container } = render(<ThemeProvider><ChatView onSend={vi.fn()} onCancel={vi.fn()} /></ThemeProvider>);
   act(() => useSessionStore.setState({ sessionId: "other", messages: transcript(40) }));

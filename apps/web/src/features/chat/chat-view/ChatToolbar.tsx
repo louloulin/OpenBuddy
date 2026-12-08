@@ -3,7 +3,7 @@
  * 只负责工作区、搜索、历史、分享与右侧产物栏的开关，不持有会话状态。
  */
 import { invoke } from "@openbuddy/client";
-import { FolderIcon, PanelIcon, SearchIcon } from "@openbuddy/ui/icon/icons/index";
+import { FolderIcon, GlobeIcon, PanelIcon, SearchIcon } from "@openbuddy/ui/icon/icons/index";
 import type { ChatMessage } from "@/features/chat/state/session-store";
 import { PromptHistory } from "../PromptHistory";
 import { ShareMenu } from "../ShareMenu";
@@ -19,6 +19,7 @@ export function ChatToolbar({
   onToast,
   panelActive,
   onTogglePanel,
+  onOpenBrowser,
   artifactCount,
   onJumpToMessage,
 }: {
@@ -32,6 +33,8 @@ export function ChatToolbar({
   onToast?: (message: string) => void;
   panelActive: boolean;
   onTogglePanel: () => void;
+  /** 打开右侧浏览器舱（对标 Codex / Lumos 的右侧浏览器）。 */
+  onOpenBrowser: () => void;
   artifactCount: number;
   onJumpToMessage: (id: string) => void;
 }) {
@@ -54,6 +57,15 @@ export function ChatToolbar({
       </button>
       <PromptHistory messages={messages} onJump={onJumpToMessage} />
       {messages.length > 0 && <ShareMenu messages={messages} title={title} onDone={onToast} sessionId={sessionId} />}
+      <button
+        type="button"
+        className={"main-topbar__btn" + (panelActive ? " main-topbar__btn--active" : "")}
+        onClick={onOpenBrowser}
+        aria-label="浏览器"
+        data-tip="浏览器（实时镜像）"
+      >
+        <GlobeIcon size="md" />
+      </button>
       <button
         type="button"
         className={"main-topbar__btn" + (panelActive ? " main-topbar__btn--active" : "")}

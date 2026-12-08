@@ -174,10 +174,13 @@ describe('browser service', () => {
   it('fails closed when the extension is not connected', async () => {
     const { host } = fakeHost({}, false);
     const browser = service(host);
-    expect(browser.isAvailable()).toBe(false);
+    // 工具注册只看开关；后端可用性在 execute 时解析，确保安装引导可达。
+    expect(browser.isAvailable()).toBe(true);
     const result = await browser.execute({ command: 'status' }, context);
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toContain('未连接');
+    browser.setEnabled(false);
+    expect(browser.isAvailable()).toBe(false);
   });
 
   it('navigates, leases the tab and shows the overlay', async () => {

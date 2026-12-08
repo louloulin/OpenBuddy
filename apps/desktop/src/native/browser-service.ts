@@ -9,7 +9,6 @@ import { BrowserHistory } from './browser-history.js';
 import { BrowserSnapshots } from './browser-snapshot.js';
 import { landDownload } from './browser-download.js';
 import type { BrowserUseState, BrowserUseStore } from './browser-settings.js';
-
 export type { BrowserGuardState, BrowserRuntimeSettings } from './browser-guard.js';
 export type { BrowserBackendState } from '@openbuddy/protocol/browser-backend';
 
@@ -81,10 +80,10 @@ export interface BrowserUserStop {
 }
 
 export interface BrowserService extends BrowserUsePort {
-  /** 执行历史（最新在前，最多 100 条）；供「浏览器活动」时间线回放。 */
-  history(): BrowserHistoryStep[];
-  /** 受控标签页的实时镜像（只读截图）；没有受控标签页时返回原因。 */
-  mirror(): Promise<BrowserMirrorFrame>;
+  /** 执行历史（最新在前，最多 100 条）；供「浏览器活动」时间线回放。可按会话过滤。 */
+  history(sessionId?: string): BrowserHistoryStep[];
+  /** 受控标签页的实时镜像（只读截图）；没有受控标签页时返回原因。优先该会话的租约。 */
+  mirror(sessionId?: string): Promise<BrowserMirrorFrame>;
   execute(input: BrowserUseInput, context: { sessionId: string; toolCallId: string; signal?: AbortSignal }): Promise<BrowserUseResult>;
   status(): BrowserStatus;
   /** 双后端状态 + 三档策略 + 受管 profile 摘要。 */
@@ -460,7 +459,9 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   };
 
   const service: BrowserService = {
-    isAvailable: () => guard.enabled && (extension.available() || policy !== 'required'),
+    // 注册门槛只看「功能是否开启」：后端当前可用性留给 execute 解析，
+    // 这样 required + 扩展未连接时模型仍能拿到明确的安装引导，而不是工具消失。
+    isAvailable: () => guard.enabled,
     unavailableReason: () => {
       if (!guard.enabled) return DISABLED_REASON;
       if (extension.available()) return '';
@@ -468,15 +469,17 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       return noBackendReason('status');
     },
     execute: executeWithHistory,
-    history() {
-      return history.list();
+    history(sessionId) {
+      return history.list(sessionId);
     },
-    async mirror() {
+    async mirror(sessionId) {
       if (!guard.enabled) return { available: false, reason: DISABLED_REASON };
       const decision = resolveBrowserBackend('snapshot', policy, availability());
       if (!decision.backend) return { available: false, reason: noBackendReason('snapshot') };
       const host = backendHost(decision.backend);
-      const lease = leases.values().next().value as TabLease | undefined;
+      // 右侧浏览器舱按会话显示镜像：优先该会话接管的标签页，避免串台到别的任务。
+      const lease = (sessionId ? [...leases.values()].find((item) => item.sessionId === sessionId) : undefined)
+        ?? (leases.values().next().value as TabLease | undefined);
       if (!lease) return { available: false, reason: '没有受控标签页。模型打开或接管标签页后，这里会显示实时镜像。' };
       const tabId = lease.tabId;
       const meta = history.meta(tabId);

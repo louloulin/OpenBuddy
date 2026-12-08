@@ -1,6 +1,5 @@
 import type { CommandName } from './commands.js';
 import type { Payload } from './types.js';
-
 // Re-exported so a transport package can type its handler payload without
 // reaching into the shared types module.
 export type { Payload };
@@ -133,6 +132,7 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   // 电脑操控 (20261204-cu)：只接受开关、授权与停止，执行本身不经过 IPC。
   if (command === 'computer_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   if (command === 'browser_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
+  if (command === 'browser_use_mirror' || command === 'browser_use_history') string('sessionId', 256, true); // 右侧浏览器舱按会话读取
   if (command === 'computer_use_set_grant') {
     if (typeof payload.app !== 'string' || payload.app.length === 0 || payload.app.length > 200) throw new Error('invalid_payload: app');
     if (typeof payload.granted !== 'boolean') throw new Error('invalid_payload: granted');
@@ -511,8 +511,7 @@ function validateConversationTools(command: CommandName, payload: Payload, strin
   }
 }
 
-const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
-const TOOL_NAME = /^[A-Za-z0-9_.*-]+$/;
+const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']; const TOOL_NAME = /^[A-Za-z0-9_.*-]+$/;
 /** 专家 commands (20261116-pii W2.1–W2.3): ids are never paths, lists and texts are bounded. */
 function expertPayload(command: CommandName, payload: Payload) {
   const fail = (key: string): never => { throw new Error(`invalid_payload: ${key}`); };
