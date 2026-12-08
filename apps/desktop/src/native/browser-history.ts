@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import type { BrowserHistoryStep, BrowserUseInput, BrowserUseResult } from '@openbuddy/protocol/browser-use';
+import type { BrowserBackend, BrowserHistoryStep, BrowserUseInput, BrowserUseResult } from '@openbuddy/protocol/browser-use';
 import { parseBrowserRef } from '@openbuddy/protocol/browser-use';
 
 /**
@@ -28,8 +28,8 @@ export class BrowserHistory {
     return this.metaById.get(tabId);
   }
 
-  /** 一次模型动作的结果。 */
-  recordStep(input: BrowserUseInput, sessionId: string, result: BrowserUseResult): void {
+  /** 一次模型动作的结果；`backend` 是实际执行（或因策略等待）的后端。 */
+  recordStep(input: BrowserUseInput, sessionId: string, result: BrowserUseResult, backend: BrowserBackend): void {
     const text = result.content.find((item) => item.type === 'text');
     const image = result.content.find((item) => item.type === 'image');
     const ref = input.ref ? parseBrowserRef(input.ref) : undefined;
@@ -40,6 +40,7 @@ export class BrowserHistory {
       at: Date.now(),
       sessionId,
       command: input.command,
+      backend,
       action: input.command === 'act' ? input.action : undefined,
       tabId,
       url: input.command === 'navigate' ? input.url : meta?.url,
@@ -53,12 +54,13 @@ export class BrowserHistory {
   }
 
   /** 用户在页面 / 弹窗点「停止」：租约已由调用方释放。 */
-  recordUserStop(sessionId: string, tabId: number): void {
+  recordUserStop(sessionId: string, tabId: number, backend: BrowserBackend): void {
     const meta = this.metaById.get(tabId);
     this.push({
       at: Date.now(),
       sessionId,
       command: 'stop',
+      backend,
       action: 'user-stop',
       tabId,
       url: meta?.url,
@@ -68,11 +70,12 @@ export class BrowserHistory {
   }
 
   /** 受控标签页触发的下载落地。 */
-  recordDownload(input: { sessionId: string; tabId?: number; url?: string; path: string; managed: boolean }): void {
+  recordDownload(input: { sessionId: string; tabId?: number; url?: string; path: string; managed: boolean; backend: BrowserBackend }): void {
     this.push({
       at: Date.now(),
       sessionId: input.sessionId,
       command: 'download',
+      backend: input.backend,
       action: input.managed ? 'managed' : 'saved',
       tabId: input.tabId,
       url: input.url,

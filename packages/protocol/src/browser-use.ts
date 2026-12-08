@@ -96,6 +96,8 @@ export interface BrowserHistoryStep {
   at: number;
   sessionId: string;
   command: string;
+  /** 本次动作实际执行（或因策略等待）的后端，供时间线标注来源。 */
+  backend: BrowserBackend;
   /** `act` 的子动作（click / fill / ...）。 */
   action?: string;
   tabId?: number;
@@ -130,6 +132,8 @@ export interface BrowserMirrorFrame {
 export interface BrowserUsePort {
   /** 同步判断能力是否可用；引擎据此决定是否把工具暴露给模型。 */
   isAvailable(): boolean;
+  /** 不可用时的真实原因（含安装 / 启动引导）；可用时返回空串。 */
+  unavailableReason?(): string;
   execute(
     input: BrowserUseInput,
     context: { sessionId: string; toolCallId: string; signal?: AbortSignal },

@@ -50,7 +50,10 @@ export function createBrowserUseExtension(port: BrowserUsePort | undefined): Ext
         } catch (error) {
           return failure(String((params as { command?: unknown }).command ?? ""), `浏览器操控参数无效：${error instanceof Error ? error.message : String(error)}`);
         }
-        if (!port.isAvailable()) return failure(input.command, "浏览器扩展未连接。请在「设置 → 设备连接」中确认扩展已加载并已登记本机宿主。");
+        if (!port.isAvailable()) {
+          const reason = port.unavailableReason?.();
+          return failure(input.command, reason && reason.trim() ? reason : "浏览器扩展未连接。请在「设置 → 设备连接」中确认扩展已加载并已登记本机宿主。");
+        }
         const result: BrowserUseResult = await port.execute(input, { sessionId: ctx.sessionManager.getSessionId(), toolCallId, signal });
         return { content: result.content, details: { command: input.command } satisfies BrowserUseDetails, ...(result.isError ? { isError: true } : {}) };
       },
