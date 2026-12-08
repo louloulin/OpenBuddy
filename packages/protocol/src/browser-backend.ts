@@ -5,7 +5,7 @@
  * 也不包含任何 I/O 或进程管理逻辑（那属于桌面宿主的受管后端实现）。
  */
 
-import type { BrowserBackend, BrowserBackendAvailability, BrowserPolicy } from './browser-use';
+import type { BrowserBackendAvailability, BrowserPolicy } from './browser-use';
 
 export type { BrowserBackend, BrowserBackendAvailability, BrowserPolicy } from './browser-use';
 

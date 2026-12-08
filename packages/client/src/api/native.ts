@@ -4,6 +4,7 @@ import { invoke } from "../ipc";
 import type { BrowserHistoryStep, BrowserMirrorFrame } from "@openbuddy/protocol/browser-use";
 import type {
   BrowserBackendState,
+  BrowserBackendStatus,
   BrowserPolicy,
   BrowserProfileSummary,
 } from "@openbuddy/protocol/browser-backend";
@@ -170,7 +171,7 @@ export const browserUseManagedLaunch = (options: { profileId?: string; headless?
 /** 停止受管 Chrome；省略 profileId 表示当前活动实例。 */
 export const browserUseManagedStop = (profileId?: string) =>
   invoke<BrowserBackendState>("browser_use_managed_stop", profileId === undefined ? {} : { profileId });
-export type { BrowserBackendState, BrowserPolicy, BrowserProfileSummary, BrowserHistoryStep, BrowserMirrorFrame };
+export type { BrowserBackendState, BrowserBackendStatus, BrowserPolicy, BrowserProfileSummary, BrowserHistoryStep, BrowserMirrorFrame };
 
 // ---------- 窗口与唤起 (pii W7) ----------
 

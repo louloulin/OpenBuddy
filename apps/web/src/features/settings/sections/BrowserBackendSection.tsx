@@ -15,10 +15,12 @@ import {
   browserUseProfilesRename,
   browserUseSetPolicy,
   type BrowserBackendState,
-  type BrowserManagedBackendStatus,
   type BrowserPolicy,
 } from "@openbuddy/client/api/native";
-import { DEFAULT_BROWSER_POLICY } from "@openbuddy/protocol/browser-backend";
+import {
+  DEFAULT_BROWSER_POLICY,
+  type BrowserManagedBackendStatus,
+} from "@openbuddy/protocol/browser-backend";
 import { useCapability } from "@/app/state/capabilities-store";
 import { Button, Select, Tag } from "@/shared/ui";
 import { SettingGroup, SettingRow } from "./shared";
@@ -200,13 +202,17 @@ export function BrowserBackendSection() {
         icon={<ShieldQuestion size={16} />}
         title="Chrome 扩展"
         desc={
-          extension?.available
-            ? "扩展已连接，策略允许时优先走它（使用你的登录态）。"
-            : extension?.reason ?? "扩展未连接；扩展不可用时按下面的策略处理。"
+          !state
+            ? "正在读取扩展状态…"
+            : extension?.available
+              ? "扩展已连接，策略允许时优先走它（使用你的登录态）。"
+              : extension?.reason ?? "扩展未连接；扩展不可用时按下面的策略处理。"
         }
         control={
           <div className="device-connections__computer-actions">
-            <Tag tone={extension?.available ? "success" : "warning"}>{extension?.available ? "已连接" : "未连接"}</Tag>
+            <Tag tone={!state ? "default" : extension?.available ? "success" : "warning"}>
+              {!state ? "读取中" : extension?.available ? "已连接" : "未连接"}
+            </Tag>
             <Button size="sm" variant="ghost" leadingIcon={<RefreshCw size={14} />} loading={busy} onClick={() => void load()}>
               刷新
             </Button>
@@ -227,7 +233,7 @@ export function BrowserBackendSection() {
               aria-checked={active}
               aria-pressed={active}
               className={"device-connections__policy" + (active ? " is-active" : "")}
-              disabled={busy}
+              disabled={!state || busy}
               onClick={() => choosePolicy(option.value)}
             >
               <span className="device-connections__policy-label">{option.label}</span>
@@ -237,13 +243,17 @@ export function BrowserBackendSection() {
         })}
       </div>
 
-      <SettingRow
-        title="受管 Chrome"
-        desc={managedChromeReason(managed)}
-        control={<Tag tone={badge.tone}>{badge.label}</Tag>}
-      />
+      {state ? (
+        <SettingRow
+          title="受管 Chrome"
+          desc={managedChromeReason(managed)}
+          control={<Tag tone={badge.tone}>{badge.label}</Tag>}
+        />
+      ) : (
+        <SettingRow title="受管 Chrome" desc="正在读取受管浏览器状态…" control={<Tag>读取中</Tag>} />
+      )}
 
-      {managed?.installed ? (
+      {state && managed?.installed ? (
         <>
           <SettingRow
             title="档案"
@@ -338,7 +348,7 @@ export function BrowserBackendSection() {
             }
           />
         </>
-      ) : (
+      ) : state ? (
         <SettingRow
           title="安装 Chrome"
           desc="受管后端依赖本机 Chrome。安装后回到这里刷新，即可新建档案并启动。"
@@ -348,7 +358,7 @@ export function BrowserBackendSection() {
             </Button>
           }
         />
-      )}
+      ) : null}
 
       {error && <div className="device-connections__error" role="alert">{error}</div>}
     </SettingGroup>

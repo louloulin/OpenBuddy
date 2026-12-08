@@ -4,8 +4,6 @@ import userEvent from "@testing-library/user-event";
 
 const PROFILE_ID = "12345678-1234-1234-1234-123456789012";
 
-let backendState: never;
-
 const browserUseBackends = vi.fn();
 const browserUseSetPolicy = vi.fn();
 const browserUseProfilesCreate = vi.fn();
@@ -32,6 +30,15 @@ import {
 } from "../sections/BrowserBackendSection";
 import { useCapabilitiesStore } from "@/app/state/capabilities-store";
 
+type Managed = { available: boolean; installed: boolean; running: boolean; reason?: string; profileId?: string };
+type BackendState = {
+  policy: "required" | "preferred" | "allow-cdp";
+  status: { extension: { available: boolean; reason?: string }; managed: Managed };
+  profiles: Array<{ id: string; label?: string; running?: boolean }>;
+};
+
+let backendState: BackendState;
+
 function grant() {
   useCapabilitiesStore.getState().apply({
     protocolVersion: 1,
@@ -51,44 +58,38 @@ function grant() {
   } as never);
 }
 
-const installedState = () => ({
-  policy: "required" as const,
-  status: {
-    extension: { available: false, reason: "extension_not_connected" },
-    managed: { available: true, installed: true, running: false, profileId: PROFILE_ID },
-  },
-  profiles: [{ id: PROFILE_ID, label: "工作", running: false }],
-});
+function installedState(): BackendState {
+  return {
+    policy: "required",
+    status: {
+      extension: { available: false, reason: "extension_not_connected" },
+      managed: { available: true, installed: true, running: false, profileId: PROFILE_ID },
+    },
+    profiles: [{ id: PROFILE_ID, label: "工作", running: false }],
+  };
+}
 
 describe("设置 · 执行后端 (20261207 BR-3 / BR-5)", () => {
   beforeEach(() => {
-    backendState = installedState() as never;
+    backendState = installedState();
     browserUseBackends.mockReset().mockImplementation(async () => backendState);
-    browserUseSetPolicy.mockReset().mockImplementation(async (policy: string) => {
-      backendState = { ...(backendState as object), policy } as never;
+    browserUseSetPolicy.mockReset().mockImplementation(async (policy: BackendState["policy"]) => {
+      backendState = { ...backendState, policy };
       return backendState;
     });
     browserUseProfilesCreate.mockReset().mockImplementation(async (name: string) => {
       const created = { id: "p-new", label: name, running: false };
-      backendState = { ...(backendState as object), profiles: [created] } as never;
+      backendState = { ...backendState, profiles: [created] };
       return created;
     });
     browserUseProfilesRename.mockReset().mockResolvedValue({ id: PROFILE_ID, label: "改名", running: false });
     browserUseProfilesDelete.mockReset().mockResolvedValue({ removed: true });
     browserUseManagedLaunch.mockReset().mockImplementation(async () => {
-      const state = backendState as unknown as ReturnType<typeof installedState>;
-      backendState = {
-        ...state,
-        status: { ...state.status, managed: { ...state.status.managed, running: true } },
-      } as never;
+      backendState = { ...backendState, status: { ...backendState.status, managed: { ...backendState.status.managed, running: true } } };
       return backendState;
     });
     browserUseManagedStop.mockReset().mockImplementation(async () => {
-      const state = backendState as unknown as ReturnType<typeof installedState>;
-      backendState = {
-        ...state,
-        status: { ...state.status, managed: { ...state.status.managed, running: false } },
-      } as never;
+      backendState = { ...backendState, status: { ...backendState.status, managed: { ...backendState.status.managed, running: false } } };
       return backendState;
     });
   });
@@ -109,13 +110,13 @@ describe("设置 · 执行后端 (20261207 BR-3 / BR-5)", () => {
     const user = userEvent.setup();
     render(<BrowserBackendSection />);
 
-    const required = await screen.findByRole("radio", { name: /必需/ });
-    expect(required).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByRole("radio", { name: /允许 CDP/ })).toHaveAttribute("aria-checked", "false");
+    const required = await screen.findByRole("radio", { name: /^必需/ });
+    expect(required.getAttribute("aria-checked")).toBe("true");
+    expect(screen.getByRole("radio", { name: /^允许 CDP/ }).getAttribute("aria-checked")).toBe("false");
 
-    await user.click(screen.getByRole("radio", { name: /优先/ }));
+    await user.click(screen.getByRole("radio", { name: /^优先（只读/ }));
     expect(browserUseSetPolicy).toHaveBeenCalledWith("preferred");
-    await waitFor(() => expect(screen.getByRole("radio", { name: /优先/ })).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /^优先（只读/ }).getAttribute("aria-checked")).toBe("true"));
   });
 
   it("reports a real reason when Chrome is not installed", async () => {
@@ -126,7 +127,7 @@ describe("设置 · 执行后端 (20261207 BR-3 / BR-5)", () => {
         managed: { available: false, installed: false, running: false, reason: "chrome_not_found" },
       },
       profiles: [],
-    } as never;
+    };
     grant();
     render(<BrowserBackendSection />);
     expect(await screen.findByText("未安装 Chrome")).toBeTruthy();
@@ -142,7 +143,7 @@ describe("设置 · 执行后端 (20261207 BR-3 / BR-5)", () => {
         managed: { available: true, installed: true, running: false, profileId: PROFILE_ID },
       },
       profiles: [],
-    } as never;
+    };
     grant();
     const user = userEvent.setup();
     render(<BrowserBackendSection />);
@@ -155,7 +156,7 @@ describe("设置 · 执行后端 (20261207 BR-3 / BR-5)", () => {
 
     await user.click(screen.getByRole("button", { name: "启动" }));
     expect(browserUseManagedLaunch).toHaveBeenCalledWith({ profileId: "p-new", headless: false });
-    await waitFor(() => expect(screen.getByRole("button", { name: "停止" })).not.toBeDisabled());
+    await waitFor(() => expect((screen.getByRole("button", { name: "停止" }) as HTMLButtonElement).disabled).toBe(false));
 
     await user.click(screen.getByRole("button", { name: "停止" }));
     expect(browserUseManagedStop).toHaveBeenCalledWith("p-new");
@@ -182,6 +183,6 @@ describe("设置 · 执行后端 (20261207 BR-3 / BR-5)", () => {
     expect(managedChromeBadge({ available: true, installed: true, running: false })).toEqual({ label: "未启动", tone: "default" });
     expect(managedChromeBadge({ available: true, installed: true, running: true })).toEqual({ label: "运行中", tone: "success" });
     expect(managedChromeReason(null)).toContain("不提供");
-    expect(managedChromeReason({ available: false, installed: false, running: false, reason: "x" })).toContain("(x)");
+    expect(managedChromeReason({ available: false, installed: false, running: false, reason: "x" })).toContain("（x）");
   });
 });
