@@ -90,7 +90,7 @@ const knowledgeLibraryOutgoing = vi.fn(async (_path?: string) => [
   { target: "渠道纪要", raw: "[[渠道纪要]]", line: 3, resolved: "渠道纪要" },
 ]);
 const knowledgeLibrarySearch = vi.fn(async (_query?: string, _limit?: number) => [
-  { path: "研报/茅台", title: "贵州茅台年报", snippet: "渠道库存降至 1.5 个月", score: 1 },
+  { path: "研报/茅台", title: "贵州茅台年报", snippet: "渠道库存降至 1.5 个月", score: 1, headingPath: "贵州茅台年报" },
 ]);
 const knowledgeLibraryCreate = vi.fn(async (_path?: string, _content?: string) => ({ path: "新笔记", hash: "h", updatedAt: "" }));
 const knowledgeLibraryRemove = vi.fn(async (_path?: string) => true);
@@ -112,6 +112,8 @@ vi.mock("@openbuddy/client/agent-client", () => ({
   knowledgeLibraryOutgoing: (path: string) => knowledgeLibraryOutgoing(path),
   knowledgeLibrarySearch: (query: string, limit?: number) => knowledgeLibrarySearch(query, limit),
   knowledgeLibraryImportLegacy: (folder?: string) => knowledgeLibraryImportLegacy(folder),
+  // UI-3：对话面板默认不渲染（右栏默认大纲），但模块导入时要能拿到这个导出。
+  knowledgeAssistant: async () => ({ sessionId: "assistant" }),
 }));
 
 vi.mock("@openbuddy/client", () => ({
@@ -171,7 +173,7 @@ describe("KnowledgeWorkspace（Obsidian 式知识库）", () => {
     render(<KnowledgeWorkspace />);
     expect(await screen.findByRole("tree")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "笔记" })).toBeInTheDocument();
-    expect(screen.getByRole("complementary", { name: "大纲与链接" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "大纲、链接与对话" })).toBeInTheDocument();
     expect(screen.getByText("Vault")).toBeInTheDocument();
   });
 
@@ -232,6 +234,36 @@ describe("KnowledgeWorkspace（Obsidian 式知识库）", () => {
     });
     expect(await screen.findByText("渠道库存降至 1.5 个月")).toBeInTheDocument();
     await waitFor(() => expect(knowledgeLibrarySearch).toHaveBeenCalledWith("渠道库存", 20));
+  });
+
+  it("命中结果打开笔记并定位高亮命中小节（引用回溯）", async () => {
+    render(<KnowledgeWorkspace />);
+    fireEvent.change(await screen.findByRole("searchbox", { name: "搜索库内笔记" }), {
+      target: { value: "渠道库存" },
+    });
+    const snippet = await screen.findByText("渠道库存降至 1.5 个月");
+    fireEvent.click(snippet.closest("button")!);
+    await waitFor(() => expect(knowledgeLibraryRead).toHaveBeenCalledWith("研报/茅台"));
+    const heading = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-heading="贵州茅台年报"]');
+      expect(el).toBeTruthy();
+      return el!;
+    });
+    expect(heading.classList.contains("kbw__hit-flash")).toBe(true);
+  });
+
+  it("大纲点击在预览里定位并高亮对应标题", async () => {
+    render(<KnowledgeWorkspace />);
+    fireEvent.click(await screen.findByRole("treeitem", { name: /贵州茅台年报/ }));
+    await screen.findByRole("textbox", { name: "Markdown 编辑器" });
+    fireEvent.click(screen.getByRole("button", { name: "预览" }));
+    const outline = document.querySelector<HTMLElement>(".kbw__heading");
+    expect(outline).toBeTruthy();
+    fireEvent.click(outline!);
+    await waitFor(() => {
+      const heading = document.querySelector<HTMLElement>('[data-heading="贵州茅台年报"]');
+      expect(heading?.classList.contains("kbw__hit-flash")).toBe(true);
+    });
   });
 
   it("切换视图：编辑 / 分栏 / 预览", async () => {

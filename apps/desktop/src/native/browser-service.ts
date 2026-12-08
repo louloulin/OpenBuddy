@@ -1,6 +1,10 @@
-import type { BrowserUseInput, BrowserUsePort, BrowserUseResult } from '@openbuddy/protocol/browser-use';
+import type { BrowserHistoryStep, BrowserMirrorFrame, BrowserUseInput, BrowserUsePort, BrowserUseResult } from '@openbuddy/protocol/browser-use';
 import { parseBrowserRef } from '@openbuddy/protocol/browser-use';
 import type { BrowserExtensionHost } from './browser-extension/host-server.js';
+import { BrowserGuard, type BrowserGuardState, type BrowserRuntimeSettings } from './browser-guard.js';
+import { BrowserHistory } from './browser-history.js';
+import { BrowserSnapshots } from './browser-snapshot.js';
+import { landDownload } from './browser-download.js';
 import {
   installNativeHost,
   nativeHostPaths,
@@ -9,6 +13,8 @@ import {
   writeDiscoveryFile,
   type NativeHostPaths,
 } from './browser-extension/native-host.js';
+
+export type { BrowserGuardState, BrowserRuntimeSettings } from './browser-guard.js';
 
 /**
  * 浏览器操控的桌面宿主实现（20261206 BR-4 / BR-5）。
@@ -20,10 +26,6 @@ import {
  * - **引用不猜**：模型只能用快照给出的引用；引用失效时明确报错，并允许一次自愈。
  * - **可见可中断**：受控标签页上常驻叠加层，用户随时可以叫停。
  */
-
-const MAX_SNAPSHOT_ELEMENTS = 300;
-const SNAPSHOT_TTL_MS = 5 * 60 * 1000;
-const SNAPSHOT_HISTORY = 3;
 
 export interface BrowserServiceOptions {
   host: BrowserExtensionHost;
@@ -37,33 +39,12 @@ export interface BrowserServiceOptions {
   electronPath: string;
   /** 接管用户已有标签页时的本机确认。 */
   confirm?: (title: string, detail: string) => Promise<boolean>;
-  /** 开关的持久化存储；缺省时只在内存里生效。 */
-  store?: { read(): { enabled: boolean }; write(state: { enabled: boolean }): void };
+  /** 开关 / 站点 / 下载策略的持久化存储；缺省时只在内存里生效。 */
+  store?: { read(): BrowserRuntimeSettings; write(state: BrowserRuntimeSettings): void };
   log?: (event: string, data: Record<string, unknown>) => void;
 }
 
-interface SnapshotElement {
-  ref: number;
-  role: string;
-  text: string;
-  selector: string;
-  attrs: Record<string, unknown>;
-}
-
-interface SnapshotFrame {
-  frameId: number;
-  url: string;
-  title: string;
-  elements: SnapshotElement[];
-}
-
-interface TabSnapshot {
-  at: number;
-  tabId: number;
-  url: string;
-  title: string;
-  frames: SnapshotFrame[];
-}
+/** 浏览器操控的持久设置（<userData>/browser-use.json）。见 `browser-guard.ts`。 */
 
 interface TabLease {
   tabId: number;
@@ -84,14 +65,37 @@ export interface BrowserStatus {
   leasedTabs: number;
 }
 
+/** 用户在浏览器页面上点了「停止」（BR-4 用户中断回传）。 */
+export interface BrowserUserStop {
+  tabId: number;
+  /** 这次操作所属的 OpenBuddy 会话；宿主据此取消正在进行的回合。 */
+  sessionId: string;
+  /** 停止来源：`overlay`（页面叠加层）/ `toolbar`（扩展弹窗）。 */
+  source: string;
+}
+
 export interface BrowserService {
   isAvailable(): boolean;
+  /** 执行历史（最新在前，最多 100 条）；供「浏览器活动」时间线回放。 */
+  history(): BrowserHistoryStep[];
+  /** 受控标签页的实时镜像（只读截图）；没有受控标签页时返回原因。 */
+  mirror(): Promise<BrowserMirrorFrame>;
   execute(input: BrowserUseInput, context: { sessionId: string; toolCallId: string; signal?: AbortSignal }): Promise<BrowserUseResult>;
   status(): BrowserStatus;
   setEnabled(enabled: boolean): BrowserStatus;
   installHost(): { manifestFile: string; launcherFile: string };
   stopAll(): void;
   releaseSession(sessionId: string): void;
+  /** 处理扩展主动上报的事件（用户叫停 / 下载完成）；返回结果会回写给扩展。 */
+  handleExtensionEvent(envelope: { id?: string; method?: string; payload?: unknown }): unknown;
+  /** 用户叫停时的回调：宿主据此取消该会话正在进行的回合。 */
+  setUserStopHandler(handler: (info: BrowserUserStop) => void): void;
+  /** 站点授权与下载策略。 */
+  sites(): BrowserGuardState;
+  setSiteRestriction(enabled: boolean): BrowserGuardState;
+  grantSite(origin: string): BrowserGuardState;
+  revokeSite(origin: string): BrowserGuardState;
+  setDownloadsManaged(enabled: boolean): BrowserGuardState;
 }
 
 function text(value: string): BrowserUseResult {
@@ -105,19 +109,22 @@ function failure(message: string): BrowserUseResult {
 export function createBrowserService(options: BrowserServiceOptions): BrowserService {
   const paths: NativeHostPaths = nativeHostPaths(options.userData);
   const shimPath = resolveShimPath(options.packaged, options.resourcesPath, options.appPath);
-  const leases = new Map<number, TabLease>();
-  const snapshots = new Map<number, TabSnapshot[]>();
-  let enabled = options.store?.read().enabled ?? true;
-  let extensionVersion: string | undefined;
-
   const host = options.host;
+  const leases = new Map<number, TabLease>();
+  const snaps = new BrowserSnapshots((method, payload) => host.request(method, payload));
+  const history = new BrowserHistory();
+  const guard = new BrowserGuard(
+    options.store?.read() ?? { enabled: true, restrictSites: false, sites: [], downloadsManaged: false },
+    (state) => options.store?.write(state),
+  );
+  let extensionVersion: string | undefined;
 
   host.onConnectionChange((connected) => {
     options.log?.('browser-extension', { state: connected ? 'connected' : 'disconnected' });
     if (!connected) {
       // 连接断了：租约与快照全部失效，避免模型拿着旧引用继续操作。
       leases.clear();
-      snapshots.clear();
+      snaps.clearAll();
       extensionVersion = undefined;
       return;
     }
@@ -150,102 +157,16 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return undefined;
   };
 
-  const takeSnapshot = async (tabId: number): Promise<TabSnapshot> => {
-    const frames = (await host.request('frames.snapshot', { tabId, maxElements: MAX_SNAPSHOT_ELEMENTS })) as unknown as Array<Record<string, unknown>>;
-    const parsed: SnapshotFrame[] = [];
-    for (const frame of frames ?? []) {
-      const elements = Array.isArray(frame.elements) ? frame.elements : [];
-      parsed.push({
-        frameId: Number(frame.frameId ?? 0),
-        url: typeof frame.url === 'string' ? frame.url : '',
-        title: typeof frame.title === 'string' ? frame.title : '',
-        elements: elements.map((element) => {
-          const record = element as Record<string, unknown>;
-          return {
-            ref: Number(record.ref ?? 0),
-            role: typeof record.role === 'string' ? record.role : '',
-            text: typeof record.text === 'string' ? record.text : '',
-            selector: typeof record.selector === 'string' ? record.selector : '',
-            attrs: (record.attrs && typeof record.attrs === 'object' ? record.attrs : {}) as Record<string, unknown>,
-          };
-        }),
-      });
-    }
-    const top = parsed[0];
-    const snapshot: TabSnapshot = {
-      at: Date.now(),
-      tabId,
-      url: top?.url ?? '',
-      title: top?.title ?? '',
-      frames: parsed,
-    };
-    const history = snapshots.get(tabId) ?? [];
-    history.unshift(snapshot);
-    snapshots.set(tabId, history.slice(0, SNAPSHOT_HISTORY));
-    return snapshot;
-  };
-
-  const renderSnapshot = (snapshot: TabSnapshot): string => {
-    const lines: string[] = [];
-    lines.push(`页面标题：${snapshot.title || '(无标题)'}`);
-    lines.push(`页面地址：${snapshot.url || '(未知)'}`);
-    for (const frame of snapshot.frames) {
-      if (frame.elements.length === 0) continue;
-      lines.push(frame.frameId === 0 ? '主文档元素：' : `子框架 ${frame.frameId} 元素：`);
-      for (const element of frame.elements) {
-        const ref = `t${snapshot.tabId}.f${frame.frameId}.r${element.ref}`;
-        const label = element.text ? ` "${element.text.slice(0, 60)}"` : '';
-        lines.push(`  [${ref}] ${element.role}${label}`);
-      }
-    }
-    if (lines.length === 2) lines.push('（该页面没有可交互元素）');
-    return lines.join('\n');
-  };
-
-  /** 在某个快照里定位引用对应的元素。 */
-  const locate = (snapshot: TabSnapshot, frameId: number, ref: number): SnapshotElement | undefined => {
-    const frame = snapshot.frames.find((item) => item.frameId === frameId);
-    return frame?.elements.find((element) => element.ref === ref);
-  };
-
-  /**
-   * 引用失效时的一次自愈：先在历史快照里找出这个引用原本指向什么，
-   * 再重新快照，按角色与文本找回同一个元素。
-   */
-  const selfHeal = async (tabId: number, frameId: number, ref: number): Promise<SnapshotElement | undefined> => {
-    const history = snapshots.get(tabId) ?? [];
-    let role = '';
-    let textValue = '';
-    for (const snapshot of history) {
-      const element = locate(snapshot, frameId, ref);
-      if (element) {
-        role = element.role;
-        textValue = element.text;
-        break;
-      }
-    }
-    if (!role) return undefined;
-    const fresh = await takeSnapshot(tabId);
-    for (const frame of fresh.frames) {
-      if (frame.frameId !== frameId) continue;
-      for (const element of frame.elements) {
-        if (element.role === role && element.text === textValue && element.text.length > 0) return element;
-      }
-    }
-    return undefined;
-  };
-
   const actOn = async (input: BrowserUseInput, sessionId: string): Promise<BrowserUseResult> => {
     const parsedRef = parseBrowserRef(input.ref ?? '');
     if (!parsedRef) return failure('引用格式无效，请使用快照给出的 t<tabId>.f<frameId>.r<ref>');
     requireLease(parsedRef.tabId, sessionId);
-    const history = snapshots.get(parsedRef.tabId) ?? [];
-    const latest = history[0];
-    if (!latest || Date.now() - latest.at > SNAPSHOT_TTL_MS) {
+    const latest = snaps.latest(parsedRef.tabId);
+    if (!snaps.isFresh(latest)) {
       return failure('页面快照已过期，请重新执行 snapshot');
     }
-    let element = locate(latest, parsedRef.frameId, parsedRef.ref);
-    if (!element) element = await selfHeal(parsedRef.tabId, parsedRef.frameId, parsedRef.ref);
+    let element = snaps.locate(latest!, parsedRef.frameId, parsedRef.ref);
+    if (!element) element = await snaps.heal(parsedRef.tabId, parsedRef.frameId, parsedRef.ref);
     if (!element) return failure('引用已失效（页面可能已变化），请重新执行 snapshot');
 
     const params: Record<string, unknown> = {};
@@ -258,8 +179,8 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       const targetRef = parseBrowserRef(input.value ?? '');
       if (!targetRef) return failure('drag 需要在 value 里给出目标元素的引用');
       requireLease(targetRef.tabId, sessionId);
-      const targetHistory = snapshots.get(targetRef.tabId) ?? [];
-      const target = targetHistory[0] ? locate(targetHistory[0], targetRef.frameId, targetRef.ref) : undefined;
+      const targetLatest = snaps.latest(targetRef.tabId);
+      const target = targetLatest ? snaps.locate(targetLatest, targetRef.frameId, targetRef.ref) : undefined;
       if (!target) return failure('拖拽目标引用已失效，请重新执行 snapshot');
       params.targetSelector = target.selector;
     }
@@ -274,10 +195,20 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     return text(`${input.action} 执行完成：${result?.message ?? 'ok'}`);
   };
 
-  const service: BrowserService = {
-    isAvailable: () => enabled && host.connected,
-    async execute(input, context) {
-      if (!enabled) return failure('浏览器操控未启用。请在「设置 → 设备连接」中启用。');
+  const executeWithHistory = async (
+    input: BrowserUseInput,
+    context: { sessionId: string; toolCallId: string; signal?: AbortSignal },
+  ): Promise<BrowserUseResult> => {
+    const result = await runCommand(input, context);
+    history.recordStep(input, context.sessionId, result);
+    return result;
+  };
+
+  const runCommand = async (
+    input: BrowserUseInput,
+    context: { sessionId: string; toolCallId: string; signal?: AbortSignal },
+  ): Promise<BrowserUseResult> => {
+      if (!guard.enabled) return failure('浏览器操控未启用。请在「设置 → 设备连接」中启用。');
       if (!host.connected) {
         return failure('浏览器扩展未连接。请确认 Chrome 正在运行、已加载 OpenBuddy 扩展，并已登记本机宿主。');
       }
@@ -296,10 +227,13 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
           }
           case 'navigate': {
             const url = input.url ?? '';
+            const siteBlocked = guard.blockReason(url);
+            if (siteBlocked) return failure(siteBlocked);
             const tab = (await host.request('tabs.create', { url })) as Record<string, unknown>;
             const tabId = Number(tab.id);
             if (!Number.isInteger(tabId)) return failure('新建标签页失败');
             leases.set(tabId, { tabId, sessionId: context.sessionId, at: Date.now() });
+            history.setMeta(tabId, { url: String(tab.url ?? url), title: typeof tab.title === 'string' ? tab.title : undefined });
             await ensureAttached(tabId);
             await showOverlay(tabId);
             return text(`已打开 ${url}\n标签页 id：${tabId}\n下一步：snapshot ${tabId} 读取页面元素。`);
@@ -308,6 +242,13 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
             const tabId = input.tabId as number;
             const existing = leases.get(tabId);
             if (existing?.sessionId === context.sessionId) return text(`标签页 ${tabId} 已由本会话接管。`);
+            // 白名单开启时，接管的标签页也必须在名单里；拿不到地址就 fail-closed。
+            if (guard.restrict) {
+              const tabs = (await host.request('tabs.query', { query: {} })) as unknown as Array<Record<string, unknown>>;
+              const target = (tabs ?? []).find((tab) => Number(tab.id) === tabId);
+              const siteBlocked = guard.blockReason(typeof target?.url === 'string' ? target.url : '');
+              if (siteBlocked) return failure(siteBlocked);
+            }
             const confirmed = options.confirm
               ? await options.confirm('允许 OpenBuddy 接管这个标签页？', `OpenBuddy 想要接管标签页 ${tabId}。接管后它可以读取页面内容并执行点击、输入等动作。你可以随时用扩展图标或页面上的「停止」按钮收回控制。`)
               : false;
@@ -322,8 +263,9 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
             if (tabId === undefined) return failure('没有受控标签页。请先执行 navigate，或在 snapshot 里指定 tabId。');
             requireLease(tabId, context.sessionId);
             await ensureAttached(tabId);
-            const snapshot = await takeSnapshot(tabId);
-            return text(renderSnapshot(snapshot));
+            const snapshot = await snaps.take(tabId);
+            history.setMeta(tabId, { url: snapshot.url, title: snapshot.title });
+            return text(snaps.render(snapshot));
           }
           case 'act':
             return actOn(input, context.sessionId);
@@ -371,7 +313,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
               // 标签页可能已经被用户关掉。
             }
             leases.delete(tabId);
-            snapshots.delete(tabId);
+            snaps.clear(tabId);
             return text(`已停止对标签页 ${tabId} 的控制。`);
           }
           default:
@@ -379,12 +321,107 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         }
       } catch (error) {
         return failure(error instanceof Error ? error.message : String(error));
+      }  };
+
+  // ---- 用户中断回传（BR-4）与受控下载落地（BR-7）：扩展主动上报的事件 ----
+  let userStopHandler: ((info: BrowserUserStop) => void) | undefined;
+
+  /**
+   * 受控标签页触发的下载完成：扩展会等一个 `{ path }` 回复（否则 10s 后记 policy_error）。
+   * 落点由 `landDownload` 决定（默认尊重浏览器位置；开启归目录后移进 browser-downloads），
+   * 并在活动时间线留痕。
+   */
+  const handleDownload = (payload: Record<string, unknown>): { path: string } => {
+    const filename = typeof payload.filename === 'string' ? payload.filename : '';
+    const url = typeof payload.finalUrl === 'string' ? payload.finalUrl : typeof payload.url === 'string' ? payload.url : undefined;
+    const tabId = Number(payload.tabId);
+    const lease = Number.isInteger(tabId) ? leases.get(tabId) : undefined;
+    const landing = landDownload(options.userData, filename, guard.downloadsManaged);
+    history.recordDownload({
+      sessionId: lease?.sessionId ?? '',
+      tabId: Number.isInteger(tabId) ? tabId : undefined,
+      url,
+      path: landing,
+      managed: guard.downloadsManaged,
+    });
+    options.log?.('browser-extension', { state: 'download-landed', path: landing, managed: guard.downloadsManaged });
+    return { path: landing };
+  };
+
+  /**
+   * 用户在页面上点「停止」时，扩展已自行 detach + 隐藏叠加层，这里同步释放租约与快照、
+   * 记一条历史，并通知宿主取消该会话正在进行的回合——「可见可中断」的最后一环。
+   */
+  const handleExtensionEvent = (envelope: { id?: string; method?: string; payload?: unknown }): unknown => {
+    if (envelope.method === 'extension.download_completed') {
+      return handleDownload((envelope.payload ?? {}) as Record<string, unknown>);
+    }
+    if (envelope.method !== 'extension.user_stop') return undefined;
+    const payload = (envelope.payload ?? {}) as { tabId?: unknown; source?: unknown };
+    const tabId = Number(payload.tabId);
+    if (!Number.isInteger(tabId)) return undefined;
+    const lease = leases.get(tabId);
+    leases.delete(tabId);
+    snaps.clear(tabId);
+    if (!lease) {
+      options.log?.('browser-extension', { state: 'user-stop-ignored', tabId });
+      return undefined;
+    }
+    const source = typeof payload.source === 'string' ? payload.source : 'overlay';
+    history.recordUserStop(lease.sessionId, tabId);
+    options.log?.('browser-extension', { state: 'user-stop', tabId, sessionId: lease.sessionId, source });
+    userStopHandler?.({ tabId, sessionId: lease.sessionId, source });
+    return undefined;
+  };
+
+  const service: BrowserService = {
+    isAvailable: () => guard.enabled && host.connected,
+    execute: executeWithHistory,
+    history() {
+      return history.list();
+    },
+    async mirror() {
+      if (!guard.enabled) return { available: false, reason: '浏览器操控未启用。请在「设置 → 设备连接」中启用。' };
+      if (!host.connected) {
+        return { available: false, reason: '浏览器扩展未连接。请确认 Chrome 正在运行并已加载 OpenBuddy 扩展。' };
+      }
+      const lease = leases.values().next().value as TabLease | undefined;
+      if (!lease) {
+        return { available: false, reason: '没有受控标签页。模型打开或接管标签页后，这里会显示实时镜像。' };
+      }
+      const tabId = lease.tabId;
+      const meta = history.meta(tabId);
+      try {
+        await ensureAttached(tabId);
+        const shot = (await host.request('debugger.sendCommand', {
+          tabId,
+          command: 'Page.captureScreenshot',
+          params: { format: 'png' },
+        })) as { data?: string; bytes?: Buffer; mime?: string } | undefined;
+        const base64 = shot?.bytes ? shot.bytes.toString('base64') : typeof shot?.data === 'string' ? shot.data : undefined;
+        if (!base64) return { available: false, reason: '截图失败：扩展没有返回图像数据', tabId, url: meta?.url, title: meta?.title };
+        return {
+          available: true,
+          tabId,
+          url: meta?.url,
+          title: meta?.title,
+          image: `data:${shot?.mime ?? 'image/png'};base64,${base64.slice(0, 1_500_000)}`,
+          at: Date.now(),
+        };
+      } catch (error) {
+        return {
+          available: false,
+          reason: error instanceof Error ? error.message : String(error),
+          tabId,
+          url: meta?.url,
+          title: meta?.title,
+        };
       }
     },
     status() {
       const hostStatus = nativeHostStatus(paths, options.electronPath, shimPath);
       return {
-        enabled,
+        enabled: guard.enabled,
         connected: host.connected,
         extensionVersion,
         nativeHostInstalled: hostStatus.installed,
@@ -398,11 +435,10 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       };
     },
     setEnabled(next) {
-      enabled = next;
-      options.store?.write({ enabled: next });
+      guard.setEnabled(next);
       if (!next) {
         leases.clear();
-        snapshots.clear();
+        snaps.clearAll();
       }
       return service.status();
     },
@@ -422,7 +458,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         void host.request('debugger.detach', { tabId: lease }).catch(() => undefined);
       }
       leases.clear();
-      snapshots.clear();
+      snaps.clearAll();
     },
     releaseSession(sessionId) {
       for (const [tabId, lease] of leases) {
@@ -430,8 +466,27 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         void host.request('overlay.hide', { tabId }).catch(() => undefined);
         void host.request('debugger.detach', { tabId }).catch(() => undefined);
         leases.delete(tabId);
-        snapshots.delete(tabId);
+        snaps.clear(tabId);
       }
+    },
+    handleExtensionEvent,
+    setUserStopHandler(handler) {
+      userStopHandler = handler;
+    },
+    sites() {
+      return guard.state();
+    },
+    setSiteRestriction(next) {
+      return guard.setRestriction(next);
+    },
+    grantSite(input) {
+      return guard.grant(input);
+    },
+    revokeSite(input) {
+      return guard.revoke(input);
+    },
+    setDownloadsManaged(next) {
+      return guard.setDownloadsManaged(next);
     },
   };
 

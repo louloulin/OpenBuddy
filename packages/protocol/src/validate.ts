@@ -5,6 +5,7 @@ import type { Payload } from './types.js';
 // reaching into the shared types module.
 export type { Payload };
 import { validateAgentSettingsPatch } from './agent-settings.js';
+import { isGoalCommand, validateGoalCommand } from './validate-goal.js';
 import { EXPERT_LIMITS, isExpertId } from './experts.js';
 import { validExtensionSource, validPackageFilters, validPackageName, validRegistryQuery } from './extensions.js';
 import { MAX_LOG_LINES, validLogLevel, validLogSource } from './logs.js';
@@ -146,6 +147,8 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   if (command === 'worktree_create') { string('cwd', 4096); string('name', 64); }
   if (command === 'worktree_remove') { string('cwd', 4096); string('path', 4096); }
   if (command === 'agent_session_tools') string('sessionId', 256);
+  // §5.4 #8 长期目标：任务目标 + 里程碑边界校验。
+  if (isGoalCommand(command)) validateGoalCommand(command, payload);
   if (command === 'agent_check_tool') { string('sessionId', 256); string('toolName', 128); }
   if (command === 'apps_list' && payload.cwd !== undefined && payload.cwd !== null) string('cwd', 4096);
   if (command === 'apps_set_enabled') { string('packageSource', 4096); if (typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled'); }
@@ -305,6 +308,40 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
     string('modelId', 4096, true);
     string('providerId', 512, true);
   }
+  // 20261206 UI-3: 知识页内对话（当前笔记内容随请求带上，供一次性会话使用）。
+  if (command === 'knowledge_assistant') {
+    string('prompt', 20_000);
+    string('notePath', 4096, true);
+    string('noteContent', 400_000, true);
+    string('noteHash', 128, true);
+    string('history', 40_000, true);
+    string('cwd', 4096, true);
+    string('modelId', 4096, true);
+    string('providerId', 512, true);
+  }
+  // 20261206 BR-7: 站点授权与受控下载落地策略。
+  if (command === 'browser_use_site_grant' || command === 'browser_use_site_revoke') string('origin', 2048);
+  // 执行后端与受管 Chrome (20261207 BR-3 / BR-5)：三档策略、profile 名称 1..40、UUID 形态 id、headless 布尔。
+  if (command === 'browser_use_set_policy') {
+    if (payload.policy !== 'required' && payload.policy !== 'preferred' && payload.policy !== 'allow-cdp') throw new Error('invalid_payload: policy');
+  }
+  if (command === 'browser_use_profiles_create' && payload.name !== undefined) {
+    const name = payload.name;
+    if (typeof name !== 'string' || !name.trim() || name.length > 40 || name.includes('\0')) throw new Error('invalid_payload: name');
+  }
+  if (command === 'browser_use_profiles_rename') {
+    assertProfileId(payload.id);
+    const name = payload.name;
+    if (typeof name !== 'string' || !name.trim() || name.length > 40 || name.includes('\0')) throw new Error('invalid_payload: name');
+  }
+  if (command === 'browser_use_profiles_delete') assertProfileId(payload.id);
+  if (command === 'browser_use_managed_launch') {
+    if (payload.profileId !== undefined) assertProfileId(payload.profileId, 'profileId');
+    if (payload.headless !== undefined && typeof payload.headless !== 'boolean') throw new Error('invalid_payload: headless');
+  }
+  if (command === 'browser_use_managed_stop' && payload.profileId !== undefined) assertProfileId(payload.profileId, 'profileId');
+  if (command === 'browser_use_set_site_restriction' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
+  if (command === 'browser_use_set_download_policy' && typeof payload.managed !== 'boolean') throw new Error('invalid_payload: managed');
   if (command === 'agent_regenerate') { string('modelId', 4096, true); string('providerId', 512, true); }
   if (command === 'agent_set_model' || command === 'agent_new_session') {
     string('modelId', 4096, command === 'agent_new_session');
@@ -494,6 +531,11 @@ function validateConversationTools(command: CommandName, payload: Payload, strin
 
 const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const TOOL_NAME = /^[A-Za-z0-9_.*-]+$/;
+/** 受管 profile id：T2 存储生成的 UUID 形态；拒绝路径、`..` 或任意字符串。 */
+const PROFILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function assertProfileId(value: unknown, key = 'id'): void {
+  if (typeof value !== 'string' || !PROFILE_ID.test(value)) throw new Error(`invalid_payload: ${key}`);
+}
 /** 专家 commands (20261116-pii W2.1–W2.3): ids are never paths, lists and texts are bounded. */
 function expertPayload(command: CommandName, payload: Payload) {
   const fail = (key: string): never => { throw new Error(`invalid_payload: ${key}`); };

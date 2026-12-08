@@ -108,3 +108,27 @@ export async function knowledgeLibraryImportLegacy(folder?: string): Promise<{
 }> {
   return invoke("knowledge_library_import_legacy", folder ? { folder } : {});
 }
+
+/** 知识页内对话 (UI-3)：一次性会话回答当前笔记的问题，工具面收窄到只读知识工具。 */
+export async function knowledgeAssistant(options: {
+  prompt: string;
+  notePath?: string;
+  noteContent?: string;
+  noteHash?: string;
+  /** 已格式化的历史对话纯文本。 */
+  history?: string;
+  cwd?: string;
+  modelId?: string;
+  providerId?: string;
+}): Promise<{ sessionId: string }> {
+  return invoke<{ sessionId: string }>("knowledge_assistant", {
+    prompt: options.prompt,
+    ...(options.notePath ? { notePath: options.notePath } : {}),
+    ...(options.noteContent ? { noteContent: options.noteContent } : {}),
+    ...(options.noteHash ? { noteHash: options.noteHash } : {}),
+    ...(options.history ? { history: options.history } : {}),
+    ...(options.cwd ? { cwd: options.cwd } : {}),
+    ...(options.modelId ? { modelId: options.modelId } : {}),
+    ...(options.providerId ? { providerId: options.providerId } : {}),
+  });
+}

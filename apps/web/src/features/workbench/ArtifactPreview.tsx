@@ -12,6 +12,8 @@ const PptxPreview = lazy(() => import("./PptxPreview").then((m) => ({ default: m
 import { MermaidView } from "./MermaidView";
 import { DeckPreview, parseDeckSpec } from "./DeckPreview";
 import { useDeckSidecar } from "./deck-sidecar";
+import { DeliverableView } from "./DeliverableView";
+import { parseDeliverable } from "./deliverable";
 import { useTheme } from "@openbuddy/ui/ThemeProvider";
 import { SandboxFrame } from "@/shared/sandbox/SandboxFrame";
 import { benchKind, fence, imageMime, isBinaryLoaded, isTextKind, KIND_LABEL, parseCsv, type BenchKind } from "./bench-kind";
@@ -74,9 +76,16 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
   const loaded = useFileContent(path, skipBytes ? "binary" : kind, version);
   const { theme } = useTheme();
   const [device, setDevice] = useState<(typeof DEVICES)[number]["id"]>("desktop");
+  // §5.4 #3：Markdown 交付物默认按「事实 / 假设 / 已执行 / 待批准 / 未解决」分段呈现。
+  const [docView, setDocView] = useState<"sections" | "prose">("sections");
+  useEffect(() => { setDocView("sections"); }, [path]);
   const sidecar = useDeckSidecar(path, version, kind === "pptx");
   const deckText = useMemo(() => (sidecar && parseDeckSpec(sidecar).spec ? sidecar : null), [sidecar]);
   const name = path.split(/[\\/]/).pop() ?? path;
+  const deliverable = useMemo(
+    () => parseDeliverable(kind === "markdown" && loaded?.text ? loaded.text : ""),
+    [kind, loaded?.text],
+  );
 
   const markdownSource = useMemo(() => {
     if (!loaded?.text) return "";
@@ -232,10 +241,35 @@ export function ArtifactPreview({ path, version, mode, onModeChange, onSelectTex
   return (
     <div className="bench-preview bench-preview--text" onMouseUp={onMouseUp}>
       {toolbar}
+      {kind === "markdown" && mode === "rendered" && deliverable.hasStructure && (
+        <div className="bench-preview__toolbar bench-deliverable__toolbar">
+          <div className="bench-seg" role="tablist" aria-label="交付物显示方式">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={docView === "sections"}
+              className={"bench-seg__opt" + (docView === "sections" ? " bench-seg__opt--on" : "")}
+              onClick={() => setDocView("sections")}
+            >分段视图</button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={docView === "prose"}
+              className={"bench-seg__opt" + (docView === "prose" ? " bench-seg__opt--on" : "")}
+              onClick={() => setDocView("prose")}
+            >原文</button>
+          </div>
+          <span className="bench-deliverable__coverage">交付物分段 {deliverable.found}/{deliverable.total}</span>
+        </div>
+      )}
       {plain ? (
         <pre className="bench-plain">{loaded.text}</pre>
       ) : kind === "markdown" && mode === "rendered" ? (
-        <div className="bench-doc"><Markdown complete markdownTheme="loose" theme={theme}>{markdownSource}</Markdown></div>
+        deliverable.hasStructure && docView === "sections" ? (
+          <DeliverableView report={deliverable} />
+        ) : (
+          <div className="bench-doc"><Markdown complete markdownTheme="loose" theme={theme}>{markdownSource}</Markdown></div>
+        )
       ) : kind === "text" ? (
         <pre className="bench-plain">{loaded.text}</pre>
       ) : (

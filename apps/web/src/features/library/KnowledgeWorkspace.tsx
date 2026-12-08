@@ -35,15 +35,19 @@ import {
   type KnowledgeTreeNode,
 } from "@openbuddy/client/agent-client";
 import { KnowledgeAccessPanel } from "./KnowledgeAccessPanel";
+import { KnowledgeChatPanel } from "./KnowledgeChatPanel";
 import { KnowledgeDocumentView } from "./KnowledgeDocumentView";
 import { KnowledgeEmptyState } from "./KnowledgeEmptyState";
 import { KnowledgeSidePanel } from "./KnowledgeSidePanel";
 import { KnowledgeTopbar } from "./KnowledgeTopbar";
 import { KnowledgeTree } from "./KnowledgeTree";
 import { KnowledgeVaultPanel } from "./KnowledgeVaultPanel";
+import { flashPreviewHeading } from "./knowledge-anchor";
 
 interface KnowledgeWorkspaceProps {
   onToast?: (msg: string) => void;
+  /** 当前模型：知识页内对话沿用同一个模型。 */
+  modelId?: string;
 }
 
 /** 三栏宽度的本地持久化键。 */
@@ -82,7 +86,7 @@ function saveLayout(left: number, right: number): void {
 
 type SaveState = "idle" | "saving" | "saved" | "conflict";
 
-export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
+export function KnowledgeWorkspace({ onToast, modelId }: KnowledgeWorkspaceProps) {
   const [state, setState] = useState<KnowledgeLibraryState | null>(null);
   const [tree, setTree] = useState<KnowledgeTreeNode[]>([]);
   const [current, setCurrent] = useState<string | null>(null);
@@ -93,8 +97,10 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
   const [conflict, setConflict] = useState<{ currentContent: string } | null>(null);
   const [view, setView] = useState<"edit" | "split" | "preview">("split");
   const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<Array<{ path: string; title: string; snippet: string; score: number }>>([]);
+  const [hits, setHits] = useState<Array<{ path: string; title: string; snippet: string; score: number; headingPath?: string }>>([]);
   const [searching, setSearching] = useState(false);
+  // 检索命中后要定位的小节（引用回溯）：打开笔记后滚动到对应标题并短暂高亮。
+  const [pendingAnchor, setPendingAnchor] = useState<string | null>(null);
   const [backlinks, setBacklinks] = useState<KnowledgeBacklink[]>([]);
   const [outgoing, setOutgoing] = useState<Array<{ target: string; raw: string; line: number; resolved?: string }>>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -103,6 +109,8 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
   const [rightWidth, setRightWidth] = useState(() => readLayout().right);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // 右栏在「大纲」与「对话」之间切换（UI-3）。
+  const [rail, setRail] = useState<"outline" | "chat">("outline");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -150,7 +158,7 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
 
   // ---- 打开一篇笔记 ----
   const openNote = useCallback(
-    async (path: string) => {
+    async (path: string, anchor?: string) => {
       try {
         const next = await knowledgeLibraryRead(path);
         setCurrent(next.path);
@@ -159,6 +167,7 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
         setDirty(false);
         setSaveState("idle");
         setConflict(null);
+        setPendingAnchor(anchor?.trim() || null);
         const [backs, outs] = await Promise.all([
           knowledgeLibraryBacklinks(next.path),
           knowledgeLibraryOutgoing(next.path),
@@ -206,6 +215,27 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
       if (!current || !doc) return;
       void save(current, value, doc.hash);
     }, 800);
+  };
+
+  // 知识页内对话给出的改写：用户确认后带 `expectedHash` 写回当前笔记（冲突不覆盖）。
+  const applyFromChat = async (text: string) => {
+    if (!current || !doc) {
+      onToast?.("请先打开一篇笔记");
+      return;
+    }
+    const confirmed = await appConfirm({
+      title: "应用助手改写",
+      message: `将用助手给出的正文替换「${current}」的当前内容。原内容会被覆盖。`,
+      confirmLabel: "应用",
+    });
+    if (!confirmed) return;
+    const ok = await save(current, text, doc.hash);
+    if (!ok) {
+      onToast?.("写入未完成：笔记可能在对话后被外部修改");
+      return;
+    }
+    await openNote(current);
+    onToast?.("已应用助手改写");
   };
 
   // ---- 选择库目录 ----
@@ -313,6 +343,14 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
     };
   }, [query]);
 
+  // 命中回溯：笔记渲染完成后，滚动到命中标题并短暂高亮（只做一次）。
+  useEffect(() => {
+    if (!doc || !pendingAnchor) return;
+    const anchor = pendingAnchor.split(" > ").pop()?.trim() ?? "";
+    setPendingAnchor(null);
+    if (anchor) flashPreviewHeading(anchor);
+  }, [doc, pendingAnchor]);
+
   /** 拖拽调整栏宽（松手后记住）。 */
   const startResize = (event: React.PointerEvent<HTMLDivElement>, side: "left" | "right") => {
     event.preventDefault();
@@ -362,8 +400,10 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
         onQueryChange={setQuery}
         searching={searching}
         hits={hits}
-        onOpenHit={(p) => {
-          void openNote(p);
+        onOpenHit={(hit) => {
+          // 纯编辑视图没有预览层可定位，切到分栏后在预览里高亮命中小节。
+          if (view === "edit") setView("split");
+          void openNote(hit.path, hit.headingPath);
           setQuery("");
         }}
         onCreate={() => void createNote()}
@@ -372,6 +412,8 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
           setQuery("");
           setDrawerOpen((v) => !v);
         }}
+        chatOpen={rail === "chat"}
+        onToggleChat={() => setRail((value) => (value === "chat" ? "outline" : "chat"))}
         pickerOpen={pickerOpen}
         onTogglePicker={() => setPickerOpen((v) => !v)}
         onChooseRoot={() => void chooseRoot()}
@@ -469,15 +511,48 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
           aria-label="调整大纲栏宽度"
           onPointerDown={(e) => startResize(e, "right")}
         />
-        {/* 右：大纲 / 反链 / 属性 */}
-        <aside className="kbw__outline" aria-label="大纲与链接">
-          <KnowledgeSidePanel
-            doc={doc}
-            backlinks={backlinks}
-            outgoing={outgoing}
-            onOpen={(p) => void openNote(p)}
-            onJump={jumpToLine}
-          />
+        {/* 右：大纲 / 反链 / 属性，或知识助手对话（UI-3） */}
+        <aside className="kbw__outline" aria-label="大纲、链接与对话">
+          <div className="kbw__rail-tabs" role="tablist" aria-label="右栏">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rail === "outline"}
+              className={`kbw__rail-tab${rail === "outline" ? " is-active" : ""}`}
+              onClick={() => setRail("outline")}
+            >
+              大纲
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={rail === "chat"}
+              className={`kbw__rail-tab${rail === "chat" ? " is-active" : ""}`}
+              onClick={() => setRail("chat")}
+            >
+              对话
+            </button>
+          </div>
+          {rail === "chat" ? (
+            <KnowledgeChatPanel
+              notePath={doc?.path ?? null}
+              noteContent={draft}
+              noteHash={doc?.hash}
+              modelId={modelId}
+              onApply={(text) => void applyFromChat(text)}
+              onToast={onToast}
+            />
+          ) : (
+            <div className="kbw__rail-scroll">
+              <KnowledgeSidePanel
+                doc={doc}
+                backlinks={backlinks}
+                outgoing={outgoing}
+                onOpen={(p) => void openNote(p)}
+                onJump={jumpToLine}
+              />
+            </div>
+          )}
         </aside>
       </div>
 
@@ -499,14 +574,17 @@ export function KnowledgeWorkspace({ onToast }: KnowledgeWorkspaceProps) {
     </div>
   );
 
-  /** 大纲点击：定位到编辑器对应行（编辑视图才有编辑器）。 */
+  /** 大纲点击：编辑视图定位光标；预览 / 分栏视图滚动并高亮对应标题。 */
   function jumpToLine(line: number) {
     const textarea = document.querySelector<HTMLTextAreaElement>(".kbw__editor");
-    if (!textarea) return;
-    const lines = draft.split("\n");
-    let offset = 0;
-    for (let i = 0; i < Math.min(line - 1, lines.length); i += 1) offset += lines[i].length + 1;
-    textarea.focus();
-    textarea.setSelectionRange(offset, offset);
+    if (textarea) {
+      const lines = draft.split("\n");
+      let offset = 0;
+      for (let i = 0; i < Math.min(line - 1, lines.length); i += 1) offset += lines[i].length + 1;
+      textarea.focus();
+      textarea.setSelectionRange(offset, offset);
+    }
+    const heading = doc?.headings.find((item) => item.line === line);
+    if (heading) flashPreviewHeading(heading.text);
   }
 }

@@ -32,7 +32,7 @@ function gate() {
   dirs.push(root);
   const settings = createSettings(root, secure);
   const events: { event: string; payload: Record<string, unknown> }[] = [];
-  const audit = new AuditLog(join(root, "security", "audit.jsonl"));
+  const audit = new AuditLog(join(root, "security", "audit"));
   const permissions = new Permissions(settings, (event: string, payload: Record<string, unknown>) => {
     events.push({ event, payload });
   }, 0, undefined, undefined, undefined, audit);

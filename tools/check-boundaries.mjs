@@ -86,6 +86,8 @@ const LAYERS = [
 // - home → sessions/experts：首页草稿与「召唤专家」原有依赖，补声明。
 // - sessions → chat/models/projects、experts → chat/sessions、composer → sessions、assistant → sessions：
 //   既有深链，随本轮组件移动显式声明。
+// - library → chat (20261206 UI-3)：知识页内对话复用 chat 的会话记录 store 与一次性会话标记，
+//   从 chat/index 出口引入（不深链），只为渲染那段回答。
 const FEATURE_EDGES = {
   // chat → sessions：ChatView 与 use-artifact-actions 读会话列表 store（HEAD 里已有的依赖，20261130-buddy B0-4 补登记）。
   // chat → apps：聊天流推荐卡（AppRecommendCard，20261130-buddy B2-8 ob_recommend 沿用）经 apps/index 取已装应用 store；HEAD 已有，补登记。
@@ -104,7 +106,7 @@ const FEATURE_EDGES = {
   workbench: ['chat', 'commands'],
   // experts → agent-resources：插件页（B1-12）底部原样并入「能力包」「受信扩展」旧面板，走 agent-resources/index 出口。
   projects: ['composer', 'models'], experts: ['composer', 'models', 'sessions', 'chat', 'agent-resources'], automation: ['composer', 'models'],
-  library: ['composer', 'models'], assistant: ['composer', 'models', 'sessions'],
+  library: ['composer', 'models', 'chat'], assistant: ['composer', 'models', 'sessions'],
   approvals: [], models: [], 'agent-resources': ['experts'], apps: [],
   decisions: ['chat', 'approvals', 'apps'],
   // 20261130-buddy B3-5：「记忆与进化」设置页复用 settings 的行组件（走 settings/index 出口）。

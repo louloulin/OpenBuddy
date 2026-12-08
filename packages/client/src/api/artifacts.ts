@@ -46,8 +46,9 @@ export interface WorkspaceArtifact {
   size?: number;
   exists: boolean;
 }
-export const artifactsWorkspaceList = (cwd: string) =>
-  invoke<WorkspaceArtifact[]>("artifacts_workspace_list", { cwd });
+/** 跨任务产物汇总；不传 cwd 时按全局（host 本就忽略 cwd，这里只是避开空串校验）。 */
+export const artifactsWorkspaceList = (cwd?: string) =>
+  invoke<WorkspaceArtifact[]>("artifacts_workspace_list", cwd ? { cwd } : {});
 export const checkpointList = (sessionId: string, path?: string) => invoke<CheckpointRecord[]>("checkpoint_list", path ? { sessionId, path } : { sessionId });
 export const checkpointRead = (sessionId: string, hash: string) => invoke<{ text?: string; base64?: string; binary: boolean; size: number }>("checkpoint_read", { sessionId, hash });
 export const checkpointRestore = (sessionId: string, path: string, hash: string | null) => invoke<void>("checkpoint_restore", { sessionId, path, hash });

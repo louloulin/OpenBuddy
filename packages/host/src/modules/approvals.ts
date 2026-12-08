@@ -104,6 +104,8 @@ export function approvalsModule(ctx: HostContext): HostModule {
       const limit = typeof p.limit === "number" && Number.isInteger(p.limit) ? p.limit : 200;
       return { events: engine.audit.read(Math.min(Math.max(limit, 1), 1000)) };
     },
+    // 20261206 §5.4 #1：校验审计日志的 sha256 哈希链，返回断点位置与每个分段的摘要。
+    security_audit_verify: () => engine.audit.verify(),
     permission_mode_get: () => settings.config.read().permissionMode,
     permission_mode_set: (p) => {
       if (!["ask", "auto", "always-approve"].includes(String(p.mode)))

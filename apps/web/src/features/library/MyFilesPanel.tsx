@@ -121,7 +121,7 @@ export function MyFilesPanel({ cwd, onToast }: MyFilesPanelProps) {
 
       <div className="myfiles-body">
         {tab === "artifacts" ? (
-          <TaskArtifactsTab cwd={cwd} searchQuery={searchQuery} typeFilter={typeFilter} onToast={onToast} />
+          <TaskArtifactsTab cwd={cwd} searchQuery={searchQuery} typeFilter={typeFilter} onTypeFilterChange={setTypeFilter} onToast={onToast} />
         ) : (
           <LocalFilesTab
             cwd={cwd}

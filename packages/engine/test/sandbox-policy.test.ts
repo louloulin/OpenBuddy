@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuditLog } from "../src/permissions/audit-log.js";
@@ -62,19 +62,21 @@ describe("沙箱与网络策略 (G2-3)", () => {
 });
 
 describe("安全审计日志 (G2-5)", () => {
-  it("追加的事件按时间倒序读回，坏行跳过", () => {
+  it("追加的事件按时间倒序读回，且哈希链可校验", () => {
     const dir = mkdtempSync(join(tmpdir(), "openbuddy-audit-"));
-    const file = join(dir, "audit.jsonl");
-    const log = new AuditLog(file);
+    const log = new AuditLog(join(dir, "audit"));
     log.append({ ts: "2026-11-24T01:00:00.000Z", action: "tool-allow", tool: "read" });
     log.append({ ts: "2026-11-24T01:00:01.000Z", action: "policy-deny", tool: "write", reason: "沙箱策略" });
     const events = log.read(10);
     expect(events.map((event) => event.action)).toEqual(["policy-deny", "tool-allow"]);
-    expect(readFileSync(file, "utf8").trim().split("\n")).toHaveLength(2);
+    expect(events.map((event) => event.sequence)).toEqual([2, 1]);
+    const verified = log.verify();
+    expect(verified.ok).toBe(true);
+    expect(verified.records).toBe(2);
   });
 
   it("文件不存在时返回空列表，不抛错", () => {
-    const log = new AuditLog(join(tmpdir(), "openbuddy-audit-missing", "audit.jsonl"));
+    const log = new AuditLog(join(tmpdir(), "openbuddy-audit-missing", "audit"));
     expect(log.read()).toEqual([]);
   });
 });

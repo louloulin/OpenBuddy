@@ -35,6 +35,8 @@ export const COMMAND_REGISTRY = {
   agent_new_session: host(), agent_load_session: host(), agent_list_sessions: host("read"), agent_delete_session: host(),
   agent_rename_session: host(), agent_set_session_pinned: host(), agent_set_session_archived: host(),
   agent_session_info: host("read"), agent_session_usage: host("read"), agent_set_model: host(), agent_list_workspaces: host(),
+  // §5.4 #8 长期目标：任务级目标与里程碑（随 config 持久化）。
+  agent_goal_get: host("read"), agent_goal_save: host(),
   agent_resolve_permission: host("approve"), agent_resolve_question: host("approve"), folder_trust_respond: host("approve"),
   permission_list: host("read"), permission_save: host(), permission_mode_get: host("read"), permission_mode_set: host(),
   // 待决审批补齐 (20261117-mobile.md §2.4): permission/question cards still waiting, for a client reconnecting.
@@ -43,6 +45,8 @@ export const COMMAND_REGISTRY = {
   permission_protected_get: host(), permission_protected_set: host(),
   // 沙箱与网络策略 + 安全审计 (G2-3 / G2-5).
   security_policy_get: host(), security_policy_set: host(), security_audit_list: host(),
+  // 20261206 §5.4 #1：审计日志哈希链完整性校验（只读，不触发写盘）。
+  security_audit_verify: host(),
   providers_list: host("read"), providers_save_provider: host(), providers_save_model: host(), providers_delete_provider: host(),
   providers_delete_model: host(), providers_fetch_models: host(), providers_test: host(), account_get_api_key: host("read"), account_set_api_key: host(),
   // 本地模型 (pii W8): llama.cpp / OpenAI-compatible local server.
@@ -102,7 +106,15 @@ export const COMMAND_REGISTRY = {
   // 电脑操控 (20261204-cu): desktop-only settings for the imported agent-desktop runtime.
   computer_use_status: desktop("denied"), computer_use_set_enabled: desktop("denied"), computer_use_set_grant: desktop("denied"), computer_use_list_apps: desktop("denied"), computer_use_request_access: desktop("denied"), computer_use_stop: desktop("denied"),
   // 浏览器操控 (20261206 BR-7): 扩展状态、开关、登记本机宿主与停止控制。
-  browser_use_status: desktop("denied"), browser_use_set_enabled: desktop("denied"), browser_use_install_host: desktop("denied"), browser_use_stop: desktop("denied"),
+  browser_use_status: desktop("denied"), browser_use_set_enabled: desktop("denied"), browser_use_install_host: desktop("denied"), browser_use_stop: desktop("denied"), browser_use_history: desktop("denied"), browser_use_mirror: desktop("denied"),
+  // 站点授权与受控下载落地 (20261206 BR-7)：站点白名单开关 / 授权 / 撤销 + 下载归目录开关。
+  browser_use_sites_get: desktop("denied"), browser_use_set_site_restriction: desktop("denied"), browser_use_site_grant: desktop("denied"), browser_use_site_revoke: desktop("denied"), browser_use_set_download_policy: desktop("denied"),
+  // 执行后端与受管 Chrome (20261207 BR-3 / BR-5)：三档策略 + 多 profile 管理 + 启动/停止。
+  // 手机端只读可见后端状态与档案列表，任何会改变执行路径的操作一律拒绝。
+  browser_use_backends: desktop("read"), browser_use_set_policy: desktop("denied"),
+  browser_use_profiles_list: desktop("read"), browser_use_profiles_create: desktop("denied"),
+  browser_use_profiles_rename: desktop("denied"), browser_use_profiles_delete: desktop("denied"),
+  browser_use_managed_launch: desktop("denied"), browser_use_managed_stop: desktop("denied"),
   agent_get_model_state: host("read"), agent_set_thinking_level: host(), agent_resolve_ui: host("approve"),
   agent_steer: host(), agent_follow_up: host(), agent_get_queue: host("read"), agent_clear_queue: host(),
   agent_fork_session: host(), agent_extensions_list: host("read"), agent_extensions_inspect: host(), agent_extensions_add: host("denied"),
@@ -215,6 +227,9 @@ export const COMMAND_REGISTRY = {
   knowledge_library_set_root: host("denied"), knowledge_library_clear_root: host("denied"),
   knowledge_library_write: host("denied"), knowledge_library_create: host("denied"), knowledge_library_remove: host("denied"),
   knowledge_library_move: host("denied"), knowledge_library_import_legacy: host("denied"),
+  // 知识页内对话 (20261206 UI-3)：一次性会话回答当前笔记的问题；工具面收窄到只读知识工具，
+  // 不写文件（落盘由用户在界面确认后走 knowledge_library_write）。
+  knowledge_assistant: host(),
 } as const satisfies Record<string, CommandSpec>;
 
 /** 命令名：注册表的键。加一个命令 = 在上面加一行。 */

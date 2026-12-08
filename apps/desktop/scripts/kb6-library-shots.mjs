@@ -286,6 +286,21 @@ check('提案进入待审队列（尚未落盘）', proposals.length === 1, Stri
 const vaultAfterProposal = await readFile(join(vault, '渠道纪要.md'), 'utf8');
 check('批准前用户库文件未被动', !vaultAfterProposal.includes('已降至'), vaultAfterProposal.slice(0, 60));
 
+// ---- 9.5 授权撤销后拒绝（KB-7）----
+const libNow = await call('knowledge_library_status');
+await call('knowledge_mount_revoke', { id: libNow.mounted });
+check('撤销库挂载后库读取被拒', await rejects('knowledge_library_read', { path: '渠道纪要' }, /knowledge_access_denied/));
+check('撤销库挂载后库写入被拒', await rejects('knowledge_library_write', { path: '渠道纪要', content: '# x' }, /knowledge_access_denied/));
+check('撤销库挂载后提案批准被拒', await rejects('knowledge_proposal_approve', { id: proposals[0].id }, /knowledge_access_denied/));
+const afterRevoke = await readFile(join(vault, '渠道纪要.md'), 'utf8');
+check('撤销后用户库文件未变', !afterRevoke.includes('已降至'), afterRevoke.slice(0, 60));
+// 重新选择同一个库 = 重新授权。
+await call('knowledge_library_set_root', { path: vault });
+const approvedAfterRevoke = await call('knowledge_proposal_approve', { id: proposals[0].id });
+check('恢复授权后提案可批准', approvedAfterRevoke.status === 'approved', approvedAfterRevoke.status);
+const afterApprove = await readFile(join(vault, '渠道纪要.md'), 'utf8');
+check('批准后用户库文件更新', afterApprove.includes('已降至'), afterApprove.slice(0, 80));
+
 // ---- 10. 深色主题下的工作区 ----
 await page.evaluate(() => localStorage.setItem('openbuddy.theme', 'dark'));
 await page.reload();

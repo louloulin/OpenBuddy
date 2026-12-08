@@ -1,6 +1,6 @@
 import { Bot, Brain, Cpu, FlaskConical, Gauge, HardDrive, HelpCircle, Info, Keyboard, Mail, MessagesSquare, MonitorSmartphone, Palette, Settings2, Shield, SlidersHorizontal, Smartphone, Sparkles } from "@/shared/icons/lucide";
 import {
-  LibraryIcon, MoreMenuImaKnowledgeIcon, MoreMenuInspirationIcon, MoreMenuTencentDocsIcon, MoreMenuTencentLexiangIcon, MyFilesIconV2,
+  GlobeIcon, LibraryIcon, MoreMenuImaKnowledgeIcon, MoreMenuInspirationIcon, MoreMenuTencentDocsIcon, MoreMenuTencentLexiangIcon, MyFilesIconV2,
   WbAssistantNavIcon, WbAutomationNavIcon, WbExpertNavIcon, WbProjectNavIcon,
 } from "@openbuddy/ui/icon/icons/index";
 import type { AgentEntry } from "@openbuddy/protocol/dto";
@@ -28,6 +28,7 @@ const MyFilesPanel = lazyPanel(() => import("../../features/library/MyFilesPanel
 const AppsPanel = lazyPanel(() => import("../../features/apps/AppsPanel").then((m) => m.AppsPanel));
 // 20261206 KB-6：Obsidian 式知识库工作区（用户自选目录为唯一真相源）。
 const KnowledgeWorkspace = lazyPanel(() => import("../../features/library/KnowledgeWorkspace").then((m) => m.KnowledgeWorkspace));
+const BrowserActivityPanel = lazyPanel(() => import("../../features/workbench/BrowserActivityPanel").then((m) => m.BrowserActivityPanel));
 const CloudStoragePanel = lazyPanel(() => import("../../features/library/CloudStoragePanel").then((m) => m.CloudStoragePanel));
 const DiscoverPanel = lazyPanel(() => import("../../features/experts/DiscoverPanel").then((m) => m.DiscoverPanel));
 // 20261201-kb：一级「发现」= 内嵌在线知识库（对齐 lumos 的 KnowledgeBase）。
@@ -182,9 +183,16 @@ export const FEATURES: FeatureEntry<FeatureRouteProps>[] = [
       view: "本地知识库",
       // KB-6：主视图换成 Obsidian 式工作区（文件树 / 编辑器 / 反链）。
       // 旧的跨源搜索面板仍从「资料库 → 知识」进入，这里不再重复承载。
-      render: (p) => workbench(<KnowledgeWorkspace onToast={p.onToast} />),
+      render: (p) => workbench(<KnowledgeWorkspace onToast={p.onToast} modelId={p.modelId} />),
     },
     requires: ["list_dir"],
+  },
+  {
+    // 20261206 UI-2：浏览器执行历史时间线（真实数据来自桌面宿主，非桌面端不显示入口）。
+    id: "browser-activity",
+    nav: { label: "浏览器活动", slot: "more", order: 26, icon: GlobeIcon },
+    route: { view: "浏览器活动", render: (p) => panel(<BrowserActivityPanel onToast={p.onToast} />) },
+    requires: ["browser_use_status", "browser_use_history", "browser_use_mirror"],
   },
   {
     id: "usage",

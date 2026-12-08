@@ -539,10 +539,15 @@ export function knowledgeModule(ctx: HostContext): HostModule {
       if (!proposal.draft.source.title || (!proposal.draft.source.page && !proposal.draft.source.table && !proposal.draft.source.url)) {
         throw Error("knowledge_proposal_missing_source: 结论必须绑定来源页码 / 表号 / URL");
       }
-      // KB-6：用户选了库目录 → 提案落到**用户自己的库**（唯一真相源）；
-      // 没选库 → 回落旧的应用内笔记空间。
+      // KB-6：选了库就落到用户自己的库（唯一真相源），否则回落旧应用内空间。
       const library = knowledgeLibrary();
       const inLibrary = !!library.root();
+      if (inLibrary) {
+        // KB-7：落库前按库目录的挂载重新判定 owner 写权限；撤销挂载后必须拒绝。
+        const sessionId = opt(p.sessionId) ?? ctx.engine?.currentSessionId;
+        const decision = access().authorize({ plane: "owner", action: "write", target: library.root(), sessionId });
+        if (!decision.allowed) throw Error(`knowledge_access_denied: ${decision.reason}`);
+      }
       const existing = inLibrary ? library.read(noteId) : knowledge().read(noteId);
       const existingHash = inLibrary ? existing?.hash : (existing as { hash?: string } | null)?.hash;
       // KB-5：写入前比对磁盘当前内容——提案基于的笔记被改过就不批准，避免覆盖新内容。

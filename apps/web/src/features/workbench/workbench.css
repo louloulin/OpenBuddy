@@ -98,4 +98,19 @@
   border-bottom: 1px solid var(--ob-card-border);
 }
 
+/* 交付物五段式（20261206 §5.4 #3）：事实 / 假设 / 已执行 / 待批准 / 未解决。 */
+.bench-deliverable__toolbar { position: static; border-bottom: none; padding-bottom: 0; }
+.bench-deliverable__coverage { font-size: 0.75rem; color: var(--wb-text-tertiary); font-variant-numeric: tabular-nums; }
+.bench-deliverable { display: flex; flex-direction: column; gap: 0.75rem; max-width: 860px; width: 100%; margin: 0 auto; padding: 1.25rem 1.75rem 3rem; box-sizing: border-box; }
+.bench-deliverable__part { border: var(--wb-hairline) solid var(--ob-card-border); border-radius: 0.75rem; background: var(--ob-card, transparent); overflow: hidden; }
+.bench-deliverable__part.is-missing { border-style: dashed; opacity: 0.72; }
+.bench-deliverable__head { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 0.875rem; border-bottom: var(--wb-hairline) solid var(--ob-card-border); }
+.bench-deliverable__icon { display: inline-flex; color: var(--wb-color-text-brand-default, #3875c7); }
+.bench-deliverable__title { flex: 1; font-size: 0.8125rem; font-weight: 600; color: var(--wb-text-strong); }
+.bench-deliverable__state { font-size: 0.6875rem; padding: 0.0625rem 0.5rem; border-radius: var(--wb-radius-pill, 999px); background: color-mix(in srgb, var(--wb-color-text-success-default) 12%, transparent); color: var(--wb-color-text-success-default); }
+.bench-deliverable__state.is-missing { background: var(--ob-hover); color: var(--wb-text-tertiary); }
+.bench-deliverable__body { padding: 0.625rem 0.875rem 0.75rem; font-size: 0.8125rem; color: var(--wb-text-medium); }
+.bench-deliverable__body > :first-child { margin-top: 0; }
+.bench-deliverable__empty { margin: 0; padding: 0.75rem 0.875rem; font-size: 0.75rem; color: var(--wb-text-tertiary); }
+
 

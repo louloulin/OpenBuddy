@@ -12,6 +12,7 @@ import "../styles/composer-wb-align.css";
 import "../features/library/knowledge-workspace.css";
 import "../features/library/knowledge-vault.css";
 import "../features/library/knowledge-access.css";
+import "../features/workbench/browser-activity.css";
 import { MarkdownHostProvider } from "@openbuddy/markdown/host";
 import { webMarkdownHost } from "../shared/markdown-host";
 import { PairingGate } from "./h5/PairingGate";

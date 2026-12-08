@@ -10,7 +10,12 @@ import { MonitorSmartphone, RefreshCw, ShieldQuestion, Smartphone } from "@/shar
 import { hostStats, type HostStats } from "@openbuddy/client/api/host";
 import {
   browserUseInstallHost,
+  browserUseSetDownloadPolicy,
   browserUseSetEnabled,
+  browserUseSetSiteRestriction,
+  browserUseSiteGrant,
+  browserUseSiteRevoke,
+  browserUseSitesGet,
   browserUseStatus,
   browserUseStop,
   computerUseListApps,
@@ -20,6 +25,7 @@ import {
   computerUseStatus,
   computerUseStop,
   mobileDevicesList,
+  type BrowserGuardState,
   type BrowserUseStatus,
   type ComputerUseApp,
   type ComputerUseStatus,
@@ -31,6 +37,7 @@ import { useCapability } from "@/app/state/capabilities-store";
 import { Button, EmptyState, Tag } from "@/shared/ui";
 import { formatMb, formatUptime } from "@/shared/lib/metrics";
 import { SectionShell, SettingGroup, SettingRow } from "./shared";
+import { BrowserBackendSection } from "./BrowserBackendSection";
 import "./device-connections.css";
 
 /** “Playwright / Puppeteer / Chrome / Browser” 都算浏览器操控接入。 */
@@ -118,6 +125,8 @@ export function DeviceConnectionsPanel() {
   const [computerApps, setComputerApps] = useState<ComputerUseApp[]>([]);
   const [computerBusy, setComputerBusy] = useState(false);
   const [browserUse, setBrowserUse] = useState<BrowserUseStatus | null>(null);
+  const [browserGuard, setBrowserGuard] = useState<BrowserGuardState | null>(null);
+  const [siteInput, setSiteInput] = useState("");
   const [browserBusy, setBrowserBusy] = useState(false);
   const [stats, setStats] = useState<HostStats | null>(null);
   const [mobile, setMobile] = useState<MobileDevicesAnswer | null>(null);
@@ -140,7 +149,10 @@ export function DeviceConnectionsPanel() {
         setComputer(status);
         setComputerApps(status.enabled ? await computerUseListApps().catch(() => []) : []);
       }
-      if (hasBrowserUse) setBrowserUse(await browserUseStatus().catch(() => null));
+      if (hasBrowserUse) {
+        setBrowserUse(await browserUseStatus().catch(() => null));
+        setBrowserGuard(await browserUseSitesGet().catch(() => null));
+      }
       setError(null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -174,6 +186,28 @@ export function DeviceConnectionsPanel() {
       setBrowserBusy(false);
     }
   }, []);
+
+  const runGuard = useCallback(async (action: () => Promise<BrowserGuardState>) => {
+    setBrowserBusy(true);
+    try {
+      setBrowserGuard(await action());
+      setError(null);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBrowserBusy(false);
+    }
+  }, []);
+
+  const addSite = () => {
+    const value = siteInput.trim();
+    if (!value) return;
+    void runGuard(async () => {
+      const next = await browserUseSiteGrant(value);
+      setSiteInput("");
+      return next;
+    });
+  };
 
   useEffect(() => {
     void load();
@@ -258,6 +292,8 @@ export function DeviceConnectionsPanel() {
         )}
       </SettingGroup>
 
+      <BrowserBackendSection />
+
       <SettingGroup title="浏览器与桌面操控">
         <SettingRow
           icon={<MonitorSmartphone size={16} />}
@@ -319,6 +355,78 @@ export function DeviceConnectionsPanel() {
               control={
                 <Button size="sm" variant="ghost" loading={browserBusy} onClick={() => void load()}>
                   刷新
+                </Button>
+              }
+            />
+            <SettingRow
+              title="站点授权"
+              desc={
+                browserGuard?.restrict
+                  ? `只允许访问白名单里的 ${browserGuard.sites.length} 个站点；不在名单里的导航 / 接管会被拒绝。`
+                  : "当前允许模型访问任意站点（每次动作仍需审批）。开启后只允许白名单里的站点。"
+              }
+              control={
+                <Button
+                  size="sm"
+                  variant={browserGuard?.restrict ? "ghost" : "primary"}
+                  loading={browserBusy}
+                  onClick={() => void runGuard(() => browserUseSetSiteRestriction(!(browserGuard?.restrict ?? false)))}
+                >
+                  {browserGuard?.restrict ? "关闭限制" : "开启限制"}
+                </Button>
+              }
+            />
+            {browserGuard?.restrict ? (
+              <div className="device-connections__sites" aria-label="允许的网站">
+                {browserGuard.sites.length === 0 ? (
+                  <div className="device-connections__sites-empty">还没有允许的站点。添加后模型才能打开它们。</div>
+                ) : (
+                  <ul className="device-connections__site-list">
+                    {browserGuard.sites.map((site) => (
+                      <li key={site} className="device-connections__site-row">
+                        <span className="device-connections__site-name">{site}</span>
+                        <Button size="sm" variant="ghost" loading={browserBusy} onClick={() => void runGuard(() => browserUseSiteRevoke(site))}>
+                          移除
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="device-connections__site-add">
+                  <input
+                    className="device-connections__site-input"
+                    value={siteInput}
+                    placeholder="例如 https://example.com"
+                    aria-label="添加允许的网站"
+                    onChange={(event) => setSiteInput(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addSite();
+                      }
+                    }}
+                  />
+                  <Button size="sm" loading={browserBusy} disabled={!siteInput.trim()} onClick={addSite}>
+                    添加
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <SettingRow
+              title="受控下载"
+              desc={
+                browserGuard?.downloadsManaged
+                  ? "模型在受控标签页触发的下载会归到 OpenBuddy 的下载目录（browser-downloads），便于集中查看。"
+                  : "下载留在浏览器默认位置；OpenBuddy 只记录落点并在活动时间线里显示。"
+              }
+              control={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={browserBusy}
+                  onClick={() => void runGuard(() => browserUseSetDownloadPolicy(!(browserGuard?.downloadsManaged ?? false)))}
+                >
+                  {browserGuard?.downloadsManaged ? "改回默认位置" : "归到下载目录"}
                 </Button>
               }
             />

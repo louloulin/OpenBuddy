@@ -129,8 +129,8 @@ export class PiEngine {
     // instead of silently landing in ~/.pi/agent.
     process.env.UPUP_CODING_AGENT_DIR = settings.dir;
     this.cwd = this.inbox = join(settings.dir, "inbox");
-    // 安全审计 (G2-5): JSONL under the settings dir, append-only.
-    this.audit = new AuditLog(join(settings.dir, "security", "audit.jsonl"));
+    // 安全审计 (G2-5 / §5.4 #1): 按天分段 + sha256 哈希链，目录 append-only。
+    this.audit = new AuditLog(join(settings.dir, "security", "audit"));
     // Auto-approval of built-in bookkeeping tools (`ob_todo`) needs the session's tool to be the built-in's own.
     this.permissions = new Permissions(
       settings,
@@ -286,6 +286,10 @@ export class PiEngine {
   /** G1-31: 快速问答 (一次性会话，不动当前任务的上下文)。 */
   quickAnswer(options: { prompt: string; context?: string; cwd?: string; modelId?: string; providerId?: string }) {
     return features.quickAnswer(this, options);
+  }
+  /** 20261206 UI-3: 知识页内对话 (一次性会话，工具面收窄到只读知识工具)。 */
+  knowledgeAssistant(options: features.KnowledgeAssistantOptions) {
+    return features.knowledgeAssistant(this, options);
   }
   /** 20261116-pii W1.1: versions of each user turn, and switching between them. */
   tree(id: string) { return features.tree(this, id); }

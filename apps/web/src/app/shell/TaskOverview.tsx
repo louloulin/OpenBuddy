@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon, LoaderIcon, TaskListIcon } from "@openbuddy/ui/icon/icons/index";
 import { planProgress, type PlanItem } from "@openbuddy/client/api/plan";
+import type { SessionGoal } from "@openbuddy/client/api/session";
 import type { ArtifactInfo } from "@openbuddy/client/api/artifacts";
 import { formatDuration } from "@openbuddy/chat-core/tool-summary";
 import { turnSummaries, type TurnSummary } from "@openbuddy/chat-core/turns";
@@ -10,6 +11,7 @@ import { collectTerminalRows, tailOutput } from "@openbuddy/chat-core/terminal-r
 import { openFromTaskOverview } from "@/features/chat/task-overview-bus";
 import { selectArtifacts, useArtifactsStore } from "@/features/workbench/state/artifacts-store";
 import { KIND_GLYPH, benchKind } from "@/features/workbench/bench-kind";
+import { GoalCard, goalProgress, useGoal } from "./GoalCard";
 
 const MAX_ARTIFACTS = 8;
 const TURN_STATUS: Record<TurnSummary["status"], string> = { running: "进行中", done: "完成", failed: "失败", stopped: "已停止" };
@@ -28,6 +30,8 @@ export function TaskOverview({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { done, total } = planProgress(items);
+  const { goal, save: saveGoal } = useGoal(sessionId);
+  const goalStats = goalProgress(goal);
   useEffect(() => setOpen(false), [sessionId]);
   useEffect(() => {
     if (!open) return;
@@ -40,8 +44,9 @@ export function TaskOverview({ sessionId }: { sessionId: string }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
-  if (!total && !artifacts.length && !hasTurns) return null;
-  const parts = [total ? `步骤 ${done}/${total}` : "", artifacts.length ? `产物 ${artifacts.length}` : ""].filter(Boolean);
+  if (!total && !artifacts.length && !hasTurns && !goal) return null;
+  const goalLabel = goal ? (goalStats.total > 0 ? `目标 ${goalStats.done}/${goalStats.total}` : "目标") : "";
+  const parts = [goalLabel, total ? `步骤 ${done}/${total}` : "", artifacts.length ? `产物 ${artifacts.length}` : ""].filter(Boolean);
   const pick = (target: { path?: string; messageId?: string }) => { setOpen(false); openFromTaskOverview(target); };
   return (
     <div className="task-overview" ref={ref}>
@@ -56,12 +61,12 @@ export function TaskOverview({ sessionId }: { sessionId: string }) {
         {total > 0 && done === total ? <CheckIcon size={14} /> : <TaskListIcon size={14} />}
         <span className="task-overview__label">{parts.length ? parts.join(" · ") : "任务概览"}</span>
       </button>
-      {open && <TaskOverviewPopover items={items} artifacts={artifacts} onPick={pick} />}
+      {open && <TaskOverviewPopover items={items} artifacts={artifacts} goal={goal} onSaveGoal={saveGoal} onPick={pick} />}
     </div>
   );
 }
 
-function TaskOverviewPopover({ items, artifacts, onPick }: { items: PlanItem[]; artifacts: ArtifactInfo[]; onPick: (target: { path?: string; messageId?: string }) => void }) {
+function TaskOverviewPopover({ items, artifacts, goal, onSaveGoal, onPick }: { items: PlanItem[]; artifacts: ArtifactInfo[]; goal: SessionGoal | null; onSaveGoal: (next: Pick<SessionGoal, "text" | "milestones"> | null) => Promise<void>; onPick: (target: { path?: string; messageId?: string }) => void }) {
   const messages = useSessionStore((s) => s.messages);
   const streaming = useSessionStore((s) => s.streaming);
   const turns = useMemo(() => turnSummaries(messages, streaming), [messages, streaming]);
@@ -70,6 +75,7 @@ function TaskOverviewPopover({ items, artifacts, onPick }: { items: PlanItem[]; 
   const shown = artifacts.slice(0, MAX_ARTIFACTS);
   return (
     <div className="task-overview__popover ob-pop" role="dialog" aria-label="任务概览">
+      <GoalCard goal={goal} onSave={onSaveGoal} />
       <section className="task-overview__section" aria-label="任务进度">
         <div className="task-overview__head">
           <span>任务进度</span>

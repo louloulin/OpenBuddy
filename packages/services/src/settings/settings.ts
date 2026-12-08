@@ -258,6 +258,12 @@ export interface AppSettings {
       title?: string;
       /** 交接到新任务 (pii W1.7): where this session came from, so the banner survives a reload. */
       handoffFrom?: { sessionId: string; title?: string };
+      /** §5.4 #8 长期目标：任务级目标 + 里程碑，随 config 持久化，重启后仍在。 */
+      goal?: {
+        text: string;
+        milestones: { id: string; text: string; done: boolean }[];
+        updatedAt: number;
+      };
     }
   >;
   /** 本任务连接器开关 (pii W2.4 P2): MCP servers disabled for one session. */

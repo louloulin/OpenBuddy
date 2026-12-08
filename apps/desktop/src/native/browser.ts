@@ -14,8 +14,14 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
     if (!browserUse) throw new Error('not_implemented: browser_use');
     return browserUse;
   };
+  const originOf = (value: unknown): string => {
+    if (typeof value !== 'string' || !value.trim()) throw new Error('origin_required: 需要站点地址');
+    return value.trim();
+  };
   return {
     browser_use_status: () => service().status(),
+    browser_use_history: () => service().history(),
+    browser_use_mirror: () => service().mirror(),
     browser_use_set_enabled: async (payload) => {
       const status = service().setEnabled(Boolean(payload.enabled));
       // 开关变化后重建会话，让内置工具的可用性重新生效。
@@ -27,24 +33,44 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
       service().stopAll();
       return { stopped: true };
     },
+    browser_use_sites_get: () => service().sites(),
+    browser_use_set_site_restriction: (payload) => service().setSiteRestriction(payload.enabled === true),
+    browser_use_site_grant: (payload) => service().grantSite(originOf(payload.origin)),
+    browser_use_site_revoke: (payload) => service().revokeSite(originOf(payload.origin)),
+    browser_use_set_download_policy: (payload) => service().setDownloadsManaged(payload.managed === true),
   };
 }
 
-/** 开关状态存在 `<userData>/browser-use.json`（0600），主进程独占。 */
+/** 开关与站点 / 下载策略存在 `<userData>/browser-use.json`（0600），主进程独占。 */
+export interface BrowserUseState {
+  enabled: boolean;
+  /** 只允许访问白名单里的站点（默认关闭：仍逐次审批，但不限定站点）。 */
+  restrictSites: boolean;
+  /** 已授权的站点 origin（`https://example.com`）。 */
+  sites: string[];
+  /** 把模型在受控标签页触发的下载归到 OpenBuddy 下载目录（默认关闭）。 */
+  downloadsManaged: boolean;
+}
 export interface BrowserUseStore {
-  read(): { enabled: boolean };
-  write(state: { enabled: boolean }): void;
+  read(): BrowserUseState;
+  write(state: BrowserUseState): void;
 }
 
 export function createBrowserUseStore(file: string): BrowserUseStore {
-  const read = () => {
+  const fallback: BrowserUseState = { enabled: true, restrictSites: false, sites: [], downloadsManaged: false };
+  const read = (): BrowserUseState => {
     try {
       const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
-      if (!value || typeof value !== 'object') return { enabled: true };
-      const state = value as { enabled?: unknown };
-      return { enabled: state.enabled !== false };
+      if (!value || typeof value !== 'object') return fallback;
+      const state = value as Record<string, unknown>;
+      return {
+        enabled: state.enabled !== false,
+        restrictSites: state.restrictSites === true,
+        sites: Array.isArray(state.sites) ? state.sites.filter((site): site is string => typeof site === 'string' && !!site) : [],
+        downloadsManaged: state.downloadsManaged === true,
+      };
     } catch {
-      return { enabled: true };
+      return fallback;
     }
   };
   return {
@@ -52,7 +78,7 @@ export function createBrowserUseStore(file: string): BrowserUseStore {
     write(state) {
       if (!existsSync(dirname(file))) mkdirSync(dirname(file), { recursive: true });
       const temp = `${file}.tmp`;
-      writeFileSync(temp, JSON.stringify({ enabled: state.enabled }, null, 2), { mode: 0o600 });
+      writeFileSync(temp, JSON.stringify(state, null, 2), { mode: 0o600 });
       renameSync(temp, file);
     },
   };

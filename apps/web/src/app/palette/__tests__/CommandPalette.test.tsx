@@ -25,7 +25,7 @@ describe("Ctrl/Cmd+K 命令面板 §11", () => {
   it("空查询显示命令组与最近任务组", () => {
     render(<SearchPalette sessions={sessions} commands={buildCommands(ctx())} onOpen={vi.fn()} onNewTask={vi.fn()} onClose={vi.fn()} />);
     expect(screen.getByRole("dialog", { name: "命令面板" })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("搜索任务、命令…")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("搜索任务、产物、命令…")).toBeInTheDocument();
     expect(screen.getByText("命令")).toBeInTheDocument();
     expect(screen.getByText("最近")).toBeInTheDocument();
     expect(screen.getByText("新建任务")).toBeInTheDocument();
@@ -59,6 +59,21 @@ describe("Ctrl/Cmd+K 命令面板 §11", () => {
     render(<SearchPalette sessions={sessions} commands={buildCommands(ctx())} onOpen={onOpen} onNewTask={vi.fn()} onClose={vi.fn()} />);
     fireEvent.click(screen.getByText("修复登录 bug"));
     expect(onOpen).toHaveBeenCalledWith(sessions[1]);
+  });
+
+  it("Cmd+K 全局检索跨任务产物并打开", () => {
+    const onOpenArtifact = vi.fn();
+    const artifacts = [
+      { sessionId: "s9", sessionTitle: "季度复盘", path: "/w/季度报告.html", lastAt: 400, exists: true, size: 1024 },
+      { sessionId: "s8", sessionTitle: "另一任务", path: "/w/notes.md", lastAt: 300, exists: true, size: 200 },
+    ];
+    render(
+      <SearchPalette sessions={sessions} commands={buildCommands(ctx())} artifacts={artifacts} onOpenArtifact={onOpenArtifact} onOpen={vi.fn()} onNewTask={vi.fn()} onClose={vi.fn()} />,
+    );
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "季度报告" } });
+    expect(screen.getByText("产物")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("季度报告.html"));
+    expect(onOpenArtifact).toHaveBeenCalledWith(artifacts[0]);
   });
 
   it("打开后焦点锁在面板内（§12）", () => {

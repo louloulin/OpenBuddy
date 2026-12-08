@@ -1,9 +1,38 @@
+import type { ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import { Columns3, Eye, FileText, PencilLine, Trash2 } from "@/shared/icons/lucide";
 import type { KnowledgeDocument } from "@openbuddy/client/agent-client";
 import { remarkWikiLink, wikiTarget } from "./remark-wikilink";
+
+/** 标题的纯文本（用于检索命中回溯时按文字定位标题）。 */
+function nodeText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join("");
+  if (typeof node === "object") {
+    const element = node as { props?: { children?: ReactNode } };
+    return nodeText(element.props?.children);
+  }
+  return "";
+}
+
+const heading = (tag: "h1" | "h2" | "h3" | "h4" | "h5" | "h6") =>
+  function Heading({ children }: { children?: ReactNode }) {
+    const Tag = tag;
+    return <Tag data-heading={nodeText(children)}>{children}</Tag>;
+  };
+
+/** 稳定引用：避免每次渲染生成新组件类型导致标题 DOM 重挂载（高亮类会丢）。 */
+const HEADING_COMPONENTS = {
+  h1: heading("h1"),
+  h2: heading("h2"),
+  h3: heading("h3"),
+  h4: heading("h4"),
+  h5: heading("h5"),
+  h6: heading("h6"),
+};
 
 export type KnowledgeViewMode = "edit" | "split" | "preview";
 export type KnowledgeSaveState = "idle" | "saving" | "saved" | "conflict";
@@ -145,6 +174,7 @@ export function KnowledgeDocumentView({
               // 这里保留它，但仍然拦掉 javascript: 之类的危险协议。
               urlTransform={(url) => (url.startsWith("kb-wiki:") ? url : defaultUrlTransform(url))}
               components={{
+                ...HEADING_COMPONENTS,
                 a: ({ href, children, ...rest }) => {
                   const target = wikiTarget(href ?? "");
                   if (target) {

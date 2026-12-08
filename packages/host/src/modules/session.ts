@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { bool, text } from "@openbuddy/services/settings/settings";
 import { validateThinkingLevel } from "@openbuddy/engine/pi-engine";
 import type { Handler, HostContext, HostModule } from "../module.js";
@@ -111,6 +112,37 @@ export function sessionModule(ctx: HostContext): HostModule {
       const pinned = bool(p.pinned);
       engine.metadata(id, { pinned });
       return pinned;
+    },
+    // §5.4 #8 长期目标 (Muse Goal 对齐)：目标 + 里程碑随会话元数据持久化；
+    // 只读写配置，不加载会话，重启后仍在。
+    agent_goal_get: (p) => ctx.settings.config.read().sessions[text(p.sessionId)]?.goal ?? null,
+    agent_goal_save: (p) => {
+      const id = text(p.sessionId);
+      const config = ctx.settings.config.read();
+      const meta = config.sessions[id] ?? (config.sessions[id] = {});
+      const raw = p.goal as { text?: unknown; milestones?: unknown } | null | undefined;
+      if (raw === null || raw === undefined) {
+        delete meta.goal;
+      } else {
+        const milestones = Array.isArray(raw.milestones) ? raw.milestones : [];
+        meta.goal = {
+          text: typeof raw.text === "string" ? raw.text.slice(0, 2000) : "",
+          milestones: milestones
+            .slice(0, 30)
+            .map((entry) => {
+              const item = (entry ?? {}) as Record<string, unknown>;
+              return {
+                id: typeof item.id === "string" && item.id ? item.id.slice(0, 64) : randomUUID(),
+                text: typeof item.text === "string" ? item.text.trim().slice(0, 200) : "",
+                done: item.done === true,
+              };
+            })
+            .filter((item) => item.text.length > 0),
+          updatedAt: Date.now(),
+        };
+      }
+      ctx.settings.config.write(config);
+      return meta.goal ?? null;
     },
     agent_set_session_archived: async (p) => {
       const id = text(p.sessionId);

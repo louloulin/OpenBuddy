@@ -17,6 +17,35 @@ export const BROWSER_USE_MODEL_COMMANDS = [
 ] as const;
 export type BrowserUseCommand = (typeof BROWSER_USE_MODEL_COMMANDS)[number];
 
+/**
+ * 浏览器后端（20261206 BR-3）：
+ * - `extension`：经 Chrome 扩展的 native messaging 驱动用户真实浏览器（登录态可用）。
+ * - `managed`：桌面宿主自起的受管 Chrome（独立 user-data-dir、多 profile、CDP）。
+ */
+export type BrowserBackend = 'extension' | 'managed';
+
+/**
+ * 三档后端策略（20261206 BR-5）。默认 `required`，保持扩展不可用时 fail-closed：
+ * - `required`：只用扩展；扩展不可用即拒绝，并给出安装指引。
+ * - `preferred`：扩展优先；扩展不可用时**仅只读命令**可回退受管 Chrome。
+ * - `allow-cdp`：扩展优先；扩展不可用时**全部命令**（含 navigate / act / claim / stop）可回退受管 Chrome。
+ *
+ * 策略只在宿主机侧生效，不暴露给模型；模型面仍是高层动作。
+ */
+export type BrowserPolicy = 'required' | 'preferred' | 'allow-cdp';
+
+/** 执行前探测到的后端可用性（由宿主查询，不来自模型输入）。 */
+export interface BrowserBackendAvailability {
+  extension: boolean;
+  managed: boolean;
+}
+
+/** 后端解析结果。`backend: null` 表示按策略拒绝执行，`reason` 说明原因。 */
+export interface BrowserBackendDecision {
+  backend: BrowserBackend | null;
+  reason?: string;
+}
+
 /** `act` 支持的页面动作，与扩展侧的 kind 一一对应。 */
 export const BROWSER_USE_ACTIONS = [
   'click', 'double_click', 'hover', 'fill', 'select', 'press', 'clip', 'drag',
@@ -54,6 +83,49 @@ export interface BrowserUseResult {
   isError?: boolean;
 }
 
+/**
+ * 一条浏览器执行历史（20261206 UI-2）。
+ *
+ * 由桌面宿主在每次 `execute` 后追加，供「浏览器活动」时间线回放：
+ * - 文本型动作（fill / clip）只记**长度**，不落用户输入内容；
+ * - 截图步骤带缩略图（data URL），其余步骤只有元数据；
+ * - 错误截断到 200 字，避免把整页异常堆栈塞进界面。
+ */
+export interface BrowserHistoryStep {
+  /** 时间戳（ms）。 */
+  at: number;
+  sessionId: string;
+  command: string;
+  /** `act` 的子动作（click / fill / ...）。 */
+  action?: string;
+  tabId?: number;
+  url?: string;
+  title?: string;
+  ok: boolean;
+  error?: string;
+  /** 文本型动作的输入长度（只记长度）。 */
+  textLength?: number;
+  /** 截图步骤的缩略图（`data:image/png;base64,...`）。 */
+  image?: string;
+}
+
+/**
+ * 浏览器镜像的一帧（20261206 UI-1）。
+ *
+ * 只对**已被会话接管的标签页**截图，是只读视图：UI 不能借此派发动作。
+ * 没有受控标签页 / 扩展未连接时 `available=false` 并给出真实原因。
+ */
+export interface BrowserMirrorFrame {
+  available: boolean;
+  reason?: string;
+  tabId?: number;
+  url?: string;
+  title?: string;
+  /** `data:image/png;base64,...`；单帧超过上限时不返回图像，只给元数据。 */
+  image?: string;
+  at?: number;
+}
+
 /** 桌面宿主注入给引擎的端口；Web / 网关 / 移动端宿主不提供。 */
 export interface BrowserUsePort {
   /** 同步判断能力是否可用；引擎据此决定是否把工具暴露给模型。 */
@@ -78,6 +150,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 const commandSet = new Set<string>(BROWSER_USE_MODEL_COMMANDS);
 const actionSet = new Set<string>(BROWSER_USE_ACTIONS);
 const observeKindSet = new Set<string>(BROWSER_USE_OBSERVE_KINDS);
+const readOnlyCommandSet = new Set<string>(BROWSER_USE_OBSERVE_COMMANDS);
+const policySet = new Set<string>(['required', 'preferred', 'allow-cdp'] satisfies BrowserPolicy[]);
 
 const ALLOWED_FIELDS = new Set(['command', 'url', 'tabId', 'ref', 'action', 'value', 'kind', 'since']);
 
@@ -198,10 +272,61 @@ export function parseBrowserUseInput(value: unknown): BrowserUseInput {
   return input;
 }
 
+/**
+ * 按策略与可用性解析本次动作应由哪个后端执行（20261206 BR-3 / BR-5）。
+ *
+ * 纯函数，不做 I/O；宿主在执行前调用，再按结果派发给扩展或受管 Chrome。
+ * 失败一律返回 `backend: null` + `reason`（fail-closed），**不会**悄悄换后端：
+ * - `required`：扩展不可用即拒绝（默认）。
+ * - `preferred`：只有 `BROWSER_USE_OBSERVE_COMMANDS` 中的只读命令可回退受管；
+ *   写动作（navigate / claim / act / stop）在扩展不可用时拒绝。
+ * - `allow-cdp`：扩展不可用时全部命令可回退受管。
+ *
+ * 未知策略值（例如旧版持久化设置）按 `required` 处理，保持 fail-closed。
+ */
+export function resolveBrowserBackend(
+  command: BrowserUseCommand,
+  policy: BrowserPolicy = 'required',
+  availability: BrowserBackendAvailability,
+): BrowserBackendDecision {
+  const effectivePolicy: BrowserPolicy = policySet.has(policy) ? policy : 'required';
+  const { extension, managed } = availability;
+
+  if (extension) return { backend: 'extension' };
+
+  if (effectivePolicy === 'required') {
+    return {
+      backend: null,
+      reason: 'Browser extension is required but is not connected. Install or enable the OpenBuddy extension.',
+    };
+  }
+
+  if (effectivePolicy === 'preferred' && !readOnlyCommandSet.has(command)) {
+    return {
+      backend: null,
+      reason: `Browser extension is not connected; the "preferred" policy only falls back to the managed Chrome backend for read-only actions (got "${command}").`,
+    };
+  }
+
+  if (!managed) {
+    return {
+      backend: null,
+      reason: 'Browser extension is not connected and the managed Chrome backend is unavailable.',
+    };
+  }
+
+  return {
+    backend: 'managed',
+    reason: `Browser extension is not connected; fell back to the managed Chrome backend for "${command}".`,
+  };
+}
+
 /** 工具参数 schema（JSON Schema）。 */
 export function browserUseInputSchema(): Record<string, unknown> {
   return {
     type: 'object',
+    description:
+      'High-level browser actions. The desktop host chooses the backend (browser extension or managed Chrome) from its policy; the model never selects a backend.',
     additionalProperties: false,
     required: ['command'],
     properties: {

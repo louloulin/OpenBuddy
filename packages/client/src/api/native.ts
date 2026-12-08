@@ -1,6 +1,12 @@
 // §5.3 `native` module (desktop only): export_text_file, clipboard_save_image, and thin
 // invoke-based dialog wrappers so feature code never reaches the preload bridge directly.
 import { invoke } from "../ipc";
+import type { BrowserHistoryStep, BrowserMirrorFrame } from "@openbuddy/protocol/browser-use";
+import type {
+  BrowserBackendState,
+  BrowserPolicy,
+  BrowserProfileSummary,
+} from "@openbuddy/protocol/browser-backend";
 
 // Re-exported here so renderers can ask without importing the bridge module (R5).
 export { hasPreloadBridge } from "../ipc";
@@ -120,6 +126,51 @@ export const browserUseStatus = () => invoke<BrowserUseStatus>("browser_use_stat
 export const browserUseSetEnabled = (enabled: boolean) => invoke<BrowserUseStatus>("browser_use_set_enabled", { enabled });
 export const browserUseInstallHost = () => invoke<{ manifestFile: string; launcherFile: string }>("browser_use_install_host");
 export const browserUseStop = () => invoke<{ stopped: boolean }>("browser_use_stop");
+/** 浏览器执行历史（最新在前，最多 100 条）；供「浏览器活动」时间线回放。 */
+export const browserUseHistory = () => invoke<BrowserHistoryStep[]>("browser_use_history");
+/** 受控标签页的实时镜像（只读截图）；无受控标签页时返回原因。 */
+export const browserUseMirror = () => invoke<BrowserMirrorFrame>("browser_use_mirror");
+
+/** 站点授权与受控下载策略（20261206 BR-7）。 */
+export interface BrowserGuardState {
+  /** 只允许访问白名单里的站点。 */
+  restrict: boolean;
+  /** 已授权的站点 origin。 */
+  sites: string[];
+  /** 受控下载归到 OpenBuddy 下载目录。 */
+  downloadsManaged: boolean;
+}
+export const browserUseSitesGet = () => invoke<BrowserGuardState>("browser_use_sites_get");
+export const browserUseSetSiteRestriction = (enabled: boolean) =>
+  invoke<BrowserGuardState>("browser_use_set_site_restriction", { enabled });
+export const browserUseSiteGrant = (origin: string) => invoke<BrowserGuardState>("browser_use_site_grant", { origin });
+export const browserUseSiteRevoke = (origin: string) => invoke<BrowserGuardState>("browser_use_site_revoke", { origin });
+export const browserUseSetDownloadPolicy = (managed: boolean) =>
+  invoke<BrowserGuardState>("browser_use_set_download_policy", { managed });
+
+// ---------- 执行后端与受管 Chrome (20261207 BR-3 / BR-5) ----------
+
+/** 后端状态 + 策略 + 档案列表；设置页所有事实都来自这里。 */
+export const browserUseBackends = () => invoke<BrowserBackendState>("browser_use_backends");
+/** 切换三档策略；返回切换后的状态。 */
+export const browserUseSetPolicy = (policy: BrowserPolicy) =>
+  invoke<BrowserBackendState>("browser_use_set_policy", { policy });
+/** 已登记的受管 profile 摘要。 */
+export const browserUseProfilesList = () => invoke<BrowserProfileSummary[]>("browser_use_profiles_list");
+/** 新建 profile；省略名称时由宿主取默认名。 */
+export const browserUseProfilesCreate = (name?: string) =>
+  invoke<BrowserProfileSummary>("browser_use_profiles_create", name === undefined ? {} : { name });
+export const browserUseProfilesRename = (id: string, name: string) =>
+  invoke<BrowserProfileSummary>("browser_use_profiles_rename", { id, name });
+export const browserUseProfilesDelete = (id: string) =>
+  invoke<{ removed: boolean }>("browser_use_profiles_delete", { id });
+/** 启动受管 Chrome；指定 profile 与是否无头。 */
+export const browserUseManagedLaunch = (options: { profileId?: string; headless?: boolean } = {}) =>
+  invoke<BrowserBackendState>("browser_use_managed_launch", options);
+/** 停止受管 Chrome；省略 profileId 表示当前活动实例。 */
+export const browserUseManagedStop = (profileId?: string) =>
+  invoke<BrowserBackendState>("browser_use_managed_stop", profileId === undefined ? {} : { profileId });
+export type { BrowserBackendState, BrowserPolicy, BrowserProfileSummary, BrowserHistoryStep, BrowserMirrorFrame };
 
 // ---------- 窗口与唤起 (pii W7) ----------
 

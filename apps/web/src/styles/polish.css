@@ -9,12 +9,6 @@
 
 /* ---------- design tokens ---------- */
 :root {
-  --ob-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ob-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ob-dur-fast: 120ms;
-  --ob-dur: 200ms;
-  --ob-dur-slow: 320ms;
-
   --ob-canvas: #f3f2f0;          /* window + sidebar */
   --ob-surface: #f9f8f7;         /* main panel */
   --ob-card: #ffffff;
@@ -384,9 +378,6 @@
 .ob-switch input:focus-visible + .ob-switch__track { outline: var(--wb-outline-2) solid var(--ob-focus); outline-offset: 2px; }
 
 /* ---------- reduced motion ---------- */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
-}
 
 /* ---------- 20261115-ui · U0: streaming render ---------- */
 /* Answers render block by block (see LiveMarkdown); keep the rhythm of one document. */
@@ -883,6 +874,25 @@ body.bench-resizing iframe { pointer-events: none; }
 .task-overview__link:hover { color: var(--wb-text-strong); }
 .task-overview__empty { margin: 0; padding: 2px 6px 4px; font-size: 12px; line-height: 18px; color: var(--wb-text-medium); }
 .task-overview__more { padding: 4px 6px; font-size: 12px; color: var(--wb-text-medium); }
+/* §5.4 #8 长期目标 (Muse Goal 对齐)：一行目标 + 可勾选里程碑，简约不新增浮层。 */
+.task-goal__empty {
+  width: 100%; padding: 0.375rem; border: var(--wb-hairline) dashed var(--wb-border-default); border-radius: 0.5rem;
+  background: none; color: var(--wb-text-medium); font: inherit; font-size: 0.75rem; text-align: center; cursor: pointer;
+}
+.task-goal__empty:hover { border-color: var(--wb-brand); color: var(--wb-brand); }
+.task-goal__text { margin: 0; padding: 0 0.375rem 0.375rem; font-size: 0.8125rem; line-height: 1.45; color: var(--wb-text-strong); }
+.task-goal .plan-panel__progress-bar { margin: 0 0.375rem 0.375rem; height: 0.1875rem; }
+.task-goal__milestones { list-style: none; margin: 0; padding: 0 0.375rem; display: flex; flex-direction: column; gap: 0.125rem; }
+.task-goal__check { display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; line-height: 1.4; color: var(--wb-text-medium); cursor: pointer; }
+.task-goal__done { text-decoration: line-through; color: var(--wb-text-tertiary); }
+.task-goal__add { padding: 0.25rem 0.375rem 0; }
+.task-goal__input {
+  width: 100%; box-sizing: border-box; padding: 0.375rem 0.5rem;
+  border: var(--wb-hairline) solid var(--wb-border-default); border-radius: 0.5rem;
+  background: var(--wb-bg-secondary); color: var(--wb-text-strong); font: inherit; font-size: 0.75rem;
+}
+.task-goal__input:focus { outline: none; border-color: var(--wb-brand); }
+.task-goal__actions { display: flex; gap: 0.625rem; padding: 0.375rem; }
 
 /* ---------- 20261117 · W4 后续：功能页与面板（对齐 Grok 的阅读列与安静表面） ----------
  * 差距分析：对话页已经采用 24px 作曲卡、墨色主按钮与聚焦光晕；但「更多」里的功能页
@@ -1156,6 +1166,26 @@ body.bench-resizing iframe { pointer-events: none; }
 .sec-audit__time { flex: none; color: var(--wb-text-tertiary); font-variant-numeric: tabular-nums; }
 .sec-audit__tool { flex: none; color: var(--wb-text-strong); }
 .sec-audit__target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wb-text-tertiary); }
+/* 哈希链校验 (20261206 §5.4 #1)：一行状态 + 手动复检。 */
+.sec-audit__chain { display: flex; align-items: center; gap: 0.5rem; margin: 0.25rem 1.125rem 0.5rem; padding: 0.5rem 0.75rem; border-radius: 0.625rem; border: var(--wb-hairline) solid var(--ob-card-border); background: var(--ob-surface); font-size: 0.75rem; line-height: 1.45; }
+.sec-audit__chain.is-ok { color: var(--wb-color-text-success-default); border-color: color-mix(in srgb, var(--wb-color-text-success-default) 28%, transparent); }
+.sec-audit__chain.is-bad { color: var(--wb-color-text-error-default); border-color: color-mix(in srgb, var(--wb-color-text-error-default) 32%, transparent); }
+.sec-audit__chain-icon { display: inline-flex; flex: none; }
+.sec-audit__chain-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* 双栏操作审计 (20261206 §5.4 #5)：左「已完成」/ 右「计划执行」。 */
+.sec-audit-board { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 0.75rem; padding: 0.25rem 1.125rem 0.75rem; }
+@media (max-width: 56rem) { .sec-audit-board { grid-template-columns: 1fr; } }
+.sec-audit-col { display: flex; flex-direction: column; min-width: 0; border: var(--wb-hairline) solid var(--ob-card-border); border-radius: 0.625rem; overflow: hidden; background: var(--ob-surface); }
+.sec-audit-col__head { display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; font-size: 0.75rem; font-weight: 600; color: var(--wb-text-strong); border-bottom: var(--wb-hairline) solid var(--ob-card-border); }
+.sec-audit-col__count { font-weight: 500; color: var(--wb-text-tertiary); font-variant-numeric: tabular-nums; }
+.sec-audit-col .sec-audit { padding: 0.125rem 0; }
+.sec-audit-col .sec-audit__row { padding: 0.375rem 0.75rem; }
+.sec-audit-col .sec-muted { padding: 0.75rem; }
+.sec-plan-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; font-size: 0.75rem; }
+.sec-plan-item + .sec-plan-item { border-top: var(--wb-hairline) solid var(--ob-card-border); }
+.sec-plan-item__kind { flex: none; font-family: var(--wb-font-code-family); color: var(--wb-text-strong); }
+.sec-plan-item__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wb-text-medium); }
+.sec-plan-item__session { flex: none; color: var(--wb-text-tertiary); font-size: 0.6875rem; }
 
 /* 技能安全审查 (G2-4)：技能列表 + 风险徽章 + 命中明细。 */
 .sec-list { display: flex; flex-direction: column; }

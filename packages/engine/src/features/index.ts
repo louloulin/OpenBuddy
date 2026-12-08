@@ -11,6 +11,7 @@ export * from "./mode.js";
 export * from "./rewind.js";
 export * from "./message-actions.js";
 export * from "./quick-answer.js";
+export * from "./knowledge-assistant.js";
 export * from "./branches.js";
 export * from "./bash.js";
 export * from "./expert.js";

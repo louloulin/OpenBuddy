@@ -47,3 +47,15 @@
 
 [data-window-drag-region] { -webkit-app-region: drag; }
 [data-window-drag-region] button, [data-window-drag-region] input, [data-window-drag-region] textarea, [data-window-drag-region] [role="menu"] { -webkit-app-region: no-drag; }
+
+/* Motion（20261206 UI-5）：系统要求减少动态时，全局降到近零时长（单一来源）。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

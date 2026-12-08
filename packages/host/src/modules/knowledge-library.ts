@@ -155,6 +155,24 @@ export function knowledgeLibraryModule(ctx: HostContext): HostModule {
       });
       return lib().importLegacy(notes, folder);
     },
+    // 20261206 UI-3：知识页内对话——一次性会话回答当前笔记的问题，工具面收窄到只读知识工具，
+    // 不写文件；落盘由用户在界面确认后走 knowledge_library_write（带 expectedHash 冲突守卫）。
+    knowledge_assistant: async (p: Record<string, unknown>) => {
+      requireLibraryAccess("read", p);
+      const prompt = typeof p.prompt === "string" ? p.prompt.trim() : "";
+      if (!prompt) throw Error("knowledge_assistant_prompt_required: 需要对话内容");
+      const history = typeof p.history === "string" ? p.history : undefined;
+      return ctx.engine.knowledgeAssistant({
+        prompt,
+        notePath: opt(p.notePath),
+        noteContent: typeof p.noteContent === "string" ? p.noteContent : undefined,
+        noteHash: opt(p.noteHash),
+        history,
+        cwd: opt(p.cwd),
+        modelId: opt(p.modelId),
+        providerId: opt(p.providerId),
+      });
+    },
   };
 
   return { id: "knowledge-library", commands };

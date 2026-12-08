@@ -188,3 +188,42 @@ describe("知识库与提案联动（KB-6 + KB-4）", () => {
     expect((await legacy.knowledge_notes_list({})) as unknown[]).toHaveLength(0);
   });
 });
+
+describe("库授权撤销（KB-7）", () => {
+  it("撤销库挂载后读 / 写 / 提案批准都被拒，恢复授权后恢复", async () => {
+    const commands = host().commands;
+    const legacy = knowledgeModule(ctx).commands;
+    const status = (await commands.knowledge_library_set_root({ path: vault })) as { mounted?: string };
+    writeFileSync(join(vault, "茅台.md"), "# 茅台\n\n渠道库存 1.5 个月。\n", "utf8");
+    expect(status.mounted).toBeTruthy();
+
+    const proposal = (await legacy.knowledge_proposal_create({
+      draft: {
+        id: "茅台",
+        title: "茅台渠道结论",
+        kind: "view",
+        body: "渠道库存 1.5 个月。",
+        tags: [],
+        entities: [],
+        links: [],
+        source: { title: "渠道调研", page: 12 },
+      },
+    })) as { id: string };
+
+    expect(await legacy.knowledge_mount_revoke({ id: status.mounted })).toBe(true);
+    expect(() => commands.knowledge_library_tree({})).toThrow(/knowledge_access_denied/);
+    expect(() => commands.knowledge_library_read({ path: "茅台" })).toThrow(/knowledge_access_denied/);
+    expect(() => commands.knowledge_library_write({ path: "茅台", content: "# x" })).toThrow(/knowledge_access_denied/);
+    expect(() => legacy.knowledge_proposal_approve({ id: proposal.id })).toThrow(/knowledge_access_denied/);
+    // 批准被拒时文件保持原样。
+    expect(readFileSync(join(vault, "茅台.md"), "utf8")).toContain("1.5 个月");
+
+    // 重新选择同一个库 = 重新授权。
+    await commands.knowledge_library_set_root({ path: vault });
+    const approved = (await legacy.knowledge_proposal_approve({ id: proposal.id, overwrite: true })) as {
+      status: string;
+    };
+    expect(approved.status).toBe("approved");
+    expect(readFileSync(join(vault, "茅台.md"), "utf8")).toContain("渠道库存 1.5 个月。");
+  });
+});

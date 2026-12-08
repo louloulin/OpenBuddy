@@ -24,6 +24,43 @@ const engine = {
   ],
 };
 
+describe("session module · 长期目标 (§5.4 #8)", () => {
+  function goalContext() {
+    let config: { sessions: Record<string, { goal?: unknown }> } = { sessions: {} };
+    const settings = {
+      config: {
+        read: () => config,
+        write: (next: typeof config) => { config = next; },
+      },
+    };
+    return sessionModule({ options: {}, settings, emit: () => {}, engine: {} } as unknown as HostContext);
+  }
+
+  it("目标与里程碑持久化，空里程碑被丢弃，可清空", async () => {
+    const { commands } = goalContext();
+    expect(await commands.agent_goal_get({ sessionId: "s1" })).toBeNull();
+    const saved = (await commands.agent_goal_save({
+      sessionId: "s1",
+      goal: {
+        text: "完成新能源行业深度研究",
+        milestones: [
+          { text: "收集数据", done: false },
+          { id: "m2", text: "完成初稿", done: true },
+          { text: "   ", done: false },
+        ],
+      },
+    })) as { text: string; milestones: Array<{ id: string; text: string; done: boolean }> };
+    expect(saved.text).toBe("完成新能源行业深度研究");
+    expect(saved.milestones).toHaveLength(2);
+    expect(saved.milestones[0].id).toBeTruthy();
+    expect(saved.milestones[1]).toMatchObject({ id: "m2", text: "完成初稿", done: true });
+    const loaded = (await commands.agent_goal_get({ sessionId: "s1" })) as typeof saved;
+    expect(loaded.milestones).toHaveLength(2);
+    await commands.agent_goal_save({ sessionId: "s1", goal: null });
+    expect(await commands.agent_goal_get({ sessionId: "s1" })).toBeNull();
+  });
+});
+
 describe("session module · 工作空间列表", () => {
   it("默认空间永远在列表里，并被标成 isHome", async () => {
     const { commands } = sessionModule(context(engine));

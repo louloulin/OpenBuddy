@@ -86,11 +86,79 @@ export interface AuditEvent {
   target?: string;
   reason?: string;
   actor?: string;
+  /** §5.4 #1：哈希链字段。 */
+  schemaVersion?: number;
+  sequence?: number;
+  prevHash?: string;
+  hash?: string;
+}
+
+export interface AuditVerifyIssue {
+  file: string;
+  line: number;
+  reason: string;
+}
+
+export interface AuditVerifyResult {
+  ok: boolean;
+  records: number;
+  files: string[];
+  firstSequence?: number;
+  lastSequence?: number;
+  lastHash?: string;
+  fileSha256: Record<string, string>;
+  retentionDays: number;
+  brokenAt?: AuditVerifyIssue;
+  verifiedAt: string;
 }
 
 export async function securityAuditList(limit = 200): Promise<AuditEvent[]> {
   const result = await invoke<{ events: AuditEvent[] }>("security_audit_list", { limit });
   return result?.events ?? [];
+}
+
+/** 校验审计日志的 sha256 哈希链（§5.4 #1）。 */
+export async function securityAuditVerify(): Promise<AuditVerifyResult> {
+  return invoke<AuditVerifyResult>("security_audit_verify", {});
+}
+
+/**
+ * 待决的权限请求（§5.4 #5「计划执行」栏）。
+ *
+ * 与 `agent://permission` 同构：断线重连也能拿到仍在等待用户确认的工具调用。
+ * 不传 sessionId 时返回所有会话的待决请求。
+ */
+export interface PendingPermission {
+  requestId: string;
+  sessionId?: string;
+  toolCallId?: string;
+  toolKind?: string;
+  title?: string;
+  options?: Array<{ optionId?: string; kind?: string; title?: string }>;
+}
+
+export interface PendingQuestion {
+  requestId: string;
+  sessionId?: string;
+  kind?: string;
+  title?: string;
+  options?: string[];
+}
+
+export async function permissionPending(sessionId?: string): Promise<PendingPermission[]> {
+  const result = await invoke<{ requests: PendingPermission[] }>(
+    "permission_pending",
+    sessionId ? { sessionId } : {},
+  );
+  return result?.requests ?? [];
+}
+
+export async function questionPending(sessionId?: string): Promise<PendingQuestion[]> {
+  const result = await invoke<{ requests: PendingQuestion[] }>(
+    "question_pending",
+    sessionId ? { sessionId } : {},
+  );
+  return result?.requests ?? [];
 }
 
 // ---------- 工具内容注入审查 (G2-7) ----------

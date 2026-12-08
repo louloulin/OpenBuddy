@@ -602,6 +602,16 @@ body.dark,
   --wb-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
 }
 
+/* OpenBuddy 旧别名（20261206 UI-5）：统一指向 WB Motion，避免与 polish.css 各自定义。 */
+:root {
+  --ob-dur-fast: var(--wb-motion-duration-fast);
+  --ob-dur-quick: var(--wb-motion-duration-sm);
+  --ob-dur: var(--wb-motion-duration-base);
+  --ob-dur-slow: var(--wb-motion-duration-slow);
+  --ob-ease: var(--wb-motion-easing-standard);
+  --ob-ease-out: var(--wb-motion-easing-emphasized);
+}
+
 /**
  * WB Sizes —— SCSS 真源与运行时入口。
  *

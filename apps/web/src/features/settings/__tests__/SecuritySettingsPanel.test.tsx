@@ -29,6 +29,16 @@ vi.mock("@openbuddy/client/api/approvals", () => ({
   securityPolicyGet: securityPolicyGet,
   securityPolicySet: securityPolicySet,
   securityAuditList: securityAuditList,
+  securityAuditVerify: vi.fn(async () => ({
+    ok: true,
+    records: 0,
+    files: [],
+    fileSha256: {},
+    retentionDays: 30,
+    verifiedAt: "2026-12-07T00:00:00.000Z",
+  })),
+  permissionPending: vi.fn(async () => []),
+  questionPending: vi.fn(async () => []),
 }));
 
 beforeEach(() => {

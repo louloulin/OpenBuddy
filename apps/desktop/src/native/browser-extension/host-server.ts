@@ -20,8 +20,8 @@ export interface BrowserExtensionHostOptions {
   /** 握手 token；与发现文件里的值一致。 */
   token: string;
   log?: (event: string, data: Record<string, unknown>) => void;
-  /** 扩展主动上报的事件（`extension.hello` / `extension.user_stop` / 下载完成）。 */
-  onEvent?: (envelope: BridgeEnvelope) => void;
+  /** 扩展主动上报的事件（`extension.hello` / `extension.user_stop` / 下载完成）。返回值会回写给带 id 的请求。 */
+  onEvent?: (envelope: BridgeEnvelope) => unknown | Promise<unknown>;
 }
 
 export interface BridgeRequestOptions {
@@ -44,8 +44,16 @@ export class BrowserExtensionHost {
   private readonly preAuth: BridgeEnvelope[] = [];
   private static readonly MAX_PRE_AUTH = 32;
   private readonly connectionListeners = new Set<(connected: boolean) => void>();
+  private eventHandler: ((envelope: BridgeEnvelope) => unknown | Promise<unknown>) | undefined;
 
-  constructor(private readonly options: BrowserExtensionHostOptions) {}
+  constructor(private readonly options: BrowserExtensionHostOptions) {
+    this.eventHandler = options.onEvent;
+  }
+
+  /** 运行时替换「扩展主动上报事件」的处理器（宿主在引擎就绪后接线）。 */
+  setEventHandler(handler?: (envelope: BridgeEnvelope) => unknown | Promise<unknown>): void {
+    this.eventHandler = handler;
+  }
 
   get connected(): boolean {
     return this.authenticated && this.socket !== undefined && !this.socket.destroyed;
@@ -217,7 +225,22 @@ export class BrowserExtensionHost {
       return;
     }
 
-    this.options.onEvent?.(envelope);
+    const handled = this.eventHandler?.(envelope);
+    if (!envelope.id || handled === undefined) return;
+    // 扩展发起的请求（如下载完成）带 id 并等回复；把处理结果写回同一个 id。
+    Promise.resolve(handled).then(
+      (result) => {
+        if (result !== undefined) this.write({ id: envelope.id, ok: true, protocolVersion: 1, result });
+      },
+      (error) => {
+        this.write({
+          id: envelope.id,
+          ok: false,
+          protocolVersion: 1,
+          error: { message: error instanceof Error ? error.message : String(error) },
+        });
+      },
+    );
   }
 
   private handleDisconnect(): void {

@@ -4059,6 +4059,15 @@ button.diff__path {
   font-size: 13px;
   color: var(--wb-text-tertiary);
 }
+/* UI-4 诚实状态：补充一条真实原因 / 引导，避免只剩一句笼统提示。用 rem 保持 px 基线不增长。 */
+.placeholder-page__hint {
+  margin: 0.5rem 0 0;
+  max-width: 26rem;
+  font-size: 0.75rem;
+  line-height: 1.7;
+  color: var(--wb-text-tertiary);
+  opacity: 0.85;
+}
 
 /* ===== WorkBuddy Composer (实测:圆角16,工具行高32) ===== */
 .wb-composer-wrap {
@@ -9040,6 +9049,18 @@ button.diff__path {
 .myfiles-link:hover { text-decoration: underline; }
 .myfiles-link--quiet { margin-left: 0.5rem; color: var(--wb-text-tertiary); font-size: 0.6875rem; }
 .myfiles-row-note { margin-left: 0.375rem; padding: 0 0.375rem; border-radius: var(--wb-radius-pill); background: var(--wb-bg-secondary); color: var(--wb-text-tertiary); font-size: 0.6875rem; }
+/* §5.4 #7 Pages：任务成果的筛选开关 + 就地交互页预览（Grok Pages 对齐）。 */
+.myfiles-artifacts { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
+.myfiles-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+.myfiles-chip {
+  padding: 0.1875rem 0.625rem; border: var(--wb-hairline) solid var(--wb-border-default);
+  border-radius: var(--wb-radius-pill); background: none; color: var(--wb-text-medium);
+  font: inherit; font-size: 0.75rem; line-height: 1.2; cursor: pointer;
+}
+.myfiles-chip:hover { border-color: var(--wb-brand); color: var(--wb-brand); }
+.myfiles-chip--on { border-color: var(--wb-brand); background: var(--wb-bg-secondary); color: var(--wb-brand); }
+.myfiles-page__stage { display: flex; justify-content: center; height: 24rem; overflow: auto; background: var(--wb-bg-secondary); }
+.myfiles-page__frame { flex: none; height: 100%; border: 0; background: #fff; }
 .myfiles-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 60px 24px; text-align: center; color: var(--wb-text-weak); gap: 10px; font-size: 14px; }
 .myfiles-empty-btn { margin-top: 6px; padding: 6px 16px; border: var(--wb-hairline) solid var(--wb-border-default); border-radius: 8px; background: none; color: var(--wb-text-medium); font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .myfiles-empty-btn:hover { background: var(--wb-bg-secondary); }
@@ -13411,6 +13432,18 @@ button.diff__path {
   background: #1f1f1f; color: #fff; font: inherit; font-size: 0.75rem; cursor: pointer;
 }
 .home__guide-action:hover { opacity: 0.9; }
+
+/* 侧栏场景标签页 (20261206 §5.4 #6 / WorkBuddy 四件套)。与首页场景共享状态。 */
+.sidebar__scenes { display: flex; align-items: center; gap: 0.25rem; padding: 0 0.75rem 0.5rem 1.375rem; overflow-x: auto; scrollbar-width: none; }
+.sidebar__scenes::-webkit-scrollbar { display: none; }
+.sidebar__scene {
+  display: inline-flex; align-items: center; gap: 0.25rem; flex: none;
+  height: 1.625rem; padding: 0 0.5rem; border-radius: 62.4375rem;
+  border: var(--wb-hairline) solid transparent; background: transparent;
+  color: var(--wb-text-tertiary); font: inherit; font-size: 0.75rem; cursor: pointer; white-space: nowrap;
+}
+.sidebar__scene:hover { background: var(--wb-bg-hover); color: var(--wb-text-medium); }
+.sidebar__scene--on { background: var(--wb-bg-secondary); border-color: var(--wb-border-default); color: var(--wb-text-strong); font-weight: 500; }
 
 /* Buddy 应用切换器 (20261126-upup / WorkBuddy 1:1)。品牌行后的当前应用药丸 + 面板。 */
 .sidebar__app-row { display: flex; align-items: center; flex: none; padding: 2px 12px 10px 22px; }

@@ -766,6 +766,7 @@ function Shell() {
           onToast={showToast}
           onOpenProject={handleOpenProjectFromSidebar}
           onStartProjectConversation={handleStartProjectConversation}
+          onOpenHome={handleGoHome}
           activeNav={activeNav}
           nav={features.primary}
           moreItems={features.more}

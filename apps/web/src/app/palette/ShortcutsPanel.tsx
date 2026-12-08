@@ -4,6 +4,7 @@ import type { SessionSummary } from "@openbuddy/protocol/dto";
 import { XCloseIcon } from "@openbuddy/ui/icon/icons/index";
 import { relativeTime } from "@/shared/lib/files/file-utils";
 import type { SessionSearchHit } from "@openbuddy/protocol/search";
+import type { WorkspaceArtifact } from "@openbuddy/client/api/artifacts";
 import { requestFind } from "../state/find-request-store";
 import { useFeature } from "../routing/use-feature";
 import { useFocusTrap } from "@/shared/ui/use-focus-trap";
@@ -69,7 +70,8 @@ type PaletteRow =
   | { kind: "command"; c: PaletteCommand }
   | { kind: "new" }
   | { kind: "session"; s: SessionSummary }
-  | { kind: "hit"; hit: SessionSearchHit };
+  | { kind: "hit"; hit: SessionSearchHit }
+  | { kind: "artifact"; a: WorkspaceArtifact };
 
 type PaletteSection = { title?: string; rows: PaletteRow[] };
 type RenderItem =
@@ -80,6 +82,7 @@ function rowKey(row: PaletteRow): string {
   if (row.kind === "command") return `cmd-${row.c.id}`;
   if (row.kind === "new") return "new";
   if (row.kind === "session") return `s-${row.s.sessionId}`;
+  if (row.kind === "artifact") return `art-${row.a.path}`;
   return `hit-${row.hit.sessionId}`;
 }
 
@@ -88,13 +91,17 @@ function rowKey(row: PaletteRow): string {
  * 空查询显示最近的命令与任务。↑/↓ 移动，Enter 执行，Esc 关闭。
  * 不传 `commands` 时退化为纯任务搜索（保持 20261115-ui §5.10 的旧行为与测试）。
  */
-export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }: {
+export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands, artifacts, onOpenArtifact }: {
   sessions: SessionSummary[];
   onOpen: (s: Pick<SessionSummary, "sessionId" | "cwd">) => void;
   onNewTask: () => void;
   onClose: () => void;
   /** 命令列表；提供后 Ctrl/Cmd+K 变为命令面板。 */
   commands?: PaletteCommand[];
+  /** 跨任务产物（artifacts_workspace_list）：查询时作为「产物」分组参与全局检索。 */
+  artifacts?: WorkspaceArtifact[];
+  /** 打开命中的产物（桌面端用系统默认应用，网页即可交互）。 */
+  onOpenArtifact?: (a: WorkspaceArtifact) => void;
 }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -117,6 +124,14 @@ export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }
   }, [sessions, query, q, commands]);
   // Title-only hits are already in the 任务 group; the 内容 group is about message text.
   const hits = useMemo(() => content.hits.filter((hit) => hit.matchedIn !== "title"), [content.hits]);
+  // 全局产物检索 (Grok Pages 对齐)：只在有 2+ 字符查询时出现，避免首屏噪音。
+  const artifactResults = useMemo(() => {
+    if (!onOpenArtifact || !artifacts?.length || q.length < 2) return [];
+    return artifacts
+      .filter((a) => `${a.path} ${a.sessionTitle}`.toLowerCase().includes(q))
+      .sort((a, b) => b.lastAt - a.lastAt)
+      .slice(0, 6);
+  }, [artifacts, onOpenArtifact, q]);
   useEffect(() => setActive(0), [query]);
 
   const sections = useMemo<PaletteSection[]>(() => {
@@ -130,8 +145,9 @@ export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }
       out.push({ title: q ? "任务" : commands ? "最近" : undefined, rows: results.map((s) => ({ kind: "session" as const, s })) });
     }
     if (hits.length) out.push({ title: "内容", rows: hits.map((hit) => ({ kind: "hit" as const, hit })) });
+    if (artifactResults.length) out.push({ title: "产物", rows: artifactResults.map((a) => ({ kind: "artifact" as const, a })) });
     return out;
-  }, [commands, cmdResults, results, hits, q]);
+  }, [commands, cmdResults, results, hits, artifactResults]);
 
   const rows = useMemo(() => sections.flatMap((s) => s.rows), [sections]);
   const renderItems = useMemo<RenderItem[]>(() => {
@@ -151,6 +167,7 @@ export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }
     if (row.kind === "command") row.c.run();
     else if (row.kind === "new") onNewTask();
     else if (row.kind === "session") onOpen(row.s);
+    else if (row.kind === "artifact") onOpenArtifact?.(row.a);
     else {
       requestFind(row.hit.sessionId, findTermFor(query, row.hit));
       onOpen({ sessionId: row.hit.sessionId, cwd: row.hit.cwd });
@@ -189,6 +206,14 @@ export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }
         </li>
       );
     }
+    if (row.kind === "artifact") {
+      return (
+        <li key={item.key} {...rowProps(index)}>
+          <span className="palette__title">{row.a.path.split(/[\\/]/).pop()}</span>
+          <span className="palette__meta">{row.a.sessionTitle} · {row.a.exists === false ? "已删除" : relativeTime(row.a.lastAt)}</span>
+        </li>
+      );
+    }
     const props = rowProps(index);
     return (
       <li key={item.key} {...props} className={props.className + " palette__row--hit"} data-hit-session={row.hit.sessionId}>
@@ -202,7 +227,7 @@ export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }
       <input
         ref={inputRef}
         className="palette__input"
-        placeholder={commands ? "搜索任务、命令…" : contentSearch ? "搜索任务标题或对话内容…" : "搜索任务标题…"}
+        placeholder={commands ? "搜索任务、产物、命令…" : contentSearch ? "搜索任务标题或对话内容…" : "搜索任务标题…"}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         role="combobox"
@@ -220,10 +245,10 @@ export function SearchPalette({ sessions, onOpen, onNewTask, onClose, commands }
         {renderItems.map((item) => item.type === "header" ? (
           <li key={item.key} className="palette__group" role="presentation">{item.title}</li>
         ) : renderRow(item))}
-        {query.trim() && results.length === 0 && !showContent && noCommandOrTitleHit && (
+        {query.trim() && results.length === 0 && artifactResults.length === 0 && !showContent && noCommandOrTitleHit && (
           <li className="palette__empty">{commands ? `没有找到「${query.trim()}」` : `没有标题包含「${query.trim()}」的任务`}</li>
         )}
-        {showContent && hits.length === 0 && (
+        {showContent && hits.length === 0 && artifactResults.length === 0 && (
           <li className="palette__empty" role="presentation">
             {content.searching ? "正在搜索对话内容…" : content.failed ? "内容搜索暂时不可用" : results.length === 0 ? `没有找到「${query.trim()}」` : "对话内容里没有更多匹配"}
           </li>

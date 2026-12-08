@@ -289,6 +289,16 @@ app.whenReady().then(async () => {
     },
     log: (event, data) => log().info('computer-use', event, data),
   });
+  /** 统一的宿主事件出口：主进程监听者 + 所有窗口 + 主窗口通知（任务栏角标）。 */
+  const dispatchEvent = (event: string, payload: unknown) => {
+    events.emit(event, payload);
+    if (isEvent(event)) for (const win of windows) if (!win.isDestroyed()) win.webContents.send(event, payload);
+    notifyMain?.(event, payload);
+    if (process.platform === 'win32' && event === 'agent://permission' && mainWindow) {
+      const dot = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAJUlEQVR4nGP8z8Dwn4EIwESMolGFowoHFQ5qHNQ4qHFQ46DGAQMAoAcBAX0lS9kAAAAASUVORK5CYII=');
+      mainWindow.setOverlayIcon(dot, '有任务待确认');
+    }
+  };
   // 浏览器操控 (20261206 BR-4)：能力来自用户 Chrome 里的 OpenBuddy 扩展，经 native messaging 到达。
   // 桥服务只做转发与握手；扩展没连上就没有浏览器能力（fail-closed，不退回隔离浏览器）。
   const browserSocketPath = join(app.getPath('userData'), 'browser-extension', 'host.sock');
@@ -331,16 +341,18 @@ app.whenReady().then(async () => {
     // WorkBuddy 内置技能包随安装包分发（electron-builder files 已包含该目录）。
     builtinSkillsRoot: join(app.getAppPath(), 'packages/services/builtin-skills'),
     ...(process.env.OPENBUDDY_UPDATE_FEED ? { updateFeed: process.env.OPENBUDDY_UPDATE_FEED } : {}),
-    emit: (event: string, payload: unknown) => {
-      events.emit(event, payload);
-      if (isEvent(event)) for (const win of windows) if (!win.isDestroyed()) win.webContents.send(event, payload);
-      notifyMain?.(event, payload);
-      // 任务栏角标 (W7.3): a pending approval lights the Windows overlay icon.
-      if (process.platform === 'win32' && event === 'agent://permission' && mainWindow) {
-        const dot = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAJUlEQVR4nGP8z8Dwn4EIwESMolGFowoHFQ5qHNQ4qHFQ46DGAQMAoAcBAX0lS9kAAAAASUVORK5CYII=');
-        mainWindow.setOverlayIcon(dot, '有任务待确认');
-      }
-    },
+    emit: dispatchEvent,
+  });
+  // 用户中断回传 (BR-4)：用户在页面 / 弹窗点「停止」后，扩展上报 extension.user_stop；
+  // 释放租约（browserService 内）并取消该会话正在进行的回合，同时在界面上说明。
+  browserHost.setEventHandler(envelope => browserUse.handleExtensionEvent(envelope));
+  browserUse.setUserStopHandler(({ sessionId, source }) => {
+    if (engine) void Promise.resolve(engine.handlers.agent_cancel({ sessionId })).catch(() => undefined);
+    dispatchEvent('agent://ui-notification', {
+      sessionId,
+      message: source === 'toolbar' ? '已在浏览器工具栏停止当前网页操作。' : '已在网页上停止当前网页操作。',
+      severity: 'info',
+    });
   });
   previewRoots = engine.previewRoots;
   notificationsEnabled = engine.notificationsEnabled;

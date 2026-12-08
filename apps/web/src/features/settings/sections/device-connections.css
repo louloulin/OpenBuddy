@@ -23,3 +23,136 @@
   justify-content: flex-end;
   gap: var(--ob-space-2, 6px);
 }
+
+/* 站点授权 (20261206 BR-7): 白名单列表与添加行。 */
+.device-connections__sites {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-space-2, 6px);
+  margin: 0 0 var(--ob-space-3, 8px) 0;
+  padding: var(--ob-space-3, 8px) var(--ob-space-3, 8px);
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.08));
+  border-radius: var(--ob-radius-md, 8px);
+  background: var(--ob-surface-2, rgba(0, 0, 0, 0.02));
+}
+.device-connections__sites-empty {
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+}
+.device-connections__site-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ob-space-1, 4px);
+}
+.device-connections__site-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ob-space-2, 6px);
+  padding: 4px 6px;
+  border-radius: var(--ob-radius-sm, 6px);
+  background: var(--ob-surface, #fff);
+}
+.device-connections__site-name {
+  font-size: var(--ob-font-caption, 12px);
+  color: var(--ob-text, inherit);
+  word-break: break-all;
+}
+.device-connections__site-add {
+  display: flex;
+  align-items: center;
+  gap: var(--ob-space-2, 6px);
+}
+.device-connections__site-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.12));
+  border-radius: var(--ob-radius-sm, 6px);
+  background: var(--ob-surface, #fff);
+  color: var(--ob-text, inherit);
+  font-size: var(--ob-font-caption, 12px);
+  font-family: inherit;
+}
+.device-connections__site-input:focus {
+  outline: none;
+  border-color: var(--ob-accent, #2f6fed);
+}
+
+/* 执行后端 (20261207 BR-3 / BR-5)：三档策略与受管 Chrome 档案。 */
+.device-connections__policies {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0 0 0.5rem;
+}
+.device-connections__policy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.5rem 0.625rem;
+  text-align: left;
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.08));
+  border-radius: var(--ob-radius-md, 0.5rem);
+  background: var(--ob-surface, #fff);
+  color: var(--ob-text, inherit);
+  font: inherit;
+  cursor: pointer;
+}
+.device-connections__policy:hover:not(:disabled) {
+  border-color: var(--ob-card-border-strong, rgba(0, 0, 0, 0.18));
+}
+.device-connections__policy:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.device-connections__policy.is-active {
+  border-color: var(--ob-accent, #2f6fed);
+  background: var(--ob-accent-weak, rgba(47, 111, 237, 0.08));
+}
+.device-connections__policy-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+.device-connections__policy-desc {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+}
+.device-connections__profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 0 0.5rem;
+}
+.device-connections__profile-input {
+  flex: 1;
+  min-width: 8rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--ob-card-border, rgba(0, 0, 0, 0.12));
+  border-radius: var(--ob-radius-sm, 0.375rem);
+  background: var(--ob-surface, #fff);
+  color: var(--ob-text, inherit);
+  font-size: 0.75rem;
+  font-family: inherit;
+}
+.device-connections__profile-input:focus {
+  outline: none;
+  border-color: var(--ob-accent, #2f6fed);
+}
+.device-connections__checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  color: var(--ob-text-weak, rgba(0, 0, 0, 0.5));
+  cursor: pointer;
+}

@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import type { MutableRefObject } from "react";
-import { ChevronRight, FileText, FolderOpen, Import, PanelRight, Plus, Search } from "@/shared/icons/lucide";
+import { ChevronRight, FileText, FolderOpen, Import, MessageSquareText, PanelRight, Plus, Search } from "@/shared/icons/lucide";
 import type { KnowledgeLibraryState } from "@openbuddy/client/agent-client";
 
 /**
@@ -18,6 +18,8 @@ export function KnowledgeTopbar({
   onCreate,
   drawerOpen,
   onToggleDrawer,
+  chatOpen,
+  onToggleChat,
   pickerOpen,
   onTogglePicker,
   onChooseRoot,
@@ -29,11 +31,14 @@ export function KnowledgeTopbar({
   query: string;
   onQueryChange: (value: string) => void;
   searching: boolean;
-  hits: Array<{ path: string; title: string; snippet: string; score: number }>;
-  onOpenHit: (path: string) => void;
+  hits: Array<{ path: string; title: string; snippet: string; score: number; headingPath?: string }>;
+  /** 回传整条命中，供工作区打开笔记后定位到命中小节（引用回溯）。 */
+  onOpenHit: (hit: { path: string; headingPath?: string }) => void;
   onCreate: () => void;
   drawerOpen: boolean;
   onToggleDrawer: () => void;
+  chatOpen: boolean;
+  onToggleChat: () => void;
   pickerOpen: boolean;
   onTogglePicker: () => void;
   onChooseRoot: () => void;
@@ -81,6 +86,16 @@ export function KnowledgeTopbar({
         </div>
 
         <div className="kbw__toolbar-actions">
+          <button
+            type="button"
+            className={`kbw__iconbtn${chatOpen ? " is-on" : ""}`}
+            onClick={onToggleChat}
+            aria-label="知识助手对话"
+            aria-pressed={chatOpen}
+            title="与当前笔记对话"
+          >
+            <MessageSquareText size={16} strokeWidth={1.8} />
+          </button>
           <button
             type="button"
             className="kbw__iconbtn kbw__iconbtn--primary"
@@ -135,10 +150,11 @@ export function KnowledgeTopbar({
             <div className="kbw__search-empty">{searching ? "搜索中…" : "没有匹配的笔记"}</div>
           ) : (
             hits.map((hit) => (
-              <button key={hit.path} type="button" className="kbw__search-hit" onClick={() => onOpenHit(hit.path)}>
+              <button key={hit.path} type="button" className="kbw__search-hit" onClick={() => onOpenHit(hit)}>
                 <FileText size={14} strokeWidth={1.7} className="kbw__search-hit-icon" aria-hidden="true" />
                 <span className="kbw__search-hit-main">
                   <span className="kbw__search-hit-title">{hit.title}</span>
+                  {hit.headingPath && <span className="kbw__search-hit-heading">{hit.headingPath}</span>}
                   <span className="kbw__search-hit-snippet">{hit.snippet}</span>
                 </span>
                 <span className="kbw__search-hit-path">{hit.path}</span>

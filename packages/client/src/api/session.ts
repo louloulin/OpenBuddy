@@ -134,6 +134,23 @@ export async function agentSetSessionPinned(
   return invoke<boolean>("agent_set_session_pinned", { sessionId, pinned });
 }
 
+/** §5.4 #8 长期目标：任务级目标与里程碑（随 config 持久化，重启后仍在）。 */
+export interface SessionGoalMilestone { id: string; text: string; done: boolean }
+export interface SessionGoal {
+  text: string;
+  milestones: SessionGoalMilestone[];
+  updatedAt: number;
+}
+export async function agentGoalGet(sessionId: string): Promise<SessionGoal | null> {
+  return invoke<SessionGoal | null>("agent_goal_get", { sessionId });
+}
+export async function agentGoalSave(
+  sessionId: string,
+  goal: Pick<SessionGoal, "text" | "milestones"> | null,
+): Promise<SessionGoal | null> {
+  return invoke<SessionGoal | null>("agent_goal_save", { sessionId, goal });
+}
+
 export async function agentSetSessionArchived(
   sessionId: string,
   archived: boolean,

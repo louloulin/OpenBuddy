@@ -115,7 +115,7 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
   font-size: 14px;
   font-weight: 450;
   color: var(--wb-text-medium);
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease);
 }
 .sidebar__nav-item:hover { background: var(--grok-hover); color: var(--wb-text-strong); }
 .sidebar__nav-item--active { background: var(--grok-selected); color: var(--wb-text-strong); font-weight: 600; }
@@ -389,7 +389,7 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
   font-size: 13px;
   font-weight: 500;
   color: var(--wb-text-medium);
-  transition: background 140ms ease, color 140ms ease;
+  transition: background var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease);
 }
 .home__scene:hover { background: transparent; color: var(--wb-text-strong); }
 .home__scene--active {
@@ -421,7 +421,7 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
   border-radius: var(--grok-radius-composer);
   box-shadow: var(--grok-shadow-card);
   padding: 14px 14px 10px;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--ob-dur-quick) var(--ob-ease), box-shadow var(--ob-dur-quick) var(--ob-ease);
 }
 .wb-composer:focus-within {
   border-color: var(--grok-line-strong);
@@ -534,7 +534,7 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
   background: var(--grok-card) !important;
   border: var(--wb-hairline) solid var(--grok-line);
   box-shadow: none;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition: border-color var(--ob-dur-quick) var(--ob-ease), box-shadow var(--ob-dur-quick) var(--ob-ease);
 }
 .ec-scene-card:hover { border-color: var(--grok-line-strong); box-shadow: var(--grok-shadow-card); }
 .ec-scene-name { color: var(--wb-text-strong); font-size: 16px; font-weight: 600; letter-spacing: -0.015em; text-shadow: none; }
@@ -641,7 +641,7 @@ body { letter-spacing: -0.006em; background: var(--grok-surface); }
   .ec-card,
   .sk-card,
   .um-btn,
-  .wb-composer { transition-duration: 160ms; }
+  .wb-composer { transition-duration: var(--ob-dur-quick); }
 }
 
 /* O1: application error boundary — quiet card, same paper/ink language as the rest. */
