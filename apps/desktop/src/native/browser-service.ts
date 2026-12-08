@@ -85,7 +85,8 @@ export interface BrowserService extends BrowserUsePort {
   /** 受控标签页的实时镜像（只读截图）；没有受控标签页时返回原因。优先该会话的租约。 */
   mirror(sessionId?: string): Promise<BrowserMirrorFrame>;
   execute(input: BrowserUseInput, context: { sessionId: string; toolCallId: string; signal?: AbortSignal }): Promise<BrowserUseResult>;
-  status(): BrowserStatus;
+  /** 传入 sessionId 时 `leasedTabs` 只统计该会话（右侧舱用），不传为全局。 */
+  status(sessionId?: string): BrowserStatus;
   /** 双后端状态 + 三档策略 + 受管 profile 摘要。 */
   backends(): BrowserBackendState;
   setPolicy(policy: BrowserPolicy): BrowserBackendState;
@@ -97,7 +98,8 @@ export interface BrowserService extends BrowserUsePort {
   stopManaged(profileId?: string): Promise<BrowserBackendState>;
   setEnabled(enabled: boolean): BrowserStatus;
   installHost(): { manifestFile: string; launcherFile: string };
-  stopAll(): void;
+  /** 传入 sessionId 时只停该会话的租约；不传则停全部（含受管 Chrome，供退出/禁用用）。 */
+  stopAll(sessionId?: string): void;
   releaseSession(sessionId: string): void;
   /** 处理扩展主动上报的事件（用户叫停 / 下载完成）；返回结果会回写给扩展。 */
   handleExtensionEvent(envelope: { id?: string; method?: string; payload?: unknown }): unknown;
@@ -189,6 +191,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
       if (lease.backend !== backend) continue;
       leases.delete(tabId);
       snaps.clear(tabId);
+      history.forgetTab(tabId);
     }
     if (!leases.size) snaps.clearAll();
   };
@@ -217,8 +220,24 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   };
 
   const activeLease = (sessionId: string): TabLease | undefined => {
-    for (const lease of leases.values()) if (lease.sessionId === sessionId) return lease;
-    return undefined;
+    // 同一会话可能有多个标签页：取最近接管的那个，镜像/默认操作才对得上模型的最新动作。
+    let found: TabLease | undefined;
+    for (const lease of leases.values()) {
+      if (lease.sessionId === sessionId && (!found || lease.at >= found.at)) found = lease;
+    }
+    return found;
+  };
+
+  const firstLease = (): TabLease | undefined => leases.values().next().value as TabLease | undefined;
+
+  /** 写入新租约前清理同号但不同后端的旧租约，避免扩展/受管 tabId 命名空间碰撞时互相覆盖。 */
+  const evictOtherBackend = (tabId: number, backend: BrowserBackend): void => {
+    const prev = leases.get(tabId);
+    if (!prev || prev.backend === backend) return;
+    leases.delete(tabId);
+    snaps.clear(tabId);
+    history.forgetTab(tabId);
+    void backendHost(prev.backend).request('debugger.detach', { tabId }).catch(() => undefined);
   };
 
   const actOn = async (input: BrowserUseInput, sessionId: string): Promise<BrowserUseResult> => {
@@ -301,6 +320,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
           const tab = (await host.request('tabs.create', { url })) as Record<string, unknown>;
           const tabId = Number(tab.id);
           if (!Number.isInteger(tabId)) return { result: failure('新建标签页失败'), backend };
+          evictOtherBackend(tabId, decision.backend!);
           leases.set(tabId, { tabId, sessionId: context.sessionId, backend: decision.backend!, at: Date.now() });
           history.setMeta(tabId, { url: String(tab.url ?? url), title: typeof tab.title === 'string' ? tab.title : undefined });
           await ensureAttached(decision.backend!, tabId);
@@ -311,6 +331,10 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
           const tabId = input.tabId as number;
           const existing = leases.get(tabId);
           if (existing?.sessionId === context.sessionId) return { result: text(`标签页 ${tabId} 已由本会话接管。`), backend };
+          // 同一后端里已被别的任务接管：不静默抢占，避免在途动作落到别人的标签页。
+          if (existing && existing.backend === decision.backend) {
+            return { result: failure('该标签页已被另一个任务接管。请先在那个任务里停止，或换一个标签页。'), backend };
+          }
           // 白名单开启时，接管的标签页也必须在名单里；拿不到地址就 fail-closed。
           if (guard.restrict) {
             const tabs = (await host.request('tabs.query', { query: {} })) as unknown as Array<Record<string, unknown>>;
@@ -322,6 +346,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
             ? await options.confirm('允许 OpenBuddy 接管这个标签页？', `OpenBuddy 想要接管标签页 ${tabId}。接管后它可以读取页面内容并执行点击、输入等动作。你可以随时用扩展图标或页面上的「停止」按钮收回控制。`)
             : false;
           if (!confirmed) return { result: failure('用户拒绝了接管该标签页。'), backend };
+          evictOtherBackend(tabId, decision.backend!);
           leases.set(tabId, { tabId, sessionId: context.sessionId, backend: decision.backend!, at: Date.now() });
           await ensureAttached(decision.backend!, tabId);
           await showOverlay(decision.backend!, tabId);
@@ -339,16 +364,19 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         case 'act':
           return { result: await actOn(input, context.sessionId), backend };
         case 'observe': {
-          const entries = (await host.request('observe.read', {
+          // 观察同样受租约约束：只能读本会话接管的标签页，不能枚举并读取别人的 console/网络。
+          const lease = input.tabId === undefined ? activeLease(context.sessionId) : requireLease(input.tabId, context.sessionId);
+          if (!lease) return { result: failure('没有受控标签页。请先执行 navigate，或在 observe 里指定本会话接管的 tabId。'), backend };
+          const entries = (await backendHost(lease.backend).request('observe.read', {
             kind: input.kind,
             since: input.since ?? 0,
-            ...(input.tabId === undefined ? {} : { tabId: input.tabId }),
+            tabId: lease.tabId,
           })) as unknown as Array<Record<string, unknown>>;
           const lines = (entries ?? []).map((entry) => {
             const at = typeof entry.at === 'number' ? new Date(entry.at).toISOString() : '';
             return `${at} ${String(entry.level ?? '')} ${String(entry.text ?? '')}`.trim();
           });
-          return { result: text(lines.length ? lines.join('\n') : '没有新的观察记录'), backend };
+          return { result: text(lines.length ? lines.join('\n') : '没有新的观察记录'), backend: lease.backend };
         }
         case 'screenshot': {
           const tabId = input.tabId as number;
@@ -384,6 +412,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
           }
           leases.delete(tabId);
           snaps.clear(tabId);
+          history.forgetTab(tabId);
           return { result: text(`已停止对标签页 ${tabId} 的控制。`), backend: lease.backend };
         }
         default:
@@ -426,6 +455,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     const lease = leases.get(tabId);
     leases.delete(tabId);
     snaps.clear(tabId);
+    history.forgetTab(tabId);
     if (!lease) {
       options.log?.('browser-extension', { state: 'user-stop-ignored', tabId });
       return undefined;
@@ -474,17 +504,20 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     },
     async mirror(sessionId) {
       if (!guard.enabled) return { available: false, reason: DISABLED_REASON };
-      const decision = resolveBrowserBackend('snapshot', policy, availability());
-      if (!decision.backend) return { available: false, reason: noBackendReason('snapshot') };
-      const host = backendHost(decision.backend);
-      // 右侧浏览器舱按会话显示镜像：优先该会话接管的标签页，避免串台到别的任务。
-      const lease = (sessionId ? [...leases.values()].find((item) => item.sessionId === sessionId) : undefined)
-        ?? (leases.values().next().value as TabLease | undefined);
-      if (!lease) return { available: false, reason: '没有受控标签页。模型打开或接管标签页后，这里会显示实时镜像。' };
+      // 会话级视图只认本会话的租约，绝不回退到别的会话（否则 B 的舱会显示 A 的页面）。
+      const lease = sessionId ? activeLease(sessionId) : firstLease();
+      if (!lease) {
+        if (!extension.available() && managed?.connected !== true) return { available: false, reason: noBackendReason('snapshot') };
+        return { available: false, reason: sessionId ? '本会话还没有受控标签页。模型打开或接管标签页后，这里会显示实时镜像。' : '没有受控标签页。模型打开或接管标签页后，这里会显示实时镜像。' };
+      }
       const tabId = lease.tabId;
       const meta = history.meta(tabId);
+      // 截图必须走租约所属后端：用策略决策挑后端会截到另一后端的同号标签页。
+      const host = backendHost(lease.backend);
       try {
         await ensureAttached(lease.backend, tabId);
+        // await 期间租约可能被停止或被其它会话接管：复核后再返回，避免瞬时串台。
+        if (leases.get(tabId) !== lease) return { available: false, reason: '该标签页已释放或转由其它任务接管', tabId, url: meta?.url, title: meta?.title };
         const shot = (await host.request('debugger.sendCommand', {
           tabId,
           command: 'Page.captureScreenshot',
@@ -492,14 +525,9 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         })) as { data?: string; bytes?: Buffer; mime?: string } | undefined;
         const base64 = shot?.bytes ? shot.bytes.toString('base64') : typeof shot?.data === 'string' ? shot.data : undefined;
         if (!base64) return { available: false, reason: '截图失败：后端没有返回图像数据', tabId, url: meta?.url, title: meta?.title };
-        return {
-          available: true,
-          tabId,
-          url: meta?.url,
-          title: meta?.title,
-          image: `data:${shot?.mime ?? 'image/png'};base64,${base64.slice(0, 1_500_000)}`,
-          at: Date.now(),
-        };
+        // 超过上限时省略图像（协议约定），不按字符截断 base64，避免出现解不出来的半张图。
+        const image = base64.length > 1_500_000 ? undefined : `data:${shot?.mime ?? 'image/png'};base64,${base64}`;
+        return { available: true, tabId, url: meta?.url, title: meta?.title, ...(image ? { image } : {}), at: Date.now() };
       } catch (error) {
         return {
           available: false,
@@ -510,7 +538,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         };
       }
     },
-    status() {
+    status(sessionId) {
       const info = extension.info();
       return {
         enabled: guard.enabled,
@@ -521,7 +549,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         nativeHostManifest: info.nativeHostManifest,
         extensionDirectory: info.extensionDirectory,
         shimPath: info.shimPath,
-        leasedTabs: leases.size,
+        leasedTabs: sessionId ? [...leases.values()].filter((lease) => lease.sessionId === sessionId).length : leases.size,
       };
     },
     backends,
@@ -545,6 +573,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     setEnabled(next) {
       guard.setEnabled(next);
       if (!next) {
+        for (const tabId of leases.keys()) history.forgetTab(tabId);
         leases.clear();
         snaps.clearAll();
         void managed?.stop().catch(() => undefined);
@@ -554,12 +583,18 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     installHost() {
       return extension.installHost();
     },
-    stopAll() {
-      for (const lease of leases.values()) {
+    stopAll(sessionId) {
+      for (const [tabId, lease] of [...leases]) {
+        if (sessionId && lease.sessionId !== sessionId) continue;
         const host = backendHost(lease.backend);
-        void host.request('overlay.hide', { tabId: lease.tabId }).catch(() => undefined);
-        void host.request('debugger.detach', { tabId: lease.tabId }).catch(() => undefined);
+        void host.request('overlay.hide', { tabId }).catch(() => undefined);
+        void host.request('debugger.detach', { tabId }).catch(() => undefined);
+        leases.delete(tabId);
+        snaps.clear(tabId);
+        history.forgetTab(tabId);
       }
+      // 按会话停止时保留受管 Chrome 进程，避免影响其它会话；全局停止才收掉。
+      if (sessionId) return;
       leases.clear();
       snaps.clearAll();
       void managed?.stop().catch(() => undefined);
@@ -572,6 +607,7 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
         void host.request('debugger.detach', { tabId }).catch(() => undefined);
         leases.delete(tabId);
         snaps.clear(tabId);
+        history.forgetTab(tabId);
       }
     },
     handleExtensionEvent,

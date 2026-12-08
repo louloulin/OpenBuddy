@@ -123,10 +123,14 @@ export interface BrowserUseStatus {
   leasedTabs: number;
 }
 
-export const browserUseStatus = () => invoke<BrowserUseStatus>("browser_use_status");
+/** 传入会话时 `leasedTabs` 只统计该会话（右侧舱用）；不传为全局。 */
+export const browserUseStatus = (sessionId?: string) =>
+  invoke<BrowserUseStatus>("browser_use_status", sessionId ? { sessionId } : {});
 export const browserUseSetEnabled = (enabled: boolean) => invoke<BrowserUseStatus>("browser_use_set_enabled", { enabled });
 export const browserUseInstallHost = () => invoke<{ manifestFile: string; launcherFile: string }>("browser_use_install_host");
-export const browserUseStop = () => invoke<{ stopped: boolean }>("browser_use_stop");
+/** 传入会话时只停该会话的受控标签页；不传则停全部。 */
+export const browserUseStop = (sessionId?: string) =>
+  invoke<{ stopped: boolean }>("browser_use_stop", sessionId ? { sessionId } : {});
 /** 浏览器执行历史（最新在前，最多 100 条）；可按会话过滤，供右侧浏览器舱使用。 */
 export const browserUseHistory = (sessionId?: string) =>
   invoke<BrowserHistoryStep[]>("browser_use_history", sessionId ? { sessionId } : {});

@@ -28,6 +28,11 @@ export class BrowserHistory {
     return this.metaById.get(tabId);
   }
 
+  /** 标签页释放 / 关闭后丢弃其地址标题，避免同一 tabId 复用把旧会话元数据带给新会话。 */
+  forgetTab(tabId: number): void {
+    this.metaById.delete(tabId);
+  }
+
   /** 一次模型动作的结果；`backend` 是实际执行（或因策略等待）的后端。 */
   recordStep(input: BrowserUseInput, sessionId: string, result: BrowserUseResult, backend: BrowserBackend): void {
     const text = result.content.find((item) => item.type === 'text');

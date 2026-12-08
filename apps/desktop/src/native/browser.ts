@@ -22,7 +22,8 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
     await native.options.reloadSessions?.();
   };
   return {
-    browser_use_status: () => service().status(),
+    browser_use_status: (payload) =>
+      service().status(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
     browser_use_history: (payload) =>
       service().history(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
     browser_use_mirror: (payload) =>
@@ -34,8 +35,8 @@ export function browserUseCommands(native: NativeContext): CommandHandlers {
       return status;
     },
     browser_use_install_host: () => service().installHost(),
-    browser_use_stop: () => {
-      service().stopAll();
+    browser_use_stop: (payload) => {
+      service().stopAll(typeof payload.sessionId === 'string' ? payload.sessionId : undefined);
       return { stopped: true };
     },
     browser_use_sites_get: () => service().sites(),
