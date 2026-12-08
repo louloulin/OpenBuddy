@@ -25,6 +25,7 @@ import { computerUseStatePath, createComputerUseStore } from '../native/computer
 import { browserUseStatePath, createBrowserUseStore } from '../native/browser.js';
 import { createComputerUse } from '../native/computer-use-service.js';
 import { createBrowserService } from '../native/browser-service.js';
+import { createBrowserManagedController } from '../native/browser-managed-controller.js';
 import { BrowserExtensionHost } from '../native/browser-extension/host-server.js';
 import { createBridgeToken, writeDiscoveryFile } from '../native/browser-extension/native-host.js';
 import { PREVIEW_SCHEME, previewResponse } from '@openbuddy/services/preview/preview';
@@ -310,8 +311,16 @@ app.whenReady().then(async () => {
   });
   await browserHost.start();
   writeDiscoveryFile(join(app.getPath('userData'), 'browser-extension', 'host.json'), browserSocketPath, browserToken);
+  // 20261207 BR-3 / BR-5：受管 Chrome 与扩展共用同一份 browser-use.json（策略 / profile / headless）。
+  const browserSettings = createBrowserUseStore(browserUseStatePath(app.getPath('userData')));
+  const browserManaged = createBrowserManagedController({
+    userData: app.getPath('userData'),
+    store: browserSettings,
+    log: (event, data) => log().info('browser-managed', event, data),
+  });
   const browserUse = createBrowserService({
     host: browserHost,
+    managed: browserManaged,
     userData: app.getPath('userData'),
     socketPath: browserSocketPath,
     token: browserToken,
@@ -325,7 +334,7 @@ app.whenReady().then(async () => {
       const answer = parent ? await dialog.showMessageBox(parent, options) : await dialog.showMessageBox(options);
       return answer.response === 1;
     },
-    store: createBrowserUseStore(browserUseStatePath(app.getPath('userData'))),
+    store: browserSettings,
     log: (event, data) => log().info('browser-extension', event, data),
   });
   // One engine for every window (W7.1): events fan out to all of them, notifications use the main window.
@@ -357,7 +366,7 @@ app.whenReady().then(async () => {
   previewRoots = engine.previewRoots;
   notificationsEnabled = engine.notificationsEnabled;
   cleanup = undefined;
-  shutdown = async () => { await computerUse.dispose(); await browserHost.stop(); await engine!.shutdown(); };
+  shutdown = async () => { await computerUse.dispose(); await browserManaged.dispose(); await browserHost.stop(); await engine!.shutdown(); };
   // 应用包 (20261130-upup-dynamic)：UpUp 不再随安装包分发。清掉旧版内置副本留下的登记（目录已随旧版删除），
   // 用户之后在应用页「从文件安装」.obapp。
   try {

@@ -52,8 +52,8 @@ interface ActiveChrome {
   headless: boolean;
 }
 
-const NOT_INSTALLED = 'Chrome/Chromium 未安装：没有找到可执行文件。安装 Chrome，或用 OPENBUDDY_CHROME_PATH 指定路径。';
-const NOT_RUNNING = '受管 Chrome 尚未启动。';
+const NOT_INSTALLED = 'Chrome/Chromium executable not found (set OPENBUDDY_CHROME_PATH to override).';
+const NOT_RUNNING = 'Managed Chrome is not running.';
 
 export function createBrowserManagedController(options: BrowserManagedControllerOptions): BrowserManagedController {
   const store: BrowserProfileStore = createBrowserProfileStore(options.userData);
@@ -76,7 +76,7 @@ export function createBrowserManagedController(options: BrowserManagedController
   };
 
   const writeSettings = (patch: Record<string, unknown>): void => {
-    store.write({ ...options.store.read(), ...patch });
+    options.store.write({ ...options.store.read(), ...patch });
   };
 
   const summary = (id: string, running: boolean): BrowserProfileSummary => {
@@ -139,8 +139,6 @@ export function createBrowserManagedController(options: BrowserManagedController
       const chromePath = find();
       if (!chromePath) throw new Error(`chrome_not_found: ${NOT_INSTALLED}`);
       const profileDir = store.profileDir(profileId);
-      store.touch(profileId);
-      writeSettings({ managedProfileId: profileId, managedHeadless: headless });
       const chrome = await launchManagedChrome({ chromePath, profileDir, headless, log });
       let cdp: CdpClient | undefined;
       try {
@@ -153,6 +151,8 @@ export function createBrowserManagedController(options: BrowserManagedController
         });
         await host.ready();
         active = { chrome, cdp, host, profileId, headless };
+        store.touch(profileId);
+        writeSettings({ managedProfileId: profileId, managedHeadless: headless });
       } catch (error) {
         cdp?.close();
         await chrome.stop();

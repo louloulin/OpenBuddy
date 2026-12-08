@@ -1,16 +1,6 @@
-import type {
-  BrowserBackend,
-  BrowserHistoryStep,
-  BrowserMirrorFrame,
-  BrowserPolicy,
-  BrowserProfileSummary,
-  BrowserUseCommand,
-  BrowserUseInput,
-  BrowserUsePort,
-  BrowserUseResult,
-} from '@openbuddy/protocol/browser-use';
+import type { BrowserBackend, BrowserHistoryStep, BrowserMirrorFrame, BrowserPolicy, BrowserUseCommand, BrowserUseInput, BrowserUsePort, BrowserUseResult } from '@openbuddy/protocol/browser-use';
 import { BROWSER_USE_OBSERVE_COMMANDS, parseBrowserRef, resolveBrowserBackend } from '@openbuddy/protocol/browser-use';
-import { DEFAULT_BROWSER_POLICY, type BrowserBackendState } from '@openbuddy/protocol/browser-backend';
+import { DEFAULT_BROWSER_POLICY, type BrowserBackendState, type BrowserProfileSummary } from '@openbuddy/protocol/browser-backend';
 import type { BrowserExtensionHost } from './browser-extension/host-server.js';
 import { createBrowserExtensionBackend } from './browser-extension-backend.js';
 import type { BrowserManagedController } from './browser-managed-controller.js';
@@ -144,7 +134,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
   });
   const managed = options.managed;
   const leases = new Map<number, TabLease>();
-  const snaps = new BrowserSnapshots((method, payload) => backendHost('extension').request(method, payload));
+  // 快照请求按标签页当前租约的后端路由：同一个服务里既有扩展标签页也有受管标签页。
+  const snaps = new BrowserSnapshots((method, payload) => {
+    const tabId = Number(payload.tabId);
+    const backend = Number.isInteger(tabId) ? leases.get(tabId)?.backend ?? 'extension' : 'extension';
+    return backendHost(backend).request(method, payload);
+  });
   const history = new BrowserHistory();
   let settings: BrowserUseState = options.store?.read() ?? {
     enabled: true,
@@ -448,12 +443,12 @@ export function createBrowserService(options: BrowserServiceOptions): BrowserSer
     status: {
       extension: extension.available()
         ? { available: true }
-        : { available: false, reason: extension.unavailableReason() },
+        : { available: false, reason: extension.statusReason() },
       managed: managed?.status() ?? {
         available: false,
         installed: false,
         running: false,
-        reason: '当前宿主没有提供受管 Chrome 后端；桌面版才支持独立 Chrome 实例。',
+        reason: 'Managed Chrome backend is not provided by this host (desktop only).',
       },
     },
     profiles: managed?.profiles() ?? [],

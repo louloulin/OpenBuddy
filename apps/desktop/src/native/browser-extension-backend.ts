@@ -20,8 +20,10 @@ export interface BrowserExtensionBackend extends BrowserBackendHost {
   readonly kind: 'extension';
   /** 已协商到的扩展版本；断开后清空。 */
   extensionVersion(): string | undefined;
-  /** 不可用的真实原因；可用时返回空串。 */
+  /** 不可用的真实原因（模型 / 工具面向的中文引导）；可用时返回空串。 */
   unavailableReason(): string;
+  /** 设置页展示用的英文技术原因（UI 侧做中文映射并原样展示）。 */
+  statusReason(): string;
   /** 连接状态变化订阅；返回取消函数。 */
   onConnectionChange(listener: (connected: boolean) => void): () => void;
   /** 扩展是否可用（native messaging 已握手）。 */
@@ -77,6 +79,9 @@ export function createBrowserExtensionBackend(options: BrowserExtensionBackendOp
       return host.connected
         ? ''
         : '浏览器扩展未连接。请确认 Chrome 正在运行、已加载 OpenBuddy 扩展，并已登记本机宿主。';
+    },
+    statusReason() {
+      return host.connected ? '' : 'OpenBuddy extension is not connected (no active native-messaging client).';
     },
     request<T = unknown>(method: string, payload: Record<string, unknown> = {}): Promise<T> {
       return host.request(method, payload) as Promise<T>;

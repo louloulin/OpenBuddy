@@ -1,0 +1,160 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { BrowserExtensionHost } from '../src/native/browser-extension/host-server.js';
+import type { BrowserManagedController } from '../src/native/browser-managed-controller.js';
+import { createBrowserService, type BrowserServiceOptions } from '../src/native/browser-service.js';
+import type { BrowserUseState, BrowserUseStore } from '../src/native/browser-settings.js';
+
+const context = { sessionId: 's1', toolCallId: 't1' };
+
+function fakeExtension(connected: boolean) {
+  const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+  const host = {
+    connected,
+    onConnectionChange: () => () => undefined,
+    async request(method: string, payload: Record<string, unknown> = {}) {
+      calls.push({ method, payload });
+      throw new Error(`unexpected extension request ${method}`);
+    },
+  } as unknown as BrowserExtensionHost;
+  return { host, calls };
+}
+
+function fakeManaged(running: boolean, installed = true) {
+  const calls: Array<{ method: string; payload: Record<string, unknown> }> = [];
+  const state = { running, installed };
+  const controller = {
+    kind: 'managed',
+    get connected() {
+      return state.running;
+    },
+    installed: () => state.installed,
+    status: () => ({
+      available: state.running,
+      installed: state.installed,
+      running: state.running,
+      ...(state.running ? {} : { reason: '受管 Chrome 尚未启动。' }),
+    }),
+    profiles: () => [{ id: '11111111-1111-4111-8111-111111111111', label: 'Chrome 1', running: state.running }],
+    createProfile: (name?: string) => ({ id: '22222222-2222-4222-8222-222222222222', label: name ?? 'Chrome 2', running: false }),
+    renameProfile: (id: string, name: string) => ({ id, label: name, running: false }),
+    deleteProfile: () => ({ removed: true }),
+    launch: vi.fn(async () => {
+      state.running = true;
+      return controller.status();
+    }),
+    stop: vi.fn(async () => {
+      state.running = false;
+      return controller.status();
+    }),
+    onDisconnect: () => () => undefined,
+    dispose: vi.fn(async () => undefined),
+    async request(method: string, payload: Record<string, unknown> = {}) {
+      calls.push({ method, payload });
+      if (method === 'tabs.query') return [{ id: 7, title: 'Managed', url: 'https://managed.example' }];
+      throw new Error(`unexpected managed request ${method}`);
+    },
+  };
+  return { controller: controller as unknown as BrowserManagedController, calls, state };
+}
+
+function memoryStore(initial: Partial<BrowserUseState> = {}): BrowserUseStore & { state: BrowserUseState; writes: number } {
+  const store = {
+    state: { enabled: true, restrictSites: false, sites: [], downloadsManaged: false, policy: 'required', ...initial } as BrowserUseState,
+    writes: 0,
+    read() {
+      return store.state;
+    },
+    write(next: BrowserUseState) {
+      store.state = next;
+      store.writes += 1;
+    },
+  };
+  return store;
+}
+
+function service(host: BrowserExtensionHost, overrides: Partial<BrowserServiceOptions> = {}) {
+  return createBrowserService({
+    host,
+    userData: '/tmp/openbuddy-browser-test',
+    socketPath: '/tmp/openbuddy-browser-test/host.sock',
+    token: 'token',
+    packaged: false,
+    resourcesPath: '/tmp/resources',
+    appPath: '/tmp/app',
+    electronPath: '/tmp/app/OpenBuddy',
+    ...overrides,
+  });
+}
+
+describe('双后端策略（20261207 BR-3 / BR-5）', () => {
+  it('required：扩展未连接时 fail-closed，并给出安装引导；历史标注 extension', async () => {
+    const { host } = fakeExtension(false);
+    const browser = service(host);
+    const result = await browser.execute({ command: 'status' }, context);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('需要 Chrome 扩展');
+    expect(browser.history()[0]).toMatchObject({ command: 'status', backend: 'extension', ok: false });
+    expect(browser.isAvailable()).toBe(false);
+  });
+
+  it('allow-cdp：扩展未连接时只读命令回退已启动的受管 Chrome，历史标注 managed', async () => {
+    const { host } = fakeExtension(false);
+    const managed = fakeManaged(true);
+    const browser = service(host, { managed: managed.controller, store: memoryStore({ policy: 'allow-cdp' }) });
+    const result = await browser.execute({ command: 'tabs' }, context);
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0]?.text).toContain('#7');
+    expect(managed.calls.map((call) => call.method)).toContain('tabs.query');
+    expect(browser.history()[0]).toMatchObject({ command: 'tabs', backend: 'managed', ok: true });
+    expect(browser.isAvailable()).toBe(true);
+  });
+
+  it('preferred：扩展未连接且只读回退目标尚未启动时给出启动引导', async () => {
+    const { host } = fakeExtension(false);
+    const managed = fakeManaged(false, true);
+    const browser = service(host, { managed: managed.controller, store: memoryStore({ policy: 'preferred' }) });
+    const result = await browser.execute({ command: 'status' }, context);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('尚未启动');
+    expect(browser.history()[0]).toMatchObject({ command: 'status', backend: 'managed', ok: false });
+  });
+
+  it('preferred：写操作在扩展未连接时拒绝回退受管', async () => {
+    const { host } = fakeExtension(false);
+    const managed = fakeManaged(true);
+    const browser = service(host, { managed: managed.controller, store: memoryStore({ policy: 'preferred' }) });
+    const result = await browser.execute({ command: 'navigate', url: 'https://example.com' }, context);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('写操作');
+    expect(managed.calls).toHaveLength(0);
+  });
+
+  it('backends 汇总策略、双后端状态与 profile 摘要', () => {
+    const { host } = fakeExtension(false);
+    const managed = fakeManaged(false, true);
+    const browser = service(host, { managed: managed.controller, store: memoryStore({ policy: 'allow-cdp' }) });
+    const state = browser.backends();
+    expect(state.policy).toBe('allow-cdp');
+    expect(state.status.extension.available).toBe(false);
+    expect(state.status.extension.reason).toBeTruthy();
+    expect(state.status.managed).toMatchObject({ installed: true, running: false, available: false });
+    expect(state.profiles[0]?.label).toBe('Chrome 1');
+  });
+
+  it('setPolicy 持久化并由 unavailability 反映出新策略', () => {
+    const { host } = fakeExtension(false);
+    const store = memoryStore();
+    const browser = service(host, { store });
+    expect(browser.setPolicy('allow-cdp').policy).toBe('allow-cdp');
+    expect(store.state.policy).toBe('allow-cdp');
+    expect(store.writes).toBeGreaterThan(0);
+  });
+
+  it('关闭开关时同时停止受管 Chrome', () => {
+    const { host } = fakeExtension(false);
+    const managed = fakeManaged(true);
+    const browser = service(host, { managed: managed.controller, store: memoryStore({ policy: 'allow-cdp' }) });
+    browser.setEnabled(false);
+    expect(vi.mocked(managed.controller.stop)).toHaveBeenCalled();
+  });
+});

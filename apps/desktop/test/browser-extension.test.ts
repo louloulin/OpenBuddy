@@ -547,18 +547,27 @@ describe('站点授权与受控下载（BR-7）', () => {
     }
   });
 
-  it('设置持久化：站点与下载策略写进 browser-use.json 并可读回', () => {
+  it('设置持久化：站点 / 下载 / 策略写进 browser-use.json 并可读回', () => {
     const file = join(tempDir(), 'browser-use.json');
     const store = createBrowserUseStore(file);
-    store.write({ enabled: false, restrictSites: true, sites: ['https://example.com'], downloadsManaged: true });
+    store.write({ enabled: false, restrictSites: true, sites: ['https://example.com'], downloadsManaged: true, policy: 'allow-cdp' });
     expect(store.read()).toEqual({
       enabled: false,
       restrictSites: true,
       sites: ['https://example.com'],
       downloadsManaged: true,
+      policy: 'allow-cdp',
     });
-    // 缺省 / 损坏时回到安全默认值。
+    // 缺省 / 损坏 / 未知策略时回到安全默认值（policy 回落 required）。
     writeFileSync(file, '{not json');
-    expect(store.read()).toEqual({ enabled: true, restrictSites: false, sites: [], downloadsManaged: false });
+    expect(store.read()).toEqual({
+      enabled: true,
+      restrictSites: false,
+      sites: [],
+      downloadsManaged: false,
+      policy: 'required',
+    });
+    writeFileSync(file, JSON.stringify({ policy: 'bogus' }));
+    expect(store.read().policy).toBe('required');
   });
 });
