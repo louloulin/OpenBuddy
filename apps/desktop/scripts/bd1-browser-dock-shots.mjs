@@ -260,6 +260,8 @@ try {
   await browserBtn.click();
   await dock.waitFor({ state: 'visible', timeout: 20000 });
   check('右侧工作台打开浏览器标签', (await page.getByRole('tab', { name: '浏览器' }).getAttribute('aria-selected')) === 'true');
+  await page.waitForTimeout(1200);
+  if (!(await dock.locator('.bdock__shot').count())) console.log('DOCK_DEBUG', (await dock.innerText()).slice(0, 500));
   await dock.locator('.bdock__shot').waitFor({ state: 'visible', timeout: 30000 });
   check('舱内显示真实镜像', (await dock.locator('.bdock__shot').count()) === 1);
   const address = await dock.getByRole('textbox', { name: '当前受控标签页地址' }).inputValue();

@@ -21,6 +21,7 @@ import { ChatOverlays } from "./chat-view/ChatOverlays";
 import { useChatMarkdownConfig } from "./chat-view/use-chat-markdown-config";
 import { useArtifactActions } from "./chat-view/use-artifact-actions";
 import { useWorkbenchPanel } from "./chat-view/use-workbench-panel";
+import { useBrowserAutoOpen } from "./chat-view/use-browser-auto-open";
 import { useAnnotationStore } from "@/shared/state/annotations-store";
 import { HandoffBanner } from "./chat-view/HandoffBanner";
 import { askEdit, quoteLines } from "./chat-view/annotation";
@@ -250,20 +251,7 @@ export function ChatView({
   // ---- 工作台 (right panel): artifacts / files / changes ----
   const { panelOpen, setPanelOpen, benchFocus, artifacts, artifactsVersion, refreshArtifacts, showBench, handleOpenArtifacts, revertTurn } = useWorkbenchPanel({ sessionId, streaming, toast });
   const openBrowser = useCallback(() => showBench({ kind: "browser" }), [showBench]);
-  // 对标 Codex / Lumos：模型第一次真正用到浏览器时，自动把右侧浏览器舱推到眼前。
-  // 每个会话只自动打开一次；用户手动关掉后不再抢焦点（保留 topbar 的地球入口）。
-  const usedBrowser = useMemo(
-    () => messages.some((message) => (message.parts ?? []).some(
-      (part) => part.kind === "tool_call" && (part.toolCall.kind === "ob_browser_use" || part.toolCall.title === "ob_browser_use"),
-    )),
-    [messages],
-  );
-  const autoBrowserFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!sessionId || !usedBrowser || autoBrowserFor.current === sessionId) return;
-    autoBrowserFor.current = sessionId;
-    if (!panelOpen) showBench({ kind: "browser" });
-  }, [sessionId, usedBrowser, panelOpen, showBench]);
+  const closePanel = useBrowserAutoOpen({ sessionId, messages, showBench, setPanelOpen });
   useEffect(() => { setFindOpen(false); }, [sessionId]);
   /**
    * Before regenerating / editing from message `index`: if later turns changed
@@ -641,7 +629,7 @@ export function ChatView({
         artifactsVersion={artifactsVersion}
         benchFocus={benchFocus}
         modelId={modelId}
-        onClosePanel={() => setPanelOpen(false)}
+        onClosePanel={closePanel}
         onRefreshArtifacts={refreshArtifacts}
         onAddToChat={handleAddToChat}
         onAskEdit={handleAskEdit}

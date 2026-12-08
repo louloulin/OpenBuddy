@@ -86,6 +86,25 @@ function service(host: BrowserExtensionHost, overrides: Partial<BrowserServiceOp
   });
 }
 
+/** 能真实接标签页的扩展桥：navigate 建标签、attach / overlay 成功、截图与观察带自身 tab 标记。 */
+function leaseHost() {
+  let nextTab = 100;
+  const host = {
+    connected: true,
+    onConnectionChange: () => () => undefined,
+    async request(method: string, payload: Record<string, unknown> = {}) {
+      if (method === 'tabs.create') return { id: ++nextTab, url: payload.url, title: `T${nextTab}` };
+      if (method === 'debugger.attach' || method === 'overlay.show' || method === 'overlay.hide' || method === 'debugger.detach') return {};
+      if (method === 'debugger.sendCommand' && payload.command === 'Page.captureScreenshot') {
+        return { data: Buffer.from(`tab-${payload.tabId}`).toString('base64') };
+      }
+      if (method === 'observe.read') return [{ at: 1, level: 'info', text: `obs-${payload.tabId}` }];
+      throw new Error(`unexpected extension request ${method}`);
+    },
+  } as unknown as BrowserExtensionHost;
+  return host;
+}
+
 describe('双后端策略（20261207 BR-3 / BR-5）', () => {
   it('required：扩展未连接时 fail-closed，并给出安装引导；历史标注 extension', async () => {
     const { host } = fakeExtension(false);
@@ -160,21 +179,7 @@ describe('双后端策略（20261207 BR-3 / BR-5）', () => {
   });
 
   it('mirror / history 按会话隔离，右侧浏览器舱不串台', async () => {
-    // 一个能真实接标签页的扩展桥：navigate 建标签、attach / overlay 成功、截图返回自身 tab 标记。
-    let nextTab = 100;
-    const host = {
-      connected: true,
-      onConnectionChange: () => () => undefined,
-      async request(method: string, payload: Record<string, unknown> = {}) {
-        if (method === 'tabs.create') return { id: ++nextTab, url: payload.url, title: `T${nextTab}` };
-        if (method === 'debugger.attach' || method === 'overlay.show') return {};
-        if (method === 'debugger.sendCommand' && payload.command === 'Page.captureScreenshot') {
-          return { data: Buffer.from(`tab-${payload.tabId}`).toString('base64') };
-        }
-        throw new Error(`unexpected extension request ${method}`);
-      },
-    } as unknown as BrowserExtensionHost;
-    const browser = service(host, { store: memoryStore() });
+    const browser = service(leaseHost(), { store: memoryStore() });
 
     await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
     await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's2', toolCallId: 't2' });
@@ -194,5 +199,57 @@ describe('双后端策略（20261207 BR-3 / BR-5）', () => {
     expect(second.tabId).toBe(102);
     expect(first.url).toBe('https://a.example');
     expect(second.url).toBe('https://b.example');
+  });
+
+  it('会话没有租约时镜像不回退到别的会话', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+
+    const none = await browser.mirror('s-other');
+    expect(none.available).toBe(false);
+    expect(none.tabId).toBeUndefined();
+    expect(none.reason).toContain('本会话还没有受控标签页');
+    // 不传会话仍是全局视图（「浏览器活动」页用）。
+    expect((await browser.mirror()).available).toBe(true);
+  });
+
+  it('observe 只能读本会话接管的标签页', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's2', toolCallId: 't2' });
+
+    const mine = await browser.execute({ command: 'observe', kind: 'console', tabId: 101 }, { sessionId: 's1', toolCallId: 't3' });
+    expect(mine.isError).toBeUndefined();
+    expect(mine.content[0]?.text).toContain('obs-101');
+
+    const denied = await browser.execute({ command: 'observe', kind: 'console', tabId: 102 }, { sessionId: 's1', toolCallId: 't4' });
+    expect(denied.isError).toBe(true);
+    expect(denied.content[0]?.text).toContain('另一个会话');
+  });
+
+  it('按会话停止只释放本会话，计数也按会话', async () => {
+    const browser = service(leaseHost(), { store: memoryStore() });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    await browser.execute({ command: 'navigate', url: 'https://b.example' }, { sessionId: 's2', toolCallId: 't2' });
+    expect(browser.status('s1').leasedTabs).toBe(1);
+    expect(browser.status('s2').leasedTabs).toBe(1);
+
+    browser.stopAll('s1');
+    expect(browser.status('s1').leasedTabs).toBe(0);
+    expect(browser.status('s2').leasedTabs).toBe(1);
+    expect(browser.status().leasedTabs).toBe(1);
+    expect((await browser.mirror('s1')).available).toBe(false);
+    expect((await browser.mirror('s2')).available).toBe(true);
+  });
+
+  it('claim 遇到别的会话已接管的标签页时拒绝静默抢占', async () => {
+    const browser = service(leaseHost(), { store: memoryStore(), confirm: async () => true });
+    await browser.execute({ command: 'navigate', url: 'https://a.example' }, { sessionId: 's1', toolCallId: 't1' });
+    // s2 尝试接管 s1 的 101：应被拒，租约仍归 s1。
+    const result = await browser.execute({ command: 'claim', tabId: 101 }, { sessionId: 's2', toolCallId: 't2' });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain('另一个任务');
+    expect((await browser.mirror('s1')).tabId).toBe(101);
+    expect((await browser.mirror('s2')).available).toBe(false);
   });
 });

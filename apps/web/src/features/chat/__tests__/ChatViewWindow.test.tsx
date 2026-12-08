@@ -20,6 +20,7 @@ function transcript(turns: number): ChatMessage[] {
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  sessionStorage.clear();
   act(() => useSessionStore.setState({ sessionId: "long", messages: transcript(100), streaming: false, error: null }));
 });
 
@@ -53,6 +54,46 @@ it("auto-opens the right browser dock the first time the model uses the browser"
   }));
   render(<ThemeProvider><ChatView onSend={vi.fn()} onCancel={vi.fn()} /></ThemeProvider>);
   expect(await screen.findByRole("region", { name: "浏览器" })).toBeInTheDocument();
+});
+
+it("does not reopen the browser dock after the user closes it", async () => {
+  act(() => useSessionStore.setState({
+    sessionId: "browser-closed",
+    streaming: false,
+    error: null,
+    messages: [
+      { id: "u1", role: "user", complete: true, parts: [{ kind: "text", text: "打开研究页面" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        complete: true,
+        parts: [{
+          kind: "tool_call",
+          toolCall: { toolCallId: "b1", title: "ob_browser_use", kind: "ob_browser_use", status: "completed", content: [] },
+        }],
+      },
+    ],
+  }));
+  render(<ThemeProvider><ChatView onSend={vi.fn()} onCancel={vi.fn()} /></ThemeProvider>);
+  await screen.findByRole("region", { name: "浏览器" });
+  fireEvent.click(screen.getByRole("button", { name: "关闭工作台" }));
+  expect(screen.queryByRole("region", { name: "浏览器" })).not.toBeInTheDocument();
+  // 模型继续用浏览器：同一会话已处理过，不应再抢焦点。
+  act(() => useSessionStore.setState({
+    messages: [
+      ...useSessionStore.getState().messages,
+      {
+        id: "a2",
+        role: "assistant",
+        complete: true,
+        parts: [{
+          kind: "tool_call",
+          toolCall: { toolCallId: "b2", title: "ob_browser_use", kind: "ob_browser_use", status: "completed", content: [] },
+        }],
+      },
+    ],
+  }));
+  expect(screen.queryByRole("region", { name: "浏览器" })).not.toBeInTheDocument();
 });
 
 it("starts windowed again for another session and mounts find hits that are not rendered", async () => {
