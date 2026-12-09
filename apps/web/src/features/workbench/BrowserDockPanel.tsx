@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@openbuddy/client";
 import {
   browserUseHistory,
@@ -11,6 +11,7 @@ import {
   type BrowserUseStatus,
 } from "@openbuddy/client/agent-client";
 import { Activity, CircleStop, Copy, ExternalLink, Globe, Monitor, RefreshCw, ShieldCheck, TriangleAlert } from "@/shared/icons/lucide";
+import { useDockPoll } from "./use-dock-poll";
 
 /**
  * 右侧浏览器舱（20261208 BD-1，对标 Codex / Lumos / hope-agent）。
@@ -28,39 +29,29 @@ interface BrowserDockPanelProps {
 
 const POLL_MS = 2500;
 const MAX_STEPS = 40;
-const CLEAN = (e: unknown) => String(e).replace(/^Error:\s*/, "");
 
 export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) {
   const [status, setStatus] = useState<BrowserUseStatus | null>(null);
   const [steps, setSteps] = useState<BrowserHistoryStep[]>([]);
   const [mirror, setMirror] = useState<BrowserMirrorFrame | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [enabling, setEnabling] = useState(false);
   /** 用户在标签切换条里显式选中的受控标签；undefined 表示跟随最近接管的标签。 */
   const [selectedTabId, setSelectedTabId] = useState<number | undefined>(undefined);
-  const alive = useRef(true);
-  const inflight = useRef(false);
-  const gen = useRef(0);
   // 用 ref 读取选中标签，避免 refresh 因 state 变化重建、打断轮询节奏。
   const selectedTabRef = useRef<number | undefined>(undefined);
   // 轮询进行中用户又点了切换：记下来，本轮结束后立即补拉一次，保证「点了就刷新」。
   const queued = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (inflight.current) { queued.current = true; return; } // 截图可能超过轮询间隔，跳过一次，避免请求堆积和乱序覆盖。
-    inflight.current = true;
-    const my = ++gen.current;
-    try {
+  const { refresh, loading, error, unavailable, clean } = useDockPoll({
+    intervalMs: POLL_MS,
+    load: async () => {
       const [nextStatus, nextSteps, nextMirror] = await Promise.all([
         browserUseStatus(sessionId),
         browserUseHistory(sessionId),
         // 没有显式选中时保持原调用形态（旧宿主不认第二个参数也能工作）。
         selectedTabRef.current === undefined ? browserUseMirror(sessionId) : browserUseMirror(sessionId, selectedTabRef.current),
       ]);
-      if (!alive.current || my !== gen.current) return;
       setStatus(nextStatus ?? null);
       // 旧宿主不认 sessionId 参数时会返回全局历史，这里再按会话收一次，避免串台。
       setSteps(Array.isArray(nextSteps) ? nextSteps.filter((step) => step.sessionId === sessionId) : []);
@@ -78,48 +69,14 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
         if (prev?.image && nextMirror.tabId !== undefined && prev.tabId === nextMirror.tabId) return { ...nextMirror, image: prev.image };
         return nextMirror;
       });
-      setError(null);
-      setUnavailable(false);
-    } catch (e) {
-      if (!alive.current) return;
-      // 只有「宿主没提供命令」才是真的非桌面端 / 旧版本；其它错误保留旧数据并提示重试。
-      if (/not_implemented|未提供浏览器命令/i.test(CLEAN(e))) setUnavailable(true);
-      else setError(CLEAN(e));
-    } finally {
-      inflight.current = false;
-      if (alive.current && my === gen.current) setLoading(false);
-      if (queued.current) { queued.current = false; if (alive.current) void refresh(); }
-    }
-  }, [sessionId]);
+    },
+  });
 
   useEffect(() => {
-    alive.current = true;
     // 换会话时丢弃上一会话的标签选择，避免按错误 tabId 取图。
     selectedTabRef.current = undefined;
     setSelectedTabId(undefined);
-    setLoading(true);
-    void refresh();
-    const tick = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    let timer = window.setInterval(tick, POLL_MS);
-    // 页面隐藏时停掉定时器，回到前台立即拉一帧再恢复，避免后台空转和回前台滞后。
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void refresh();
-        if (!timer) timer = window.setInterval(tick, POLL_MS);
-      } else if (timer) {
-        window.clearInterval(timer);
-        timer = 0;
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      alive.current = false;
-      if (timer) window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [refresh]);
+  }, [sessionId]);
 
   const stopSession = async () => {
     setStopping(true);
@@ -128,7 +85,7 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
       onToast?.("已停止本会话的浏览器操作");
       await refresh();
     } catch (e) {
-      onToast?.(`停止失败：${CLEAN(e)}`);
+      onToast?.(`停止失败：${clean(e)}`);
     } finally {
       setStopping(false);
     }
@@ -141,7 +98,7 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
       onToast?.("已启用浏览器操控");
       await refresh();
     } catch (e) {
-      onToast?.(`启用失败：${CLEAN(e)}`);
+      onToast?.(`启用失败：${clean(e)}`);
     } finally {
       setEnabling(false);
     }
@@ -162,7 +119,7 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
     try {
       await invoke("open_url", { url: mirror.url });
     } catch (e) {
-      onToast?.(`打开失败：${CLEAN(e)}`);
+      onToast?.(`打开失败：${clean(e)}`);
     }
   };
 

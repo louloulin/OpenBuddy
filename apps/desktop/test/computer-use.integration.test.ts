@@ -126,7 +126,6 @@ describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () =
     try {
       expect(await first.status()).toMatchObject({ enabled: false, grants: [] });
       await first.setEnabled(true);
-      await first.setGrant("TextEdit", true);
       expect(envelopeOf(await first.execute({ command: "list-apps" }, context)).ok).toBe(true);
     } finally {
       await first.dispose();
@@ -135,10 +134,10 @@ describeNative("电脑操控原生行为（真实 agent-desktop 进程）", () =
     expect(sealed.length).toBe(1);
     expect(sealed[0]!.ended_at).not.toBeNull();
 
-    // A second launch on the same user data keeps the switch and grants, and starts a fresh native session.
+    // A second launch on the same user data keeps the switch and starts a fresh native session.
     const second = run();
     cleanups.push(() => second.dispose());
-    expect(await second.status()).toMatchObject({ enabled: true, grants: ["textedit"] });
+    expect(await second.status()).toMatchObject({ enabled: true, grants: [] });
     await second.execute({ command: "list-apps" }, context);
     const sessions = JSON.parse(native(["session", "list"])).data.sessions as Array<{ ended_at: number | null }>;
     expect(sessions.filter((session) => session.ended_at === null)).toHaveLength(1);

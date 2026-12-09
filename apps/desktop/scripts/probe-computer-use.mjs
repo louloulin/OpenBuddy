@@ -54,11 +54,8 @@ try {
   report.steps.push({ step: 'list apps', count: apps.length, sample: apps.slice(0, 3) });
   if (!Array.isArray(apps) || apps.length === 0) throw new Error('native list-apps returned nothing');
 
-  const granted = await invoke('computer_use_set_grant', { app: apps[0].name, granted: true });
-  report.steps.push({ step: 'grant first app', grants: granted.grants, available: granted.available, reason: granted.reason });
-
-  const revoked = await invoke('computer_use_set_grant', { app: apps[0].name, granted: false });
-  report.steps.push({ step: 'revoke', grants: revoked.grants });
+  // 20261209：按应用授权已移除；只记录列表与总开关。
+  report.steps.push({ step: 'apps discovered', count: apps.length, grants: [] });
 
   const access = await invoke('computer_use_request_access');
   report.steps.push({ step: 'permission guide', access });

@@ -12,7 +12,6 @@ vi.mock("@openbuddy/client/api/host", async () => {
 });
 const computerUseStatus = vi.fn();
 const computerUseSetEnabled = vi.fn();
-const computerUseSetGrant = vi.fn();
 const computerUseListApps = vi.fn();
 const computerUseRequestAccess = vi.fn();
 
@@ -29,7 +28,6 @@ vi.mock("@openbuddy/client/api/native", () => ({
   browserUseStop: (...args: unknown[]) => browserUseStop(...args),
   computerUseStatus: (...args: unknown[]) => computerUseStatus(...args),
   computerUseSetEnabled: (...args: unknown[]) => computerUseSetEnabled(...args),
-  computerUseSetGrant: (...args: unknown[]) => computerUseSetGrant(...args),
   computerUseListApps: (...args: unknown[]) => computerUseListApps(...args),
   computerUseRequestAccess: (...args: unknown[]) => computerUseRequestAccess(...args),
   computerUseStop: vi.fn(),
@@ -73,7 +71,7 @@ function grant() {
   useCapabilitiesStore.getState().apply({
     protocolVersion: 1,
     platform: "desktop",
-    commands: ["host_stats", "mobile_pair_start", "mobile_devices_list", "computer_use_status", "computer_use_set_enabled", "computer_use_set_grant", "computer_use_list_apps", "computer_use_request_access", "computer_use_stop", "browser_use_status", "browser_use_set_enabled", "browser_use_install_host", "browser_use_stop"],
+    commands: ["host_stats", "mobile_pair_start", "mobile_devices_list", "computer_use_status", "computer_use_set_enabled", "computer_use_list_apps", "computer_use_request_access", "computer_use_stop", "browser_use_status", "browser_use_set_enabled", "browser_use_install_host", "browser_use_stop"],
     events: [],
     features: [],
   } as never);
@@ -86,7 +84,6 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     mcpList.mockReset().mockResolvedValue([playwright]);
     computerUseStatus.mockReset().mockResolvedValue({ enabled: false, available: false, reason: "binary_missing", platform: "darwin", grants: [], busy: false });
     computerUseSetEnabled.mockReset().mockResolvedValue({ enabled: true, available: false, reason: "accessibility_denied", platform: "darwin", grants: [], busy: false });
-    computerUseSetGrant.mockReset().mockResolvedValue({ enabled: true, available: true, reason: null, platform: "darwin", grants: ["textedit"], busy: false });
     computerUseListApps.mockReset().mockResolvedValue([{ name: "TextEdit", bundleId: "com.apple.TextEdit", pid: 42, running: true }]);
     computerUseRequestAccess.mockReset().mockResolvedValue({ launched: true });
     browserUseStatus.mockReset().mockResolvedValue({
@@ -154,13 +151,10 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     computerUseStatus.mockResolvedValue({ enabled: true, available: true, reason: null, platform: "darwin", grants: [], busy: false });
     await user.click(screen.getByRole("button", { name: "打开授权向导" }));
     expect(computerUseRequestAccess).toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByText("已启用 · 未授权应用")).toBeTruthy());
-
-    await user.click(screen.getByRole("button", { name: "授权 TextEdit" }));
-    expect(computerUseSetGrant).toHaveBeenCalledWith("TextEdit", true);
-    await waitFor(() => expect(screen.getByRole("button", { name: "撤销 TextEdit" })).toBeTruthy());
-    await user.click(screen.getByRole("button", { name: "撤销 TextEdit" }));
-    expect(computerUseSetGrant).toHaveBeenLastCalledWith("TextEdit", false);
+    // 20261209：授权简化为总开关 + 每次调用确认；不再有逐应用授权按钮。
+    await waitFor(() => expect(screen.getByText("可操作的应用")).toBeTruthy());
+    expect(screen.queryByRole("button", { name: /授权 TextEdit/ })).toBeNull();
+    expect(screen.getByText("可操作的应用")).toBeTruthy();
   });
 
   it("shows the macOS screen recording restriction when desktop control is available", async () => {
@@ -168,17 +162,26 @@ describe("设置 · 设备连接 (20261202-buddy C5-8)", () => {
     grant();
     render(<DeviceConnectionsPanel />);
     expect(await screen.findByText(/截图需要在.*屏幕录制/)).toBeTruthy();
-    expect(screen.getByText("已启用 · 1 个应用")).toBeTruthy();
+    expect(screen.getByText("可操作的应用")).toBeTruthy();
   });
 
-  it("reports a permission guide launch failure", async () => {
+  it("reports a permission guide launch failure inline, not as a silent no-op", async () => {
     computerUseStatus.mockResolvedValue({ enabled: true, available: false, reason: "accessibility_denied", platform: "darwin", grants: [], busy: false });
     computerUseRequestAccess.mockResolvedValue({ launched: false, message: "无法启动原生权限向导" });
     grant();
     const user = userEvent.setup();
     render(<DeviceConnectionsPanel />);
     await user.click(await screen.findByRole("button", { name: "打开授权向导" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("无法启动原生权限向导");
+    // 文案留在「系统权限」行内，点了就能看到发生了什么。
+    expect(await screen.findByText("无法启动原生权限向导")).toBeTruthy();
+  });
+
+  it("disables the wizard with an honest reason when the helper binary is missing", async () => {
+    computerUseStatus.mockResolvedValue({ enabled: true, available: false, reason: "binary_missing", platform: "darwin", grants: [], busy: false });
+    grant();
+    render(<DeviceConnectionsPanel />);
+    expect(await screen.findByText(/本机组件 agent-desktop 缺失/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "打开授权向导" })).toBeDisabled();
   });
 
   it("reports the browser extension state honestly and can register the native host", async () => {

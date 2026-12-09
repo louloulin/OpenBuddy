@@ -117,6 +117,14 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
   const frameTab = new Map<string, number>();
   const sessions = new Map<number, string>();
   const sessionTabs = new Map<string, number>();
+  /**
+   * 子 frame / worker 的 CDP session → 所属标签页（20261209 BD-4）。
+   *
+   * `Target.setAutoAttach` 把 OOPIF（跨进程 iframe）与 worker 挂成独立 session；
+   * 它们的 console / network 事件带着自己的 sessionId，查不到标签页就会被记成
+   * `tabId: undefined`，按会话读取时丢失。这里维持映射，并在 detach 时清理。
+   */
+  const childSessions = new Map<string, number>();
   const attaches = new Map<number, Promise<string>>();
   const observe = new ObserveBuffers(options.observeCapacity);
   const downloadInfo = new Map<string, DownloadBeginInfo>();
@@ -129,11 +137,53 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
     offs.push(cdp.on(method, handler));
   };
 
+  /** 把 CDP session 还原成模型可见的标签页编号：主文档会话在前，子 frame 会话在后。 */
+  const tabForSession = (sessionId?: string): number | undefined => {
+    if (!sessionId) return undefined;
+    return sessionTabs.get(sessionId) ?? childSessions.get(sessionId);
+  };
+
+  /** 子 session 建立后即可采集事件；失败（受限页面 / 已销毁）不阻断浏览。 */
+  const enableChildSession = (childSession: string) => {
+    void Promise.allSettled([
+      cdp.send('Runtime.enable', {}, childSession),
+      cdp.send('Network.enable', {}, childSession),
+      cdp.send('Page.enable', {}, childSession),
+      // 嵌套 OOPIF：在子 session 上继续扁平自动附加，深层的 console / network 也能落进同一标签页。
+      cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, childSession),
+    ]);
+  };
+
+  // `Target.setAutoAttach(flatten)` 把 OOPIF / worker 挂成独立 session；这里登记归属，
+  // 让它们的 console / pageErrors / network 按标签页归位，而不是丢掉 tabId。
+  track('Target.attachedToTarget', (params, parentSession) => {
+    const record = isRecord(params) ? params : {};
+    const childSession = stringField(record.sessionId);
+    if (!childSession || childSession === parentSession) return;
+    const tabId = tabForSession(parentSession);
+    if (tabId === undefined) return;
+    childSessions.set(childSession, tabId);
+    enableChildSession(childSession);
+  });
+  track('Target.detachedFromTarget', (params, parentSession) => {
+    const record = isRecord(params) ? params : {};
+    const childSession = stringField(record.sessionId);
+    if (childSession) childSessions.delete(childSession);
+    // 主会话被关闭（用户关掉标签页 / 页面崩溃）时，清掉它的映射与子会话，避免后续事件误归属。
+    const tabId = parentSession ? sessionTabs.get(parentSession) : undefined;
+    if (tabId !== undefined) {
+      sessions.delete(tabId);
+      sessionTabs.delete(parentSession!);
+      frameRegs.delete(tabId);
+      for (const [session, owner] of childSessions) if (owner === tabId) childSessions.delete(session);
+    }
+  });
+
   track('Runtime.consoleAPICalled', (params, sessionId) => {
     const mapped = mapConsoleEvent(params);
     observe.push('console', {
       at: now(),
-      tabId: sessionId ? sessionTabs.get(sessionId) : undefined,
+      tabId: tabForSession(sessionId),
       ...mapped,
     });
   });
@@ -141,7 +191,7 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
     const mapped = mapExceptionEvent(params);
     observe.push('pageErrors', {
       at: now(),
-      tabId: sessionId ? sessionTabs.get(sessionId) : undefined,
+      tabId: tabForSession(sessionId),
       ...mapped,
     });
   });
@@ -149,7 +199,7 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
     const mapped = mapNetworkResponse(params);
     observe.push('network', {
       at: now(),
-      tabId: sessionId ? sessionTabs.get(sessionId) : undefined,
+      tabId: tabForSession(sessionId),
       ...mapped,
     });
   });
@@ -228,6 +278,8 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
         cdp.send('Runtime.enable', {}, sessionId),
         cdp.send('Network.enable', {}, sessionId),
         cdp.send('Page.enable', {}, sessionId),
+        // 子 frame（OOPIF / worker）即使从 own session 也能自动附加，事件才能进观察通道。
+        cdp.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, sessionId),
       ]);
       return sessionId;
     })().finally(() => attaches.delete(tabId));
@@ -239,6 +291,8 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
     const sessionId = sessions.get(tabId);
     sessions.delete(tabId);
     frameRegs.delete(tabId);
+    // 标签页被释放时同时清掉子 session 归属，避免后续事件挂到已释放的标签页上。
+    for (const [child, owner] of childSessions) if (owner === tabId) childSessions.delete(child);
     if (!sessionId) return false;
     sessionTabs.delete(sessionId);
     try {
@@ -454,6 +508,7 @@ export function createManagedBrowserHost(options: ManagedBrowserHostOptions): Ma
       }
       sessions.clear();
       sessionTabs.clear();
+      childSessions.clear();
       attaches.clear();
       frameRegs.clear();
       frameTab.clear();

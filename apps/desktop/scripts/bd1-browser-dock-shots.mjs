@@ -67,7 +67,7 @@ const fixtureUrl = `http://127.0.0.1:${fixture.address().port}/`;
  * DeepSeek（默认 auto/deepseek-v4.1-flash），不再起假模型。其余断言不变。
  */
 const realModel = process.env.OPENBUDDY_REAL_MODEL === '1' || process.env.OPENBUDDY_MAGPIE === '1';
-const REAL_MODEL_ID = process.env.OPENBUDDY_MAGPIE_MODEL ?? 'auto/deepseek-v4.1-flash';
+const REAL_MODEL_ID = process.env.OPENBUDDY_MAGPIE_MODEL ?? 'mwx/group/deepseek-v4.1-flash-1017';
 const REAL_BASE_URL = process.env.OPENBUDDY_MAGPIE_BASE_URL ?? 'http://127.0.0.1:3425/v1';
 
 function textOf(content) {

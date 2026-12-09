@@ -63,7 +63,7 @@ describe("ComputerDockPanel（右侧电脑舱）", () => {
     expect(screen.getByText(/最近一次截图 · Safari/)).toBeInTheDocument();
     expect(screen.getByText("只读")).toBeInTheDocument();
     expect(screen.getByText("不做实时截图，避免每次轮询触发原生确认。")).toBeInTheDocument();
-    expect(screen.getByText("已授权 1 个应用")).toBeInTheDocument();
+    expect(screen.getByText("每次操作需本机确认")).toBeInTheDocument();
     expect(status).toHaveBeenCalled();
     expect(history).toHaveBeenCalledWith("s1");
   });
@@ -88,13 +88,14 @@ describe("ComputerDockPanel（右侧电脑舱）", () => {
     await waitFor(() => expect(stop).toHaveBeenCalled());
   });
 
-  it("未授权应用时给出授权引导", async () => {
+  it("就绪时说明每次操作需本机确认（不再要求逐应用授权）", async () => {
     status.mockResolvedValue({ ...ready, grants: [] });
     render(<ComputerDockPanel sessionId="s1" />);
 
-    expect(await screen.findByText("待授权应用")).toBeInTheDocument();
-    expect(await screen.findByText("还没有授权的应用")).toBeInTheDocument();
-    expect(screen.getByText(/设置 → 设备连接/)).toBeInTheDocument();
+    expect(await screen.findByText("就绪")).toBeInTheDocument();
+    expect(screen.getByText("每次操作需本机确认")).toBeInTheDocument();
+    expect(screen.queryByText("待授权应用")).toBeNull();
+    expect(screen.queryByText("还没有授权的应用")).toBeNull();
   });
 
   it("有历史但没有截图时，舞台说明最近一次操作而不是「等待模型」", async () => {

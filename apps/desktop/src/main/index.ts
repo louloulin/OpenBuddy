@@ -282,6 +282,18 @@ app.whenReady().then(async () => {
     bridge: createAgentDesktopBridge({ stateRoot: join(app.getPath('userData'), 'agent-desktop'), resolveBinary: resolveComputerUseBinary }),
     store: createComputerUseStore(computerUseStatePath(app.getPath('userData'))),
     resolveBinary: resolveComputerUseBinary,
+    openSystemSettings: async () => {
+      // 原生向导不可用时的兜底：打开系统隐私设置（macOS 辅助功能面板；其它平台给通用入口）。
+      if (process.platform === 'darwin') {
+        await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+        return;
+      }
+      if (process.platform === 'win32') {
+        await shell.openExternal('ms-settings:privacy');
+        return;
+      }
+      throw new Error('unsupported_platform');
+    },
     confirm: async (title, detail) => {
       const options = { type: 'warning' as const, title, message: title, detail, buttons: ['取消', '允许本次'], defaultId: 0, cancelId: 0 };
       const parent = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;

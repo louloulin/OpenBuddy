@@ -47,17 +47,12 @@ describe('desktop computer use service', () => {
     expect(bridge.execute).not.toHaveBeenCalled();
   });
 
-  it('needs an explicit, granted target before it asks for confirmation', async () => {
+  it('needs an explicit target but no per-app grant before it asks for confirmation', async () => {
     const { service, bridge, confirm } = fixture();
     await service.setEnabled(true);
     const untargeted = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, context);
     expect(errorCode(untargeted)).toBe('INVALID_ARGS');
-    const ungranted = await observe(service);
-    expect(errorCode(ungranted)).toBe('POLICY_DENIED');
-    expect(confirm).not.toHaveBeenCalled();
-    expect(bridge.execute).not.toHaveBeenCalled();
-
-    await service.setGrant('textedit', true);
+    // 20261209：按应用授权已移除；显式目标直接进入本机确认。
     const observed = await observe(service);
     expect(observed.isError).toBeUndefined();
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -67,8 +62,7 @@ describe('desktop computer use service', () => {
   it('requires a target for waits that observe the UI, but allows a pure sleep', async () => {
     const { service, bridge } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
-    // Observing text, menus or elements without a target would reveal UI from an ungranted app.
+    // Observing text, menus or elements without a target would reveal UI from an unstated app.
     for (const args of [['--text', 'secret'], ['--menu'], ['--element', '@s0000000:e1']]) {
       expect(errorCode(await service.execute({ command: 'wait', args }, context))).toBe('INVALID_ARGS');
     }
@@ -76,52 +70,38 @@ describe('desktop computer use service', () => {
     expect(errorCode(batch)).toBe('INVALID_ARGS');
     expect(bridge.execute).not.toHaveBeenCalled();
 
-    // A pure sleep needs no target; an observing wait with --app goes through the grant check.
+    // A pure sleep needs no target; an observing wait with --app goes through confirmation.
     expect((await service.execute({ command: 'wait', args: ['50'] }, context)).isError).toBeUndefined();
     expect((await service.execute({ command: 'wait', args: ['--app', 'TextEdit', '--text', 'hello'] }, context)).isError).toBeUndefined();
     expect(bridge.execute).toHaveBeenCalledTimes(2);
   });
 
-  it('binds a ref to the app of its snapshot and stops when that grant is revoked', async () => {
-    const { service, bridge, confirm } = fixture();
+  it('binds a ref to its snapshot and forgets it when the session ends', async () => {
+    const { service, bridge } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
     await observe(service);
-    confirm.mockClear();
     const acted = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, context);
     expect(acted.isError).toBeUndefined();
     expect(bridge.execute).toHaveBeenLastCalledWith({ command: 'click', args: ['@s8f3k2p9:e8'] }, 'session-a', expect.any(AbortSignal));
 
-    // Revoking ends the native session, so its snapshot refs are forgotten before the grant check.
-    await service.setGrant('TextEdit', false);
-    const revoked = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, context);
-    expect(errorCode(revoked)).toBe('INVALID_ARGS');
+    // Ending the session drops its snapshot refs.
+    await service.endSession('session-a');
+    const stale = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, context);
+    expect(errorCode(stale)).toBe('INVALID_ARGS');
     const foreign = await service.execute({ command: 'click', args: ['@s0000000:e1'] }, context);
     expect(errorCode(foreign)).toBe('INVALID_ARGS');
-    expect(bridge.execute).toHaveBeenCalledTimes(2);
 
     // A ref observed in one OpenBuddy session is not addressable from another.
-    await service.setGrant('TextEdit', true);
     await observe(service);
     const otherSession = await service.execute({ command: 'click', args: ['@s8f3k2p9:e8'] }, { sessionId: 'session-b', toolCallId: 'call-2' });
     expect(errorCode(otherSession)).toBe('INVALID_ARGS');
-    expect(bridge.execute).toHaveBeenCalledTimes(3);
   });
 
-  it('releases native sessions when disabled or when the app grant is revoked', async () => {
+  it('releases native sessions when disabled', async () => {
     const { service, bridge } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
     await observe(service);
     expect(bridge.endSession).not.toHaveBeenCalled();
-
-    // Revoking the app that produced the snapshot also ends its native session and forgets refs.
-    await service.setGrant('TextEdit', false);
-    expect(bridge.endSession).toHaveBeenCalledWith('session-a');
-    expect(errorCode(await service.execute({ command: 'get', args: ['@s8f3k2p9:e8', '--property', 'role'] }, context))).toBe('INVALID_ARGS');
-
-    await service.setGrant('TextEdit', true);
-    await observe(service);
     vi.mocked(bridge.endSession).mockClear();
     await service.setEnabled(false);
     expect(bridge.endSession).toHaveBeenCalledWith('session-a');
@@ -134,7 +114,7 @@ describe('desktop computer use service', () => {
         : text(snapshotEnvelope(input.command))),
     });
     await service.setEnabled(true);
-    await service.setGrant('textedit', true);
+    // 20261209：按应用授权已移除，无需预授权。
 
     // Before listing, a window id is unknown and the host refuses it without dispatching.
     expect(errorCode(await service.execute({ command: 'snapshot', args: ['--window-id', 'w-1'] }, context))).toBe('INVALID_ARGS');
@@ -157,7 +137,7 @@ describe('desktop computer use service', () => {
         : text({ ok: true, command: input.command, data: {} })),
     });
     await service.setEnabled(true);
-    await service.setGrant('textedit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     expect((await service.execute({ command: 'find', args: ['--app', 'TextEdit', '--role', 'textfield', '--first'] }, context)).isError).toBeUndefined();
     const got = await service.execute({ command: 'get', args: ['@sFind1:e1', '--property', 'role'] }, context);
     expect(got.isError).toBeUndefined();
@@ -167,7 +147,7 @@ describe('desktop computer use service', () => {
   it('resolves a batch ref alias to its snapshot target and dispatches the native field', async () => {
     const { service, bridge } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('textedit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     await observe(service); // remembers snapshot s8f3k2p9 for TextEdit
     const result = await service.execute({ command: 'batch', args: [JSON.stringify([{ command: 'click', args: { ref: '@s8f3k2p9:e8' } }])] }, context);
     expect(result.isError).toBeUndefined();
@@ -178,7 +158,7 @@ describe('desktop computer use service', () => {
   it('rejects bare refs, malformed input and declined confirmations without dispatching', async () => {
     const { service, bridge, confirm } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     for (const input of [{ command: 'click', args: ['e8'] }, { command: 'session', args: [] }, { command: 'snapshot', args: ['--session', 'x'] }, { command: 'snapshot', args: ['--app', 'TextEdit'], headed: true }]) {
       expect(errorCode(await service.execute(input, context))).toBe('INVALID_ARGS');
     }
@@ -200,7 +180,7 @@ describe('desktop computer use service', () => {
       }),
     });
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     const first = observe(service);
     await vi.waitFor(() => expect(bridge.execute).toHaveBeenCalledTimes(1));
     const second = await observe(service);
@@ -211,17 +191,17 @@ describe('desktop computer use service', () => {
     release();
   });
 
-  it.each(['stop', 'disable', 'revoke', 'end-session'] as const)('does not dispatch after %s during local confirmation', async (action) => {
+  it.each(['stop', 'disable', 'end-session'] as const)('does not dispatch after %s during local confirmation', async (action) => {
     const { service, bridge, confirm } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     let approve!: (approved: boolean) => void;
     confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { approve = resolve; }));
     const pending = observe(service);
     expect(confirm).toHaveBeenCalledTimes(1);
     if (action === 'stop') service.stop();
     if (action === 'disable') await service.setEnabled(false);
-    if (action === 'revoke') await service.setGrant('TextEdit', false);
+    // 20261209：按应用授权已移除，无需预授权。
     if (action === 'end-session') await service.endSession(context.sessionId);
     approve(true);
     expect(errorCode(await pending)).toBe('POLICY_DENIED');
@@ -231,7 +211,7 @@ describe('desktop computer use service', () => {
   it('keeps a second call out while the first is awaiting confirmation', async () => {
     const { service, bridge, confirm } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     let approve!: (approved: boolean) => void;
     confirm.mockReturnValueOnce(new Promise<boolean>((resolve) => { approve = resolve; }));
     const first = observe(service);
@@ -249,10 +229,10 @@ describe('desktop computer use service', () => {
     });
     expect(await service.status()).toMatchObject({ enabled: false, available: false, reason: 'accessibility_denied', grants: [] });
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
-    expect(state).toEqual({ enabled: true, grants: ['textedit'] });
+    // 20261209：按应用授权已移除，无需预授权。
+    expect(state).toEqual({ enabled: true, grants: [] });
     expect(await service.listApps()).toEqual([{ name: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 42, running: true }]);
-    expect(await service.status()).toMatchObject({ enabled: true, grants: ['textedit'] });
+    expect(await service.status()).toMatchObject({ enabled: true, grants: [] });
   });
 
   it('records a successful action in the session timeline', async () => {
@@ -269,7 +249,7 @@ describe('desktop computer use service', () => {
   it('records a declined confirmation as a failed step', async () => {
     const { service, confirm } = fixture();
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     confirm.mockResolvedValueOnce(false);
     const result = await observe(service);
     expect(errorCode(result)).toBe('POLICY_DENIED');
@@ -315,7 +295,7 @@ describe('desktop computer use service', () => {
       }),
     });
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     const run = observe(service);
     for (let i = 0; i < 200 && !(await service.status('session-a')).busy; i++) await new Promise((r) => setTimeout(r, 2));
     expect((await service.status('session-a')).busy).toBe(true);
@@ -338,7 +318,7 @@ describe('desktop computer use service', () => {
       execute: vi.fn(async (input: ComputerUseInput) => { await gate; return text(snapshotEnvelope(input.command)); }),
     });
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     const run = observe(service);
     for (let i = 0; i < 200 && !(await service.status('session-a')).busy; i++) await new Promise((r) => setTimeout(r, 2));
     await service.endSession('session-a');
@@ -356,7 +336,7 @@ describe('desktop computer use service', () => {
     });
     const { service, bridge } = fixture({ execute: vi.fn(async () => png(32)) });
     await service.setEnabled(true);
-    await service.setGrant('TextEdit', true);
+    // 20261209：按应用授权已移除，无需预授权。
     await service.execute({ command: 'screenshot', args: ['--app', 'TextEdit'] }, context);
     await service.execute({ command: 'screenshot', args: ['--app', 'TextEdit'] }, context);
     let steps = service.history('session-a');

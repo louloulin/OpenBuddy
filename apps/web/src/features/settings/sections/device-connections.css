@@ -24,6 +24,14 @@
   gap: var(--ob-space-2, 6px);
 }
 
+/* 「可操作的应用」只读 chips（20261209 简化授权后）：展示当前运行的应用，不再逐个授权。 */
+.device-connections__app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ob-space-2, 6px);
+  padding: 0 2px var(--ob-space-2, 6px);
+}
+
 /* 站点授权 (20261206 BR-7): 白名单列表与添加行。 */
 .device-connections__sites {
   display: flex;

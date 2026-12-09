@@ -133,10 +133,6 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   if (command === 'computer_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   if (command === 'browser_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   if (command === 'browser_use_mirror' || command === 'browser_use_history' || command === 'browser_use_stop' || command === 'browser_use_status' || command === 'computer_use_history' || command === 'computer_use_status' || command === 'computer_use_stop') { string('sessionId', 256, true); if (command.startsWith('browser_use_') && payload.tabId !== undefined && (!Number.isInteger(payload.tabId) || (payload.tabId as number) < 0)) throw new Error('invalid_payload: tabId'); } // 右侧浏览器 / 电脑舱按会话读取、停止
-  if (command === 'computer_use_set_grant') {
-    if (typeof payload.app !== 'string' || payload.app.length === 0 || payload.app.length > 200) throw new Error('invalid_payload: app');
-    if (typeof payload.granted !== 'boolean') throw new Error('invalid_payload: granted');
-  }
   // 窗口与唤起 (W7).
   if (command === 'window_open_session') string('sessionId', 256);
   if (command === 'window_open_artifact') { string('sessionId', 256); string('path', 4096); }

@@ -89,7 +89,7 @@ export interface ComputerUseStatus {
   message?: string;
   platform: string;
   screenRecordingDenied?: boolean;
-  /** 已授权应用的规范化名称。 */
+  /** @deprecated 按应用授权已移除（20261209），始终为空数组；保留字段兼容旧客户端。 */
   grants: string[];
   busy: boolean;
 }
@@ -98,7 +98,6 @@ export interface ComputerUseApp { name: string; bundleId: string; pid: number; r
 export const computerUseStatus = (sessionId?: string) =>
   invoke<ComputerUseStatus>("computer_use_status", sessionId ? { sessionId } : {});
 export const computerUseSetEnabled = (enabled: boolean) => invoke<ComputerUseStatus>("computer_use_set_enabled", { enabled });
-export const computerUseSetGrant = (app: string, granted: boolean) => invoke<ComputerUseStatus>("computer_use_set_grant", { app, granted });
 export const computerUseListApps = () => invoke<ComputerUseApp[]>("computer_use_list_apps");
 export const computerUseRequestAccess = () => invoke<{ launched: boolean; message?: string }>("computer_use_request_access");
 export const computerUseStop = (sessionId?: string) =>

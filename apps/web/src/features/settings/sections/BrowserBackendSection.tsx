@@ -206,7 +206,9 @@ export function BrowserBackendSection() {
             ? "正在读取扩展状态…"
             : extension?.available
               ? "扩展已连接，策略允许时优先走它（使用你的登录态）。"
-              : extension?.reason ?? "扩展未连接；扩展不可用时按下面的策略处理。"
+              : extension?.available === false
+                ? "扩展未连接。请确认 Chrome 正在运行、已加载 OpenBuddy 扩展，并在「设备连接」登记本机宿主。"
+                : "扩展未连接；扩展不可用时按下面的策略处理。"
         }
         control={
           <div className="device-connections__computer-actions">

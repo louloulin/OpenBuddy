@@ -51,16 +51,16 @@ async function withPackagedApp(path, run) {
 }
 
 try {
-  const upgradeGrant = 'com.apple.finder';
   let previousVersion;
   if (previousApp) {
     await withPackagedApp(previousApp, async (invoke, version) => {
       previousVersion = version;
       const before = await invoke('computer_use_status');
-      if (before.enabled !== false || before.grants.length !== 0) throw new Error('expected a fresh profile');
+      if (before.enabled !== false) throw new Error('expected a fresh profile');
+      // 20261209：授权简化为总开关；升级探针只验证开关能跨版本保留。
       await invoke('computer_use_set_enabled', { enabled: true });
-      const seeded = await invoke('computer_use_set_grant', { app: upgradeGrant, granted: true });
-      if (!seeded.enabled || !seeded.grants.includes(upgradeGrant)) throw new Error('failed to save settings in the previous app');
+      const seeded = await invoke('computer_use_status');
+      if (!seeded.enabled) throw new Error('failed to save settings in the previous app');
     });
   }
 
@@ -69,9 +69,8 @@ try {
     report.steps.push({ step: 'initial packaged status', status: before });
     if (previousApp) {
       if (version === previousVersion) throw new Error('upgrade probe requires two distinct app versions');
-      if (!before.enabled || !before.grants.includes(upgradeGrant)) throw new Error('the upgrade lost computer use settings');
+      if (!before.enabled) throw new Error('the upgrade lost computer use settings');
       report.steps.push({ step: 'upgrade preserved settings', from: previousVersion, to: version });
-      await invoke('computer_use_set_grant', { app: upgradeGrant, granted: false });
     } else if (before.enabled !== false) {
       throw new Error('computer use must start disabled');
     }
@@ -85,14 +84,7 @@ try {
     report.steps.push({ step: 'list apps', count: apps.length });
     if (!apps.length) throw new Error('the packaged helper listed no applications');
 
-    const targetApp = apps[0].name;
-    const granted = await invoke('computer_use_set_grant', { app: targetApp, granted: true });
-    report.steps.push({ step: 'grant first app', grants: granted.grants });
-    if (!granted.grants.includes(targetApp.trim().toLowerCase())) throw new Error('granting app access failed');
-
-    const revoked = await invoke('computer_use_set_grant', { app: targetApp, granted: false });
-    report.steps.push({ step: 'revoke first app', grants: revoked.grants });
-    if (revoked.grants.length !== 0) throw new Error('revoking app access failed');
+    report.steps.push({ step: 'apps discovered', count: apps.length });
 
     const stopped = await invoke('computer_use_stop');
     report.steps.push({ step: 'stop', ...stopped });

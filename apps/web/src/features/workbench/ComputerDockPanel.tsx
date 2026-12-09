@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   computerUseHistory,
   computerUseSetEnabled,
@@ -8,6 +8,7 @@ import {
 } from "@openbuddy/client/agent-client";
 import type { ComputerHistoryStep } from "@openbuddy/protocol/computer-use";
 import { Activity, CircleStop, Monitor, RefreshCw, ShieldCheck, TriangleAlert } from "@/shared/icons/lucide";
+import { useDockPoll } from "./use-dock-poll";
 
 /**
  * 右侧电脑舱（20261208 BD-3，与浏览器舱同构）。
@@ -23,7 +24,6 @@ interface ComputerDockPanelProps {
 
 const POLL_MS = 2500;
 const MAX_STEPS = 40;
-const CLEAN = (e: unknown) => String(e).replace(/^Error:\s*/, "");
 /** 宿主返回的是稳定错误码；面向用户翻成可执行的中文，未知码原样透出便于排障。 */
 const REASON_TEXT: Record<string, string> = {
   binary_missing: "本机没有找到随包的电脑操控组件，请安装完整桌面端（或重新运行安装包）。",
@@ -36,77 +36,30 @@ const reasonText = (reason?: string | null, fallback?: string) =>
 export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps) {
   const [status, setStatus] = useState<ComputerUseStatus | null>(null);
   const [steps, setSteps] = useState<ComputerHistoryStep[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [enabling, setEnabling] = useState(false);
-  const alive = useRef(true);
-  const inflight = useRef(false);
-  const gen = useRef(0);
-  const queued = useRef(false);
 
-  const refresh = useCallback(async () => {
-    if (inflight.current) { queued.current = true; return; }
-    inflight.current = true;
-    const my = ++gen.current;
-    try {
+  const { refresh, loading, error, unavailable, clean } = useDockPoll({
+    intervalMs: POLL_MS,
+    load: async () => {
       const [nextStatus, nextHistory] = await Promise.all([
         computerUseStatus(sessionId),
         computerUseHistory(sessionId),
       ]);
-      if (!alive.current || my !== gen.current) return;
       setStatus(nextStatus ?? null);
       // 旧宿主不认 sessionId 参数时会返回全局历史，这里再按会话收一次，避免串台。
       setSteps(Array.isArray(nextHistory) ? nextHistory.filter((step) => step.sessionId === sessionId) : []);
-      setError(null);
-      setUnavailable(false);
-    } catch (e) {
-      if (!alive.current) return;
-      // 只有「宿主没提供命令」才是真的非桌面端 / 旧版本；其它错误保留旧数据并提示重试。
-      if (/not_implemented/i.test(CLEAN(e))) setUnavailable(true);
-      else setError(CLEAN(e));
-    } finally {
-      inflight.current = false;
-      if (alive.current && my === gen.current) setLoading(false);
-      if (queued.current) { queued.current = false; if (alive.current) void refresh(); }
-    }
-  }, [sessionId]);
-
-  useEffect(() => {
-    alive.current = true;
-    setLoading(true);
-    void refresh();
-    const tick = () => {
-      if (document.visibilityState === "visible") void refresh();
-    };
-    let timer = window.setInterval(tick, POLL_MS);
-    // 页面隐藏时停掉定时器，回到前台立即拉一帧再恢复，避免后台空转和回前台滞后。
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void refresh();
-        if (!timer) timer = window.setInterval(tick, POLL_MS);
-      } else if (timer) {
-        window.clearInterval(timer);
-        timer = 0;
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      alive.current = false;
-      if (timer) window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [refresh]);
+    },
+  });
 
   const stopAll = async () => {
     setStopping(true);
     try {
       await computerUseStop(sessionId);
-      onToast?.("已停止电脑操作");
+      onToast?.("已停止本会话的电脑操作");
       await refresh();
     } catch (e) {
-      onToast?.(`停止失败：${CLEAN(e)}`);
+      onToast?.(`停止失败：${clean(e)}`);
     } finally {
       setStopping(false);
     }
@@ -119,7 +72,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
       onToast?.("已启用电脑操控");
       await refresh();
     } catch (e) {
-      onToast?.(`启用失败：${CLEAN(e)}`);
+      onToast?.(`启用失败：${clean(e)}`);
     } finally {
       setEnabling(false);
     }
@@ -139,7 +92,6 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
 
   const enabled = status?.enabled !== false;
   const available = status?.available === true;
-  const granted = status?.grants?.length ?? 0;
   const busy = status?.busy === true;
   const pill = !status
     ? "读取中"
@@ -149,11 +101,9 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
         ? "需要屏幕录制权限"
         : status.busy
           ? "运行中"
-          : status.available && granted === 0
-            ? "待授权应用"
-            : status.available
-              ? "就绪"
-              : "不可用";
+          : status.available
+            ? "就绪"
+            : "不可用";
   const failures = steps.filter((step) => !step.ok).length;
   const shown = steps.slice(0, MAX_STEPS);
   // 「最近一次截图」取全量历史里 at 最新的一条，而不是只看截断后的时间线。
@@ -169,9 +119,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
     ? "电脑操控已停用"
     : !available
       ? "电脑操控不可用"
-      : granted === 0
-        ? "还没有授权的应用"
-        : steps.length > 0
+      : steps.length > 0
           ? latest?.imageOmitted === true
             ? "最近一次截图未附带图像"
             : "最近一次操作没有截图"
@@ -180,9 +128,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
     ? "右侧舱已就绪，开启后模型才能操作应用。"
     : !available
       ? reasonText(status?.reason, status?.message)
-      : granted === 0
-        ? "在「设置 → 设备连接」授权要操作的应用后，模型才能使用电脑操控。"
-        : steps.length > 0
+      : steps.length > 0
           ? latest?.imageOmitted === true
             ? "截图成功但图像过大，已从时间线省略；可重新截图或直接在应用中查看。"
             : latest?.ok
@@ -197,7 +143,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
           <ShieldCheck size={12} strokeWidth={1.8} />
           {pill}
         </span>
-        <span className="dock__meta">已授权 {granted} 个应用</span>
+        <span className="dock__meta">每次操作需本机确认</span>
         <span className="dock__spacer" />
         <button type="button" className="dock__icon-btn" onClick={() => void refresh()} aria-label="刷新电脑视图" data-tip="刷新">
           <RefreshCw size={14} strokeWidth={1.8} />

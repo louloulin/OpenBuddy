@@ -23,7 +23,6 @@ export function computerUseCommands(native: NativeContext): CommandHandlers {
       await native.options.reloadSessions?.();
       return status;
     },
-    computer_use_set_grant: (payload) => service().setGrant(String(payload.app), Boolean(payload.granted)),
     computer_use_list_apps: () => service().listApps(),
     computer_use_history: (payload) =>
       service().history(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),

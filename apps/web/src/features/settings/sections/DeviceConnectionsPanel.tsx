@@ -21,7 +21,6 @@ import {
   computerUseListApps,
   computerUseRequestAccess,
   computerUseSetEnabled,
-  computerUseSetGrant,
   computerUseStatus,
   computerUseStop,
   mobileDevicesList,
@@ -73,13 +72,13 @@ export function computerUseBadge(status: ComputerUseStatus | null): { label: str
   if (!status) return { label: "不可用", tone: "default" };
   if (!status.enabled) return { label: "未启用", tone: "default" };
   if (!status.available) return { label: "需要系统权限", tone: "warning" };
-  return { label: status.grants.length ? `已启用 · ${status.grants.length} 个应用` : "已启用 · 未授权应用", tone: status.grants.length ? "success" : "warning" };
+  return { label: "已启用", tone: "success" };
 }
 
 /** 为什么原生运行时还不可用；文案只指向用户能做的下一步。 */
 export function computerUseReason(status: ComputerUseStatus | null): string {
-  if (!status || !status.enabled) return "默认关闭。开启后可以授权本机应用，由 AI 读界面并执行点击、输入；每次调用都在这台电脑上确认，界面内容会发送给当前模型。";
-  if (status.available) return status.grants.length ? "已授权的应用可以被观察和操作；每次调用仍需在本机确认。" : "运行时已就绪。再授权至少一个应用后才能操作。";
+  if (!status || !status.enabled) return "默认关闭。开启后 AI 可以读本机应用界面并执行点击、输入；每次调用都在这台电脑上确认，界面内容会发送给当前模型。";
+  if (status.available) return "运行时已就绪。模型每次操作应用前都会在这台电脑上弹确认，可随时停止。";
   switch (status.reason) {
     case "binary_missing":
       return "没有找到本机组件 agent-desktop。请重新安装应用，或在开发环境先构建原生组件。";
@@ -124,6 +123,8 @@ export function DeviceConnectionsPanel() {
   const [computer, setComputer] = useState<ComputerUseStatus | null>(null);
   const [computerApps, setComputerApps] = useState<ComputerUseApp[]>([]);
   const [computerBusy, setComputerBusy] = useState(false);
+  /** 「打开授权向导」的结果回执：点完必须看到发生了什么，而不是静默。 */
+  const [computerNotice, setComputerNotice] = useState<string | null>(null);
   const [browserUse, setBrowserUse] = useState<BrowserUseStatus | null>(null);
   const [browserGuard, setBrowserGuard] = useState<BrowserGuardState | null>(null);
   const [siteInput, setSiteInput] = useState("");
@@ -218,8 +219,7 @@ export function DeviceConnectionsPanel() {
   const phones = activeDevices(mobile);
   const computerTone = computerUseBadge(computer);
   const browserUseTone = browserUseBadge(browserUse);
-  const grantedApps = new Set(computer?.grants ?? []);
-  const visibleApps = computerApps.filter((app) => app.running || grantedApps.has(app.name.trim().toLowerCase()));
+  const visibleApps = computerApps.filter((app) => app.running);
 
   return (
     <SectionShell
@@ -464,25 +464,40 @@ export function DeviceConnectionsPanel() {
               <>
                 <SettingRow
                   title="系统权限"
-                  desc={computer.screenRecordingDenied
-                    ? "截图需要在「系统设置 › 隐私与安全性 › 屏幕录制」中允许 OpenBuddy。"
-                    : "辅助功能与屏幕录制由操作系统管理。"}
+                  desc={
+                    computerNotice ??
+                    (computer.screenRecordingDenied
+                      ? "截图需要在「系统设置 › 隐私与安全性 › 屏幕录制」中允许 OpenBuddy。"
+                      : computer.available === false && computer.reason === "binary_missing"
+                        ? "本机组件 agent-desktop 缺失，授权向导无法启动；请先安装完整桌面端。"
+                        : "辅助功能与屏幕录制由操作系统管理。")
+                  }
                   control={
-                    <Button size="sm" loading={computerBusy} onClick={() => void runComputer(async () => {
-                      const result = await computerUseRequestAccess();
-                      if (!result.launched) throw new Error(result.message || "无法打开系统授权向导。");
-                      return computerUseStatus();
-                    })}>
+                    <Button
+                      size="sm"
+                      loading={computerBusy}
+                      disabled={computer.available === false && computer.reason === "binary_missing"}
+                      onClick={() => void runComputer(async () => {
+                        const result = await computerUseRequestAccess();
+                        if (!result.launched) {
+                          // 不抛错：把真实原因留在行内，用户能读、能照做；抛错只会滚到顶部。
+                          setComputerNotice(result.message || "无法打开系统授权向导，请手动前往系统设置允许 OpenBuddy。");
+                          return computerUseStatus();
+                        }
+                        setComputerNotice("已打开系统授权向导；允许后回到这里点「刷新」。");
+                        return computerUseStatus();
+                      })}
+                    >
                       打开授权向导
                     </Button>
                   }
                 />
                 <SettingRow
-                  title="授权应用"
+                  title="可操作的应用"
                   desc={
                     visibleApps.length
-                      ? "只有这里授权的应用可以被观察和操作；撤销后立即失效。"
-                      : "没有找到可授权的应用。打开一个应用后点「刷新」。"
+                      ? `当前运行中的 ${visibleApps.length} 个应用都可被操作；模型每次点击 / 输入前都会在这台电脑上弹确认。`
+                      : "没有检测到前台应用。打开要操作的应用后点「刷新」。"
                   }
                   control={
                     <div className="device-connections__computer-actions">
@@ -497,27 +512,14 @@ export function DeviceConnectionsPanel() {
                     </div>
                   }
                 />
-                {visibleApps.map((app) => {
-                  const granted = grantedApps.has(app.name.trim().toLowerCase());
-                  return (
-                    <SettingRow
-                      key={app.bundleId || app.name}
-                      title={app.name}
-                      desc={app.bundleId}
-                      control={
-                        <Button
-                          size="sm"
-                          variant={granted ? "ghost" : "primary"}
-                          loading={computerBusy}
-                          aria-label={`${granted ? "撤销" : "授权"} ${app.name}`}
-                          onClick={() => void runComputer(() => computerUseSetGrant(app.name, !granted))}
-                        >
-                          {granted ? "撤销" : "授权"}
-                        </Button>
-                      }
-                    />
-                  );
-                })}
+                {visibleApps.length > 0 && (
+                  <div className="device-connections__app-chips" aria-label="当前运行的应用">
+                    {visibleApps.slice(0, 12).map((app) => (
+                      <Tag key={app.bundleId || app.name}>{app.name}</Tag>
+                    ))}
+                    {visibleApps.length > 12 ? <Tag>+{visibleApps.length - 12}</Tag> : null}
+                  </div>
+                )}
               </>
             )}
           </>

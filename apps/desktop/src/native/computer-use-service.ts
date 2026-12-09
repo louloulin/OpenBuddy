@@ -22,6 +22,12 @@ const MAX_HISTORY_IMAGE_CHARS = 600_000;
  * - ref 绑定到产生它的快照所属应用：授权撤销、快照未知或跨会话都会在派发前被拒绝。
  * - 派发前由主进程弹本机确认；同一时间只跑一个调用，`stop()` 立即中止。
  */
+/**
+ * 持久化状态（20261209 简化）：只保留总开关。
+ *
+ * 旧版本按应用逐个授权（`grants`），用户反馈「授权太复杂」；安全边界改为
+ * 「总开关 + 每次调用前本机确认」，因此 `grants` 仅作为旧文件兼容读取，不再参与判定。
+ */
 export type ComputerUseState = { enabled: boolean; grants: string[] };
 export interface ComputerUseStore {
   read(): ComputerUseState;
@@ -46,7 +52,6 @@ export interface ComputerUseService {
   isAvailable(): boolean;
   status(sessionId?: string): Promise<ComputerUseStatus>;
   setEnabled(enabled: boolean): Promise<ComputerUseStatus>;
-  setGrant(app: string, granted: boolean): Promise<ComputerUseStatus>;
   listApps(): Promise<ComputerUseApp[]>;
   /** 电脑操控的执行时间线（与浏览器历史同构，按会话过滤）。 */
   history(sessionId?: string): ComputerHistoryStep[];
@@ -64,6 +69,11 @@ export type ComputerUseDeps = {
   /** 主进程的本机确认；返回 false 表示用户拒绝。 */
   confirm(title: string, detail: string): Promise<boolean>;
   resolveBinary(): string | null;
+  /**
+   * 兜底打开系统隐私设置（辅助功能 / 屏幕录制）。原生 `permissions --guide` 不可用
+   * （组件缺失、系统未弹向导）时由宿主持有者提供，保证「打开授权向导」始终有下文。
+   */
+  openSystemSettings?(): Promise<void>;
   platform?: string;
   log?: (event: string, data: Record<string, unknown>) => void;
 };
@@ -148,9 +158,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
   /** 每个 OpenBuddy 会话里已观察到的快照与窗口归属。 */
   const snapshots = new Map<string, Map<string, { app: string; windowId?: string }>>();
   const windows = new Map<string, Map<string, string>>();
-  /** 已经实际派发过（因此可能已有原生会话）的 OpenBuddy 会话，以及每个应用被哪些会话用过。 */
+  /** 已经实际派发过（因此可能已有原生会话）的 OpenBuddy 会话。 */
   const dispatched = new Set<string>();
-  const sessionsByApp = new Map<string, Set<string>>();
   let active: { sessionId: string; apps: Set<string>; controller: AbortController } | undefined;
   let disposed = false;
 
@@ -159,10 +168,6 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     snapshots.delete(sessionId);
     windows.delete(sessionId);
     dispatched.delete(sessionId);
-    for (const [app, ids] of sessionsByApp) {
-      ids.delete(sessionId);
-      if (ids.size === 0) sessionsByApp.delete(app);
-    }
     await deps.bridge.endSession(sessionId);
   };
   const releaseSessions = async (sessionIds: Iterable<string>): Promise<void> => {
@@ -180,7 +185,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       ...(native.message ? { message: native.message } : {}),
       platform,
       ...(platform === 'darwin' && detail?.permissions?.screen_recording?.state === 'denied' ? { screenRecordingDenied: true } : {}),
-      grants: [...state().grants],
+      // 已移除按应用授权；保留空数组让旧客户端字段不缺失。
+      grants: [],
       busy: active !== undefined && (sessionId === undefined || active.sessionId === sessionId),
     };
   };
@@ -270,21 +276,6 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       log('set-enabled', { enabled });
       return status();
     },
-    async setGrant(app, granted) {
-      const name = normalize(app);
-      if (!name) throw new ComputerUseInputError('An application name is required');
-      const grants = new Set(state().grants);
-      if (granted) grants.add(name);
-      else grants.delete(name);
-      deps.store.write({ ...state(), grants: [...grants].sort() });
-      if (!granted) {
-        if (active?.apps.has(name)) active.controller.abort();
-        // 撤销应用授权时，用过该应用的原生会话连同其 ref 一起失效。
-        await releaseSessions(sessionsByApp.get(name) ?? []);
-      }
-      log('set-grant', { app: name, granted });
-      return status();
-    },
     async listApps() {
       const result = await deps.bridge.run('list-apps');
       const data = envelopeOf(result)?.data as { apps?: unknown } | undefined;
@@ -299,7 +290,34 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     async requestAccess() {
       const result = await deps.bridge.run('permissions', ['--guide']);
       const envelope = envelopeOf(result);
-      return { launched: envelope?.ok === true, ...(typeof envelope?.error === 'object' && envelope.error && typeof (envelope.error as { message?: unknown }).message === 'string' ? { message: String((envelope.error as { message: string }).message) } : {}) };
+      if (envelope?.ok === true) return { launched: true };
+      // 原生向导没弹（组件缺失 / 系统不响应）时，退回打开系统隐私设置，保证按钮有下文。
+      if (deps.openSystemSettings) {
+        try {
+          await deps.openSystemSettings();
+          const missing = deps.resolveBinary() === null;
+          return {
+            launched: false,
+            message: missing
+              ? '已打开系统设置，但本机缺少随包组件 agent-desktop，仍需重新安装完整桌面端。'
+              : '已打开系统设置：请在「隐私与安全性 › 辅助功能 / 屏幕录制」中允许 OpenBuddy，然后回来点「刷新」。',
+          };
+        } catch {
+          // 打开系统设置也失败：继续走下面的真实错误文案。
+        }
+      }
+      if (envelope === undefined && deps.resolveBinary() === null) {
+        return { launched: false, message: '没有找到本机组件 agent-desktop，无法打开系统授权向导；请重新安装完整桌面端。' };
+      }
+      const fromEnvelope = envelope?.error as { message?: unknown } | undefined;
+      const envelopeMessage = typeof fromEnvelope?.message === 'string' && fromEnvelope.message ? fromEnvelope.message : '';
+      return {
+        launched: false,
+        message:
+          envelopeMessage ||
+          errorMessageOf(result) ||
+          '无法自动打开系统设置，请手动前往「隐私与安全性 › 辅助功能 / 屏幕录制」允许 OpenBuddy。',
+      };
     },
     stop(sessionId) {
       // 带会话时只停本会话的调用：另一个会话在跑时，本会话的「停止」不应误伤它。
@@ -332,10 +350,6 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       } catch (error) {
         return fail(context.sessionId, input, 'INVALID_ARGS', error instanceof Error ? error.message : String(error));
       }
-      const granted = new Set(state().grants);
-      const denied = apps.find((app) => app !== undefined && !granted.has(normalize(app)));
-      if (denied !== undefined) return fail(context.sessionId, input, 'POLICY_DENIED', `Application "${denied}" is not authorized for Computer Use. Grant it in Settings › Device connections.`);
-
       const targetApps = [...new Set(apps.filter((app): app is string => app !== undefined))];
       const controller = new AbortController();
       active = { sessionId: context.sessionId, apps: new Set(targetApps.map(normalize)), controller };
@@ -349,14 +363,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
           log('declined', { sessionId: context.sessionId, command: parsed.command });
           return fail(context.sessionId, input, 'POLICY_DENIED', 'The user declined this Computer Use call.');
         }
-        // 从这里开始原生侧会创建会话；记住归属，关闭或撤销时据此释放。
+        // 从这里开始原生侧会创建会话；记住归属，关闭时据此释放。
         dispatched.add(context.sessionId);
-        for (const app of targetApps) {
-          const key = normalize(app);
-          const ids = sessionsByApp.get(key) ?? new Set<string>();
-          ids.add(context.sessionId);
-          sessionsByApp.set(key, ids);
-        }
         let result: ComputerUseResult;
         try {
           result = await deps.bridge.execute(parsed, context.sessionId, signal);
@@ -395,7 +403,6 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       snapshots.clear();
       windows.clear();
       dispatched.clear();
-      sessionsByApp.clear();
       await deps.bridge.shutdown();
     },
   };

@@ -1,0 +1,122 @@
+/* 设置弹框视觉收口（20261209）。
+ *
+ * 目标：只修「观感」不重排信息结构。此前的问题（实机测量得出）：
+ *  1. 导航按钮 / 搜索框是 <button>/<input>，没继承字体 → Chrome 回退到 Arial，
+ *     与标题的 PingFang 混排；同一列里字形忽粗忽细。
+ *  2. 分组标题 10.88px 接近「免责声明」尺寸，且与首项只差 4px，视觉上像个错位标签。
+ *  3. 选中项 32px 高、8% 灰底、12px 圆角，是灰药丸而不是导航选中态。
+ *  4. 内容区标题 22px、描述 12px（差 10px），首屏像海报；上下近无缓冲。
+ *  5. 窄窗口（900×652）下 236px 导航 + 16px 内容内边距，右侧被压到贴边。
+ *
+ * 所有数值沿用现有设计令牌与 rem，避免 `check:ui-tokens` 新增 px。
+ */
+
+/* 1) 字体继承：导航、搜索、分段控件、下拉统一走 body 的 PingFang 栈。 */
+.settings-modal button,
+.settings-modal input,
+.settings-modal select,
+.settings-modal textarea {
+  font-family: inherit;
+}
+.settings-modal {
+  font-family: inherit;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 2) 导航列：分组标题更像「章节」而不是脚注；行内文字在未选中时安静、选中时明确。 */
+.settings-modal__nav {
+  padding: 28px 10px 14px;
+  background: var(--wb-bg-secondary, var(--grok-paper));
+}
+.settings-window-root .settings-modal__nav { padding-top: 14px; }
+.settings-nav-search {
+  margin-bottom: 14px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--grok-card, var(--wb-bg-primary));
+  border: var(--wb-hairline) solid var(--grok-line, var(--ob-card-border));
+  transition: border-color 120ms var(--ob-ease, ease), box-shadow 120ms var(--ob-ease, ease);
+}
+.settings-nav-search:focus-within {
+  border-color: var(--grok-line-strong, var(--wb-border-default));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--grok-ink, #171614) 6%, transparent);
+}
+.settings-nav-search input { font-size: 13px; line-height: 18px; }
+.settings-nav-search input::placeholder { color: var(--wb-text-tertiary); }
+
+/* 分组标题：11px 但加字距与深一档的颜色，和导航项形成层级而不是抢注意力。 */
+.settings-navigation__group { margin-bottom: 14px; }
+.settings-navigation__group:last-child { margin-bottom: 0; }
+.settings-navigation__group-title {
+  padding: 0 10px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--wb-text-tertiary);
+  text-transform: none;
+}
+
+/* 导航项：34px 高、10px 圆角；悬停浅、选中实心浅灰 + 主文字色，图标跟随。 */
+.settings-navigation { gap: 1px; }
+.settings-navigation__item {
+  height: 34px;
+  padding: 0 10px;
+  gap: 10px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 450;
+  color: var(--wb-text-medium);
+}
+.settings-navigation__item:hover { background: var(--grok-hover, var(--wb-bg-hover)); color: var(--wb-text-strong); }
+.settings-navigation__item--active,
+.settings-navigation__item--active:hover {
+  background: color-mix(in srgb, var(--grok-ink, #171614) 10%, transparent);
+  color: var(--wb-text-strong);
+  font-weight: 600;
+}
+.settings-navigation__item--active .settings-navigation__icon { color: var(--wb-text-strong); }
+.settings-navigation__icon { opacity: 0.9; }
+.settings-navigation__item--active .settings-navigation__icon { opacity: 1; }
+
+/* 3) 内容区：标题 20px 与描述 12.5px 之间收紧；顶部 24px / 底部 32px 缓冲，滚动时呼吸。 */
+.settings-modal__panel { padding: 24px 24px 32px; }
+.settings-modal__panel > * { padding-right: 4px; }
+.settings-section { gap: 12px; }
+.settings-section__title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.settings-section__desc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--wb-text-medium);
+  max-width: 72ch;
+}
+/* 标题与描述之间不再各自留 12px：收紧成一个词组。 */
+.settings-section__title + .settings-section__desc { margin-top: -6px; }
+.settings-section__body { gap: 18px; }
+
+/* 分组小标题（SettingGroup）：从 13px/tertiary 提一档对比，和卡片间距更明显。 */
+.settings-modal .setting-group__title {
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--wb-text-medium);
+}
+.settings-modal .setting-group-wrap { gap: 10px; }
+
+/* 4) 窄窗口：导航收窄、内容内边距回收，避免右侧控件贴边。 */
+@media (max-width: 980px) {
+  .settings-modal__nav { width: 212px; }
+  .settings-modal__panel { padding: 20px 18px 28px; }
+}
+
+/* 5) 关闭按钮：与内容区顶部对齐、悬停有底，避免看起来悬空。 */
+.settings-modal__close { top: 10px; right: 10px; border-radius: 9px; }
+
+/* 6) 深色主题：分组标题与描述不靠纯白，保持层级。 */
+:root[data-theme="dark"] .settings-navigation__group-title { color: var(--wb-text-tertiary); }
+:root[data-theme="dark"] .settings-section__desc { color: var(--wb-text-medium); }

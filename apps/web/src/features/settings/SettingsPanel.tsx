@@ -36,6 +36,7 @@ import {
   ShortcutsSettingsPanel,
 } from "./SettingsSections";
 import { useLocale } from "../../shared/i18n";
+import "./settings-panel.css";
 
 
 

@@ -33,7 +33,7 @@ await symlink(builtinSkills, join(harness, 'packages/services/builtin-skills'));
 await mkdir('release', { recursive: true });
 
 const realModel = process.env.OPENBUDDY_REAL_MODEL === '1' || process.env.OPENBUDDY_MAGPIE === '1';
-const REAL_MODEL_ID = process.env.OPENBUDDY_MAGPIE_MODEL ?? 'auto/deepseek-v4.1-flash';
+const REAL_MODEL_ID = process.env.OPENBUDDY_MAGPIE_MODEL ?? 'mwx/group/deepseek-v4.1-flash-1017';
 const REAL_BASE_URL = process.env.OPENBUDDY_MAGPIE_BASE_URL ?? 'http://127.0.0.1:3425/v1';
 // 默认目标用 macOS 计算器；启动后按 bundle id 解析真实本地化名称（中文系统是「计算器」，
 // 英文系统是 "Calculator"），避免把英文名发给只认本地化名的 AX 接口。
@@ -176,9 +176,9 @@ try {
   const initial = await call('computer_use_status');
   check('电脑后端可用（随包组件已解析）', initial.available === true, JSON.stringify(initial).slice(0, 160));
   if (!initial.enabled) await call('computer_use_set_enabled', { enabled: true });
-  await call('computer_use_set_grant', { app: TARGET_APP, granted: true });
+  // 20261209：按应用授权已移除；开启总开关后，每次调用由本机确认放行。
   const ready = await call('computer_use_status');
-  check('目标应用已授权', (ready.grants ?? []).some((g) => g.toLowerCase() === TARGET_APP.toLowerCase()), JSON.stringify(ready.grants));
+  check('电脑操控已开启（每次调用本机确认）', ready.enabled === true, JSON.stringify({ enabled: ready.enabled, available: ready.available }));
 
   const providerId = realModel ? 'bd3-demo-magpie' : 'bd3-demo-fixture';
   const modelId = realModel ? REAL_MODEL_ID : 'fixture';

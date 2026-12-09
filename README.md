@@ -21,7 +21,7 @@
 </p>
 
 > [!IMPORTANT]
-> **当前状态：未签名预览版。** `1.0.0` 是版本号，不代表已发布正式版；CI 只生成审核产物。功能是否可用请看 [功能状态总表](docs/FEATURE-STATUS.md)——文档之间若有出入，以该表为准。
+> **当前状态：未签名预览版。** `1.2.5` 是版本号，不代表已发布正式版；CI 只生成审核产物。功能是否可用请看 [功能状态总表](docs/FEATURE-STATUS.md)——文档之间若有出入，以该表为准。
 
 <p align="center">
   <a href="docs/demo.gif"><img src="docs/demo.gif" alt="OpenBuddy 演示：选模板 → 提问 → 工具审批 → 产物落在工作台" width="860"></a>

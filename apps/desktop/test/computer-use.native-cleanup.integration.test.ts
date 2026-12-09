@@ -39,8 +39,8 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe.skipIf(!enabled)("native session cleanup on revoke/disable", () => {
-  it("ends the native session when the grant is revoked and when computer use is disabled", async () => {
+describe.skipIf(!enabled)("native session cleanup on disable", () => {
+  it("ends the native session when computer use is disabled", async () => {
     const apps = JSON.parse(execFileSync(binary!, ["list-apps"], { encoding: "utf8" })).data.apps as Array<{ name: string; bundle_id: string }>;
     const finder = apps.find((entry) => entry.bundle_id === "com.apple.finder");
     expect(finder, "Finder must be running").toBeDefined();
@@ -52,19 +52,8 @@ describe.skipIf(!enabled)("native session cleanup on revoke/disable", () => {
     expect(activeAfterFirst.length).toBe(1);
     const first = activeAfterFirst[0]!;
 
-    await computerUse.setGrant(app, false);
-    const ended = sessions().find((session) => session.session_id === first.session_id);
-    expect(ended, "revoked session must still be listed").toBeDefined();
-    expect(ended!.ended_at).not.toBeNull();
-
-    await computerUse.setGrant(app, true);
-    expect((await run({ command: "list-windows", args: ["--app", app] })).ok).toBe(true);
-    const activeAfterSecond = sessions().filter((session) => session.ended_at === null);
-    expect(activeAfterSecond.length).toBe(1);
-    const second = activeAfterSecond[0]!;
-
     await computerUse.setEnabled(false);
-    const afterDisable = sessions().find((session) => session.session_id === second.session_id);
+    const afterDisable = sessions().find((session) => session.session_id === first.session_id);
     expect(afterDisable, "disabled session must still be listed").toBeDefined();
     expect(afterDisable!.ended_at).not.toBeNull();
   }, 120000);

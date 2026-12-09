@@ -117,7 +117,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
 
   const byPath = useMemo(() => new Map(artifacts.map((a) => [a.path, a])), [artifacts]);
   const tabs = useMemo<{ id: TabId; label: string; title?: string; closable?: boolean; badge?: number }[]>(() => [
-    // 四个固定类目：产物（含文件变更）、文件、大纲、浏览器；打开的文件各占一个 tab。
+    // 五个固定类目：产物（含文件变更）、文件、大纲、浏览器、电脑；打开的文件各占一个 tab。
     { id: "list", label: "产物", badge: artifacts.length || undefined },
     { id: "files", label: "文件" },
     { id: "outline", label: "大纲" },
