@@ -3,6 +3,7 @@ import {
   COMPUTER_USE_MODEL_COMMANDS,
   computerUseBatchTargets,
   computerUseTarget,
+  computerUseTextLength,
   parseComputerUseInput,
 } from '../src/computer-use';
 
@@ -59,6 +60,13 @@ describe('computer use protocol', () => {
     // The native runtime caps a batch at 64 entries; 64 is accepted, 65 is refused here first.
     expect(parseComputerUseInput({ command: 'batch', args: [JSON.stringify(Array.from({ length: 64 }, () => entry('click', { ref: '@s1:e2' })))] }).command).toBe('batch');
     expect(() => parseComputerUseInput({ command: 'batch', args: [JSON.stringify(Array.from({ length: 65 }, () => entry('click', { ref: '@s1:e2' })))] })).toThrow(/64/);
+  });
+
+  it('counts only the typed text, skipping flag values and snapshot refs', () => {
+    expect(computerUseTextLength('type', ['--app', 'TextEdit', 'hello'])).toBe(5);
+    expect(computerUseTextLength('type', ['@s8f3k2p9:e8', 'hello world'])).toBe(11);
+    expect(computerUseTextLength('set-value', ['--ref', '@s8f3k2p9:e8', 'hello'])).toBe(5);
+    expect(computerUseTextLength('click', ['@s8f3k2p9:e8'])).toBeUndefined();
   });
 
   it('resolves the target of a command from its app, window or qualified ref', () => {

@@ -7,13 +7,14 @@ import { FileTreeView } from "./workspace-panel/FileTreeView";
 import { CloseIcon, MaximizeIcon, RestoreIcon } from "@openbuddy/ui/icon/icons/index";
 import { ArtifactViewer } from "./ArtifactViewer";
 import { BrowserDockPanel } from "./BrowserDockPanel";
+import { ComputerDockPanel } from "./ComputerDockPanel";
 import { ChangesView } from "./ChangesView";
 import { KIND_GLYPH, benchKind, formatSize } from "./bench-kind";
 import { buildOutline, buildTurns, type Outline, type TurnSummary } from "./outline";
 import { groupArtifactsByTurn, messageIdForArtifact, versionCount } from "./artifact-groups";
 import { scrollChatToMessage } from "../commands";
 import "./workbench.css";
-import "./browser-dock.css";
+import "./dock.css";
 
 /**
  * 右侧工作台 (20261128-ui §10.6): 产物（含文件变更）、文件、大纲三个类目，
@@ -24,14 +25,15 @@ export type BenchTarget =
   | { kind: "list" }
   | { kind: "files" }
   | { kind: "browser" }
+  | { kind: "computer" }
   | { kind: "changes"; path?: string }
   | { kind: "file"; path: string };
 
-type TabId = "list" | "files" | "outline" | "browser" | `file:${string}`;
+type TabId = "list" | "files" | "outline" | "browser" | "computer" | `file:${string}`;
 
 /** 固定类目标签（文件预览等动态 tab 不参与方向键循环）。 */
-type BenchTab = "list" | "files" | "outline" | "browser";
-const FIXED_TABS: BenchTab[] = ["list", "files", "outline", "browser"];
+type BenchTab = "list" | "files" | "outline" | "browser" | "computer";
+const FIXED_TABS: BenchTab[] = ["list", "files", "outline", "browser", "computer"];
 
 const WIDTH_KEY = "openbuddy.bench.width";
 const MIN_WIDTH = 340;
@@ -107,6 +109,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
     else if (focus.kind === "changes") { setChangesPath(focus.path ?? null); setActive("list"); }
     else if (focus.kind === "files") { setActive("files"); }
     else if (focus.kind === "browser") { setActive("browser"); }
+    else if (focus.kind === "computer") { setActive("computer"); }
     else { setChangesPath(null); setActive("list"); }
   }, [focus, openFile]);
 
@@ -119,6 +122,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
     { id: "files", label: "文件" },
     { id: "outline", label: "大纲" },
     { id: "browser", label: "浏览器" },
+    { id: "computer", label: "电脑" },
     ...files.map((p) => ({ id: `file:${p}` as TabId, label: baseName(p), title: p, closable: true })),
   ], [artifacts.length, files]);
 
@@ -155,7 +159,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
 
   // 把激活的固定类目告诉父级；动态文件 tab 不改变顶栏高亮语义。
   useEffect(() => {
-    if (active === "list" || active === "files" || active === "outline" || active === "browser") onActiveTab?.(active);
+    if (active === "list" || active === "files" || active === "outline" || active === "browser" || active === "computer") onActiveTab?.(active);
   }, [active, onActiveTab]);
   useEffect(() => {
     const el = measureRef.current;
@@ -343,6 +347,7 @@ export function Workbench({ sessionId, cwd, artifacts, version, focus, onClose, 
         )}
         {active === "outline" && <BenchOutline outline={outline} onLocate={onLocateMessage} onToast={onToast} />}
         {active === "browser" && <BrowserDockPanel sessionId={sessionId} onToast={onToast} />}
+        {active === "computer" && <ComputerDockPanel sessionId={sessionId} onToast={onToast} />}
         {activeFile && (
           <ArtifactViewer
             key={activeFile}

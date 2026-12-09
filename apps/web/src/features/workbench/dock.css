@@ -1,9 +1,9 @@
 /*
- * 右侧浏览器舱（20261208 BD-1，对标 Codex / Lumos / hope-agent）。
+ * 右侧舱共用样式（浏览器 / 电脑）。
  * 简约风格：安静表面、细边、单一品牌色强调，尺寸统一用 rem。
  */
 
-.bdock {
+.dock {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -14,7 +14,7 @@
   font-size: 0.75rem;
 }
 
-.bdock__bar {
+.dock__bar {
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -22,7 +22,7 @@
   min-height: 1.75rem;
 }
 
-.bdock__pill {
+.dock__pill {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -32,19 +32,19 @@
   color: var(--wb-text-tertiary);
   white-space: nowrap;
 }
-.bdock__pill.is-on {
+.dock__pill.is-on {
   color: var(--wb-brand);
   border-color: color-mix(in srgb, var(--wb-brand) 42%, transparent);
   background: color-mix(in srgb, var(--wb-brand) 8%, transparent);
 }
 
-.bdock__meta {
+.dock__meta {
   color: var(--wb-text-tertiary);
   white-space: nowrap;
 }
-.bdock__spacer { flex: 1 1 auto; }
+.dock__spacer { flex: 1 1 auto; }
 
-.bdock__icon-btn {
+.dock__icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -57,12 +57,12 @@
   cursor: pointer;
   transition: background var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease);
 }
-.bdock__icon-btn:hover {
+.dock__icon-btn:hover {
   background: var(--wb-palette-gray-5, rgba(0, 0, 0, 0.05));
   color: var(--wb-text-strong);
 }
 
-.bdock__stop {
+.dock__stop {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -76,10 +76,10 @@
   cursor: pointer;
   transition: border-color var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease);
 }
-.bdock__stop:hover:not(:disabled) { color: var(--wb-status-error, #d14343); border-color: color-mix(in srgb, var(--wb-status-error, #d14343) 35%, transparent); }
-.bdock__stop:disabled { opacity: 0.45; cursor: default; }
+.dock__stop:hover:not(:disabled) { color: var(--wb-status-error, #d14343); border-color: color-mix(in srgb, var(--wb-status-error, #d14343) 35%, transparent); }
+.dock__stop:disabled { opacity: 0.45; cursor: default; }
 
-.bdock__body {
+.dock__body {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -87,7 +87,7 @@
   flex: 1 1 auto;
 }
 
-.bdock__stage {
+.dock__stage {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -98,7 +98,7 @@
   flex: 0 0 auto;
 }
 /* 多受控标签切换条：单行、可横向滚动、长标题省略；选中项用品牌色描边。 */
-.bdock__tabs {
+.dock__tabs {
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -107,7 +107,7 @@
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.bdock__tab {
+.dock__tab {
   flex: none;
   max-width: 12rem;
   padding: 0.2rem 0.55rem;
@@ -124,26 +124,26 @@
   cursor: pointer;
   transition: background var(--ob-dur-fast) var(--ob-ease), color var(--ob-dur-fast) var(--ob-ease), border-color var(--ob-dur-fast) var(--ob-ease);
 }
-.bdock__tab:hover { color: var(--wb-text-medium); border-color: color-mix(in srgb, var(--wb-brand) 30%, transparent); }
-.bdock__tab.is-selected {
+.dock__tab:hover { color: var(--wb-text-medium); border-color: color-mix(in srgb, var(--wb-brand) 30%, transparent); }
+.dock__tab.is-selected {
   color: var(--wb-brand);
   border-color: color-mix(in srgb, var(--wb-brand) 48%, transparent);
   background: color-mix(in srgb, var(--wb-brand) 10%, transparent);
 }
-.bdock__tab:focus-visible {
+.dock__tab:focus-visible {
   outline: var(--wb-hairline) solid var(--wb-focus, var(--wb-brand));
   outline-offset: 2px;
 }
 
-.bdock__shot-wrap { position: relative; display: flex; }
-.bdock__shot {
+.dock__shot-wrap { position: relative; display: flex; }
+.dock__shot {
   display: block;
   width: 100%;
   max-height: 42vh;
   object-fit: contain;
   background: var(--wb-bg-secondary, #f7f7f8);
 }
-.bdock__stale {
+.dock__stale {
   position: absolute;
   top: 0.4rem;
   right: 0.4rem;
@@ -153,7 +153,7 @@
   color: var(--wb-text-tertiary);
   font-size: 0.72rem;
 }
-.bdock__address {
+.dock__address {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -161,7 +161,7 @@
   border-top: var(--wb-hairline) solid var(--wb-border-weak);
   color: var(--wb-text-tertiary);
 }
-.bdock__address-input {
+.dock__address-input {
   flex: 1 1 auto;
   min-width: 0;
   height: 1.6rem;
@@ -174,13 +174,13 @@
   font-size: 0.72rem;
   outline: none;
 }
-.bdock__address-input:read-only { cursor: default; }
-.bdock__address-input:focus-visible {
+.dock__address-input:read-only { cursor: default; }
+.dock__address-input:focus-visible {
   outline: var(--wb-hairline) solid var(--wb-focus, var(--wb-brand));
   outline-offset: 2px;
 }
 
-.bdock__stage-empty {
+.dock__stage-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -191,9 +191,9 @@
   text-align: center;
   color: var(--wb-text-tertiary);
 }
-.bdock__stage-title { font-size: 0.8rem; font-weight: 600; color: var(--wb-text-medium); }
+.dock__stage-title { font-size: 0.8rem; font-weight: 600; color: var(--wb-text-medium); }
 
-.bdock__empty {
+.dock__empty {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -203,23 +203,23 @@
   text-align: center;
   color: var(--wb-text-tertiary);
 }
-.bdock__empty-title { font-size: 0.82rem; font-weight: 600; color: var(--wb-text-medium); }
-.bdock__empty-text { margin: 0; font-size: 0.72rem; line-height: 1.65; color: var(--wb-text-tertiary); max-width: 22rem; }
+.dock__empty-title { font-size: 0.82rem; font-weight: 600; color: var(--wb-text-medium); }
+.dock__empty-text { margin: 0; font-size: 0.72rem; line-height: 1.65; color: var(--wb-text-tertiary); max-width: 22rem; }
 
-.bdock__timeline {
+.dock__timeline {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
   min-height: 0;
   flex: 1 1 auto;
 }
-.bdock__timeline-head {
+.dock__timeline-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
 }
-.bdock__timeline-title {
+.dock__timeline-title {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -227,7 +227,7 @@
   font-weight: 600;
   color: var(--wb-text-medium);
 }
-.bdock__timeline-empty {
+.dock__timeline-empty {
   padding: 0.75rem 0.85rem;
   border: 1px dashed var(--wb-border-default);
   border-radius: 0.6rem;
@@ -236,7 +236,7 @@
   line-height: 1.6;
 }
 
-.bdock__steps {
+.dock__steps {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -246,7 +246,7 @@
   overflow-y: auto;
   min-height: 0;
 }
-.bdock__step {
+.dock__step {
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -256,17 +256,17 @@
   font-size: 0.72rem;
   min-width: 0;
 }
-.bdock__step.is-error { background: color-mix(in srgb, var(--wb-status-error, #d14343) 7%, transparent); }
-.bdock__dot {
+.dock__step.is-error { background: color-mix(in srgb, var(--wb-status-error, #d14343) 7%, transparent); }
+.dock__dot {
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
   background: var(--wb-brand);
   flex: none;
 }
-.bdock__step.is-error .bdock__dot { background: var(--wb-status-error, #d14343); }
-.bdock__time { color: var(--wb-text-tertiary); font-variant-numeric: tabular-nums; flex: none; }
-.bdock__chip {
+.dock__step.is-error .dock__dot { background: var(--wb-status-error, #d14343); }
+.dock__time { color: var(--wb-text-tertiary); font-variant-numeric: tabular-nums; flex: none; }
+.dock__chip {
   flex: none;
   padding: 0.05rem 0.35rem;
   border-radius: 0.35rem;
@@ -274,8 +274,8 @@
   color: var(--wb-text-medium);
   font-size: 0.72rem;
 }
-.bdock__chip--act { color: var(--wb-brand); border-color: color-mix(in srgb, var(--wb-brand) 35%, transparent); }
-.bdock__step-target {
+.dock__chip--act { color: var(--wb-brand); border-color: color-mix(in srgb, var(--wb-brand) 35%, transparent); }
+.dock__step-target {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -283,7 +283,7 @@
   white-space: nowrap;
   color: var(--wb-text-tertiary);
 }
-.bdock__badge {
+.dock__badge {
   flex: none;
   padding: 0.05rem 0.35rem;
   border-radius: 0.35rem;
@@ -291,16 +291,16 @@
   color: var(--wb-brand);
   font-size: 0.72rem;
 }
-.bdock__fail { flex: none; color: var(--wb-status-error, #d14343); font-size: 0.72rem; }
+.dock__fail { flex: none; color: var(--wb-status-error, #d14343); font-size: 0.72rem; }
 
-.bdock__hint {
+.dock__hint {
   margin: 0;
   font-size: 0.72rem;
   line-height: 1.55;
   color: var(--wb-text-tertiary);
 }
 
-.bdock__errorbar {
+.dock__errorbar {
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -311,8 +311,8 @@
   color: var(--wb-text-medium);
   font-size: 0.72rem;
 }
-.bdock__errorbar-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bdock__errorbar button {
+.dock__errorbar-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock__errorbar button {
   flex: none;
   padding: 0.05rem 0.4rem;
   border: var(--wb-hairline) solid var(--wb-border-default);
@@ -322,7 +322,7 @@
   font: inherit;
   cursor: pointer;
 }
-.bdock__enable {
+.dock__enable {
   margin-top: 0.35rem;
   padding: 0.3rem 0.7rem;
   border: var(--wb-hairline) solid var(--wb-border-default);
@@ -332,12 +332,12 @@
   font: inherit;
   cursor: pointer;
 }
-.bdock__enable:hover:not(:disabled) { border-color: color-mix(in srgb, var(--wb-brand) 45%, transparent); }
-.bdock__enable:disabled { opacity: 0.55; cursor: default; }
-.bdock__icon-btn:disabled { opacity: 0.4; cursor: default; }
+.dock__enable:hover:not(:disabled) { border-color: color-mix(in srgb, var(--wb-brand) 45%, transparent); }
+.dock__enable:disabled { opacity: 0.55; cursor: default; }
+.dock__icon-btn:disabled { opacity: 0.4; cursor: default; }
 
-.bdock__spin { animation: bdock-spin 0.9s linear infinite; }
-@keyframes bdock-spin { to { transform: rotate(360deg); } }
+.dock__spin { animation: dock-spin 0.9s linear infinite; }
+@keyframes dock-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .bdock__spin { animation: none; }
+  .dock__spin { animation: none; }
 }

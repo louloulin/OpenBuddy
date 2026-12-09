@@ -132,8 +132,7 @@ export function validateCommandPayload(command: CommandName, input: unknown): Pa
   // 电脑操控 (20261204-cu)：只接受开关、授权与停止，执行本身不经过 IPC。
   if (command === 'computer_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
   if (command === 'browser_use_set_enabled' && typeof payload.enabled !== 'boolean') throw new Error('invalid_payload: enabled');
-  if (command === 'browser_use_mirror' || command === 'browser_use_history' || command === 'browser_use_stop' || command === 'browser_use_status') { string('sessionId', 256, true); if (payload.tabId !== undefined && (!Number.isInteger(payload.tabId) || (payload.tabId as number) < 0)) throw new Error('invalid_payload: tabId'); } // 右侧浏览器舱按会话读取/停止
-  if (command === 'computer_use_history') string('sessionId', 256, true); // 右侧电脑舱按会话读取
+  if (command === 'browser_use_mirror' || command === 'browser_use_history' || command === 'browser_use_stop' || command === 'browser_use_status' || command === 'computer_use_history') { string('sessionId', 256, true); if (command !== 'computer_use_history' && payload.tabId !== undefined && (!Number.isInteger(payload.tabId) || (payload.tabId as number) < 0)) throw new Error('invalid_payload: tabId'); } // 右侧浏览器 / 电脑舱按会话读取、停止
   if (command === 'computer_use_set_grant') {
     if (typeof payload.app !== 'string' || payload.app.length === 0 || payload.app.length > 200) throw new Error('invalid_payload: app');
     if (typeof payload.granted !== 'boolean') throw new Error('invalid_payload: granted');

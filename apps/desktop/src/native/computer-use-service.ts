@@ -1,12 +1,17 @@
-import type { ComputerUseInput, ComputerUseResult, ComputerUseTarget } from '@openbuddy/protocol/computer-use';
+import type { ComputerHistoryStep, ComputerUseInput, ComputerUseResult, ComputerUseTarget } from '@openbuddy/protocol/computer-use';
 import {
   COMPUTER_USE_ACT_COMMANDS,
   ComputerUseInputError,
   computerUseBatchTargets,
   computerUseTarget,
+  computerUseTextLength,
   parseComputerUseInput,
 } from '@openbuddy/protocol/computer-use';
 import type { AgentDesktopBridge } from './agent-desktop/agentDesktopBridge.js';
+import { ComputerHistory } from './computer-history.js';
+
+/** 历史截图上限：超过就省略整张图（不截断 base64，避免得到坏图）。 */
+const MAX_HISTORY_IMAGE_CHARS = 600_000;
 
 /**
  * 电脑操控的桌面服务（20261204-cu）。原生能力全部来自导入的 `native/agent-desktop`，
@@ -43,6 +48,8 @@ export interface ComputerUseService {
   setEnabled(enabled: boolean): Promise<ComputerUseStatus>;
   setGrant(app: string, granted: boolean): Promise<ComputerUseStatus>;
   listApps(): Promise<ComputerUseApp[]>;
+  /** 电脑操控的执行时间线（与浏览器历史同构，按会话过滤）。 */
+  history(sessionId?: string): ComputerHistoryStep[];
   requestAccess(): Promise<{ launched: boolean; message?: string }>;
   stop(): void;
   execute(input: unknown, context: { sessionId: string; toolCallId: string; signal?: AbortSignal }): Promise<ComputerUseResult>;
@@ -89,9 +96,50 @@ function envelopeOf(result: ComputerUseResult): Record<string, unknown> | undefi
   }
 }
 
+/** 失败信封里人读的原因；信封不是 JSON 时退回首个文本块。 */
+function errorMessageOf(result: ComputerUseResult): string | undefined {
+  const error = envelopeOf(result)?.error;
+  if (error !== null && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string') {
+    return (error as { message: string }).message;
+  }
+  const first = result.content.find((part) => part.type === 'text');
+  return result.isError === true && first?.type === 'text' ? first.text : undefined;
+}
+
 export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
   const state = () => deps.store.read();
   const log = deps.log ?? (() => {});
+  /** 执行时间线：只记命令、目标、成功与否与输入长度，不落输入内容。 */
+  const history = new ComputerHistory();
+  /** 参数非法时输入可能不是合法结构，命令名退化为 unknown。 */
+  const commandOf = (input: unknown): string =>
+    input !== null && typeof input === 'object' && typeof (input as { command?: unknown }).command === 'string'
+      ? String((input as { command: string }).command)
+      : 'unknown';
+  const argsOf = (input: unknown): string[] =>
+    input !== null && typeof input === 'object' && Array.isArray((input as { args?: unknown }).args)
+      ? (input as { args: unknown[] }).args.filter((arg): arg is string => typeof arg === 'string')
+      : [];
+  /** 输入类动作只记长度：跳过开关值与 ref，不落输入内容。 */
+  const textLengthOf = (command: string, args: readonly string[]): number | undefined => computerUseTextLength(command, args);
+  const recordStep = (sessionId: string, input: unknown, outcome: { ok: boolean; app?: string; error?: string; image?: string }): void => {
+    const command = commandOf(input);
+    const textLength = textLengthOf(command, argsOf(input));
+    history.recordStep({
+      sessionId,
+      command,
+      ...(outcome.app !== undefined ? { app: outcome.app } : {}),
+      ok: outcome.ok,
+      ...(outcome.error !== undefined ? { error: outcome.error } : {}),
+      ...(textLength !== undefined ? { textLength } : {}),
+      ...(outcome.image !== undefined ? { image: outcome.image } : {}),
+    });
+  };
+  /** 每条未派发的返回路径都记一条 ok:false，保持时间线诚实。 */
+  const fail = (sessionId: string, input: unknown, code: string, message: string, delivery: 'not_delivered' | 'delivery_uncertain' = 'not_delivered'): ComputerUseResult => {
+    recordStep(sessionId, input, { ok: false, error: message });
+    return failure(code, message, delivery);
+  };
   /** 每个 OpenBuddy 会话里已观察到的快照与窗口归属。 */
   const snapshots = new Map<string, Map<string, { app: string; windowId?: string }>>();
   const windows = new Map<string, Map<string, string>>();
@@ -242,6 +290,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
         return [{ name: app.name, bundleId: typeof app.bundle_id === 'string' ? app.bundle_id : '', pid: typeof app.pid === 'number' ? app.pid : 0, running: app.presentation !== 'background' }];
       });
     },
+    history: (sessionId) => history.list(sessionId),
     async requestAccess() {
       const result = await deps.bridge.run('permissions', ['--guide']);
       const envelope = envelopeOf(result);
@@ -257,11 +306,11 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       try {
         parsed = parseComputerUseInput(input);
       } catch (error) {
-        return failure('INVALID_ARGS', error instanceof Error ? error.message : String(error));
+        return fail(context.sessionId, input, 'INVALID_ARGS', error instanceof Error ? error.message : String(error));
       }
-      if (disposed) return failure('POLICY_DENIED', 'Computer Use is shutting down.');
-      if (!state().enabled) return failure('POLICY_DENIED', 'Computer Use is turned off. Enable it in Settings › Device connections.');
-      if (active !== undefined) return failure('ACTION_FAILED', 'Another Computer Use call is still running. Wait for it or stop it first.');
+      if (disposed) return fail(context.sessionId, input, 'POLICY_DENIED', 'Computer Use is shutting down.');
+      if (!state().enabled) return fail(context.sessionId, input, 'POLICY_DENIED', 'Computer Use is turned off. Enable it in Settings › Device connections.');
+      if (active !== undefined) return fail(context.sessionId, input, 'ACTION_FAILED', 'Another Computer Use call is still running. Wait for it or stop it first.');
       let apps: Array<string | undefined>;
       try {
         const single = parsed.command === 'batch' ? undefined : parsed.args ?? [];
@@ -269,24 +318,24 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
         // 批处理条目没有独立的参数数组可供推断纯计时等待，只有发现类命令可以不指定目标。
         apps = targets.map((entry) => resolveApp(context.sessionId, entry.command, entry.target, parsed.command === 'batch' ? UNTARGETED_COMMANDS.has(entry.command) : allowsUntargeted(entry.command, single ?? [])));
       } catch (error) {
-        return failure('INVALID_ARGS', error instanceof Error ? error.message : String(error));
+        return fail(context.sessionId, input, 'INVALID_ARGS', error instanceof Error ? error.message : String(error));
       }
       const granted = new Set(state().grants);
       const denied = apps.find((app) => app !== undefined && !granted.has(normalize(app)));
-      if (denied !== undefined) return failure('POLICY_DENIED', `Application "${denied}" is not authorized for Computer Use. Grant it in Settings › Device connections.`);
+      if (denied !== undefined) return fail(context.sessionId, input, 'POLICY_DENIED', `Application "${denied}" is not authorized for Computer Use. Grant it in Settings › Device connections.`);
 
       const targetApps = [...new Set(apps.filter((app): app is string => app !== undefined))];
       const controller = new AbortController();
       active = { sessionId: context.sessionId, apps: new Set(targetApps.map(normalize)), controller };
       const signal = context.signal ? AbortSignal.any([context.signal, controller.signal]) : controller.signal;
       try {
-        if (signal.aborted) return failure('POLICY_DENIED', 'Computer Use was cancelled before dispatch.');
+        if (signal.aborted) return fail(context.sessionId, input, 'POLICY_DENIED', 'Computer Use was cancelled before dispatch.');
         const detail = [parsed.command, ...(parsed.args ?? [])].join(' ');
         const approved = await deps.confirm('允许 OpenBuddy 操控这台电脑？', `${detail}\n\n目标：${targetApps.join('、') || '（无特定应用）'}\n界面内容与截图会发送给当前模型。`);
-        if (signal.aborted) return failure('POLICY_DENIED', 'Computer Use was cancelled before dispatch.');
+        if (signal.aborted) return fail(context.sessionId, input, 'POLICY_DENIED', 'Computer Use was cancelled before dispatch.');
         if (!approved) {
           log('declined', { sessionId: context.sessionId, command: parsed.command });
-          return failure('POLICY_DENIED', 'The user declined this Computer Use call.');
+          return fail(context.sessionId, input, 'POLICY_DENIED', 'The user declined this Computer Use call.');
         }
         // 从这里开始原生侧会创建会话；记住归属，关闭或撤销时据此释放。
         dispatched.add(context.sessionId);
@@ -296,8 +345,22 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
           ids.add(context.sessionId);
           sessionsByApp.set(key, ids);
         }
-        const result = await deps.bridge.execute(parsed, context.sessionId, signal).catch((error: unknown) => failure('ACTION_FAILED', error instanceof Error ? error.message : String(error), 'delivery_uncertain'));
+        let result: ComputerUseResult;
+        try {
+          result = await deps.bridge.execute(parsed, context.sessionId, signal);
+        } catch (error) {
+          return fail(context.sessionId, input, 'ACTION_FAILED', error instanceof Error ? error.message : String(error), 'delivery_uncertain');
+        }
         if (!signal.aborted) remember(context.sessionId, parsed, result, apps);
+        const image = result.content.find((part) => part.type === 'image');
+        const imageUrl = image?.type === 'image' ? `data:${image.mimeType};base64,${image.data}` : undefined;
+        recordStep(context.sessionId, parsed, {
+          ok: result.isError !== true,
+          ...(targetApps[0] !== undefined ? { app: targetApps[0] } : {}),
+          ...(result.isError === true ? { error: errorMessageOf(result) ?? 'Computer Use failed.' } : {}),
+          // 历史随每次轮询回传；过大就整体省略而不是截断 base64，否则会得到坏图。
+          ...(imageUrl !== undefined && imageUrl.length <= MAX_HISTORY_IMAGE_CHARS ? { image: imageUrl } : {}),
+        });
         log('executed', { sessionId: context.sessionId, toolCallId: context.toolCallId, command: parsed.command, apps: targetApps, isError: result.isError === true, durationMs: Date.now() - startedAt });
         return result;
       } finally {
@@ -307,6 +370,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     async endSession(sessionId) {
       if (active?.sessionId === sessionId) active.controller.abort();
       await endNativeSession(sessionId);
+      // 删除会话后不再残留该会话的电脑操控历史。
+      history.forgetSession(sessionId);
     },
     async dispose() {
       disposed = true;

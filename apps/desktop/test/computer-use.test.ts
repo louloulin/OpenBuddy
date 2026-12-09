@@ -254,4 +254,52 @@ describe('desktop computer use service', () => {
     expect(await service.listApps()).toEqual([{ name: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 42, running: true }]);
     expect(await service.status()).toMatchObject({ enabled: true, grants: ['textedit'] });
   });
+
+  it('records a successful action in the session timeline', async () => {
+    const { service } = fixture();
+    await service.setEnabled(true);
+    const result = await service.execute({ command: 'list-apps' }, context);
+    expect(result.isError).toBeUndefined();
+    const steps = service.history('session-a');
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ sessionId: 'session-a', command: 'list-apps', ok: true });
+    expect(service.history('session-b')).toEqual([]);
+  });
+
+  it('records a declined confirmation as a failed step', async () => {
+    const { service, confirm } = fixture();
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    confirm.mockResolvedValueOnce(false);
+    const result = await observe(service);
+    expect(errorCode(result)).toBe('POLICY_DENIED');
+    const steps = service.history('session-a');
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ command: 'snapshot', ok: false });
+    expect(steps[0]!.error).toContain('declined');
+  });
+
+  it('keeps per-session history at 100 without evicting another session', async () => {
+    const { service } = fixture();
+    await service.setEnabled(true);
+    for (let index = 0; index < 105; index++) {
+      await service.execute({ command: 'list-apps' }, { sessionId: 's1', toolCallId: `s1-${index}` });
+    }
+    await service.execute({ command: 'list-apps' }, { sessionId: 's2', toolCallId: 's2-0' });
+    expect(service.history('s1')).toHaveLength(100);
+    expect(service.history('s2')).toHaveLength(1);
+    expect(service.history('s2')[0]).toMatchObject({ sessionId: 's2', command: 'list-apps', ok: true });
+    expect(service.history()).toHaveLength(101);
+  });
+
+  it('forgets a deleted session history without touching other sessions', async () => {
+    const { service } = fixture();
+    await service.setEnabled(true);
+    await service.execute({ command: 'list-apps' }, { sessionId: 's1', toolCallId: 's1-0' });
+    await service.execute({ command: 'list-apps' }, { sessionId: 's1', toolCallId: 's1-1' });
+    await service.execute({ command: 'list-apps' }, { sessionId: 's2', toolCallId: 's2-0' });
+    await service.endSession('s1');
+    expect(service.history('s1')).toEqual([]);
+    expect(service.history('s2')).toHaveLength(1);
+  });
 });

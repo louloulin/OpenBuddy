@@ -7,7 +7,7 @@ import { appConfirm } from "../../../shared/ui/AppDialog";
 import { useStableCallback } from "./hooks";
 
 /** 工作台当前的固定类目；动态文件 tab 不复位它，顶栏据此决定地球按钮高亮。 */
-export type ActiveBenchTab = "list" | "files" | "outline" | "browser";
+export type ActiveBenchTab = "list" | "files" | "outline" | "browser" | "computer";
 
 /** Right-panel state, artifact index and revert actions (§5.10 / §10.6). */
 export function useWorkbenchPanel(opts: { sessionId: string | null; streaming: boolean; toast: (msg: string) => void }) {

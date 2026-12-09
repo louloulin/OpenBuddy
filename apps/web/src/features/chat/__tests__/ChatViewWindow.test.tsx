@@ -96,6 +96,28 @@ it("does not reopen the browser dock after the user closes it", async () => {
   expect(screen.queryByRole("region", { name: "浏览器" })).not.toBeInTheDocument();
 });
 
+it("auto-opens the right computer dock the first time the model uses computer control", async () => {
+  act(() => useSessionStore.setState({
+    sessionId: "computer-session",
+    streaming: false,
+    error: null,
+    messages: [
+      { id: "u1", role: "user", complete: true, parts: [{ kind: "text", text: "帮我点一下那个按钮" }] },
+      {
+        id: "a1",
+        role: "assistant",
+        complete: true,
+        parts: [{
+          kind: "tool_call",
+          toolCall: { toolCallId: "c1", title: "ob_computer_use", kind: "ob_computer_use", status: "completed", content: [] },
+        }],
+      },
+    ],
+  }));
+  render(<ThemeProvider><ChatView onSend={vi.fn()} onCancel={vi.fn()} /></ThemeProvider>);
+  expect(await screen.findByRole("region", { name: "电脑" })).toBeInTheDocument();
+});
+
 it("starts windowed again for another session and mounts find hits that are not rendered", async () => {
   const { container } = render(<ThemeProvider><ChatView onSend={vi.fn()} onCancel={vi.fn()} /></ThemeProvider>);
   act(() => useSessionStore.setState({ sessionId: "other", messages: transcript(40) }));

@@ -107,6 +107,24 @@ function scanArgs(args: readonly string[]): { flags: number[]; positionals: numb
   return { flags, positionals };
 }
 
+/** 快照引用形如 `@s8f3k2p9:e8`，是定位符而不是用户输入的内容。 */
+const QUALIFIED_REF = /^@[^\s:]+:e\d+$/;
+
+/**
+ * 输入类动作要写入界面的可见文本长度（20261208 BD-3）。
+ *
+ * 只数位置参数、跳过 `--app` 这类开关的值与快照引用，避免把应用名或 ref 误算进
+ * 「输入 N 字」；只返回长度，不暴露输入内容。非输入类命令返回 `undefined`。
+ */
+export function computerUseTextLength(command: string, args: readonly string[]): number | undefined {
+  if (command !== 'type' && command !== 'set-value') return undefined;
+  const { positionals } = scanArgs(args);
+  return positionals
+    .map((index) => args[index] ?? '')
+    .filter((value) => value.length > 0 && !QUALIFIED_REF.test(value))
+    .join('').length;
+}
+
 function rejectManagedFlags(args: readonly string[], flags: readonly number[]): void {
   for (const index of flags) {
     if (MANAGED_FLAGS.has(args[index]!.split('=', 1)[0]!)) {

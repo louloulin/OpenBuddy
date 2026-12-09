@@ -176,11 +176,11 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
 
   if (unavailable) {
     return (
-      <div className="bdock" role="region" aria-label="浏览器">
-        <div className="bdock__empty">
+      <div className="dock" role="region" aria-label="浏览器">
+        <div className="dock__empty">
           <TriangleAlert size={20} strokeWidth={1.5} />
-          <div className="bdock__empty-title">浏览器需要桌面端</div>
-          <p className="bdock__empty-text">当前宿主没有提供浏览器命令（可能是浏览器预览或旧版本）。请改用桌面端应用。</p>
+          <div className="dock__empty-title">浏览器需要桌面端</div>
+          <p className="dock__empty-text">当前宿主没有提供浏览器命令（可能是浏览器预览或旧版本）。请改用桌面端应用。</p>
         </div>
       </div>
     );
@@ -217,21 +217,21 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
   const activeTabId = selectedTabId ?? mirror?.tabId;
 
   return (
-    <div className="bdock" role="region" aria-label="浏览器">
-      <header className="bdock__bar">
-        <span className={`bdock__pill${active || connected ? " is-on" : ""}`} aria-live="polite">
+    <div className="dock" role="region" aria-label="浏览器">
+      <header className="dock__bar">
+        <span className={`dock__pill${active || connected ? " is-on" : ""}`} aria-live="polite">
           <ShieldCheck size={12} strokeWidth={1.8} />
           {pill}
         </span>
-        <span className="bdock__meta">受控 {leasedTabs}</span>
-        {status?.extensionVersion ? <span className="bdock__meta">扩展 {status.extensionVersion}</span> : null}
-        <span className="bdock__spacer" />
-        <button type="button" className="bdock__icon-btn" onClick={() => void refresh()} aria-label="刷新浏览器视图" data-tip="刷新">
+        <span className="dock__meta">受控 {leasedTabs}</span>
+        {status?.extensionVersion ? <span className="dock__meta">扩展 {status.extensionVersion}</span> : null}
+        <span className="dock__spacer" />
+        <button type="button" className="dock__icon-btn" onClick={() => void refresh()} aria-label="刷新浏览器视图" data-tip="刷新">
           <RefreshCw size={14} strokeWidth={1.8} />
         </button>
         <button
           type="button"
-          className="bdock__stop"
+          className="dock__stop"
           onClick={() => void stopSession()}
           disabled={stopping || leasedTabs === 0}
           aria-label="停止本会话的浏览器操作"
@@ -242,23 +242,23 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
       </header>
 
       {error && !loading ? (
-        <div className="bdock__errorbar" role="status">
+        <div className="dock__errorbar" role="status">
           <TriangleAlert size={13} strokeWidth={1.8} aria-hidden="true" />
-          <span className="bdock__errorbar-text" title={error}>读取失败，正在自动重试</span>
+          <span className="dock__errorbar-text" title={error}>读取失败，正在自动重试</span>
           <button type="button" onClick={() => void refresh()}>重试</button>
         </div>
       ) : null}
 
       {loading ? (
-        <div className="bdock__empty">
-          <RefreshCw size={17} strokeWidth={1.5} className="bdock__spin" />
-          <p className="bdock__empty-text">正在读取浏览器状态…</p>
+        <div className="dock__empty">
+          <RefreshCw size={17} strokeWidth={1.5} className="dock__spin" />
+          <p className="dock__empty-text">正在读取浏览器状态…</p>
         </div>
       ) : (
-        <div className="bdock__body">
-          <section className="bdock__stage" aria-label="实时镜像">
+        <div className="dock__body">
+          <section className="dock__stage" aria-label="实时镜像">
             {tabItems ? (
-              <div className="bdock__tabs" role="group" aria-label="受控标签页">
+              <div className="dock__tabs" role="group" aria-label="受控标签页">
                 {tabItems.map((tab) => {
                   const label = tab.title || tab.url || `标签页 #${tab.tabId}`;
                   const selected = activeTabId === tab.tabId;
@@ -266,7 +266,7 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
                     <button
                       key={tab.tabId}
                       type="button"
-                      className={"bdock__tab" + (selected ? " is-selected" : "")}
+                      className={"dock__tab" + (selected ? " is-selected" : "")}
                       aria-pressed={selected}
                       title={label}
                       onClick={() => selectTab(tab.tabId)}
@@ -278,71 +278,71 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
               </div>
             ) : null}
             {!enabled ? (
-              <div className="bdock__stage-empty">
+              <div className="dock__stage-empty">
                 <ShieldCheck size={22} strokeWidth={1.5} />
-                <div className="bdock__stage-title">{stageTitle}</div>
-                <p className="bdock__empty-text">{stageHint}</p>
-                <button type="button" className="bdock__enable" onClick={() => void enableBrowser()} disabled={enabling}>
+                <div className="dock__stage-title">{stageTitle}</div>
+                <p className="dock__empty-text">{stageHint}</p>
+                <button type="button" className="dock__enable" onClick={() => void enableBrowser()} disabled={enabling}>
                   {enabling ? "启用中…" : "启用浏览器操控"}
                 </button>
               </div>
             ) : hasImage ? (
               <>
-                <div className="bdock__shot-wrap">
-                  <img className="bdock__shot" src={mirror!.image} alt={mirror?.title || mirror?.url || "实时镜像"} />
-                  {mirror?.available === false ? <span className="bdock__stale" title={mirror.reason}>画面暂停</span> : null}
+                <div className="dock__shot-wrap">
+                  <img className="dock__shot" src={mirror!.image} alt={mirror?.title || mirror?.url || "实时镜像"} />
+                  {mirror?.available === false ? <span className="dock__stale" title={mirror.reason}>画面暂停</span> : null}
                 </div>
-                <div className="bdock__address">
+                <div className="dock__address">
                   <Globe size={13} strokeWidth={1.8} aria-hidden="true" />
                   <input
-                    className="bdock__address-input"
+                    className="dock__address-input"
                     value={mirror?.url ?? ""}
                     readOnly
                     aria-label="当前受控标签页地址"
                     title="地址只读：导航请让模型执行并写入审计"
                   />
-                  <button type="button" className="bdock__icon-btn" onClick={() => void copyUrl()} aria-label="复制地址" data-tip="复制" disabled={!mirror?.url}>
+                  <button type="button" className="dock__icon-btn" onClick={() => void copyUrl()} aria-label="复制地址" data-tip="复制" disabled={!mirror?.url}>
                     <Copy size={13} strokeWidth={1.8} />
                   </button>
-                  <button type="button" className="bdock__icon-btn" onClick={() => void openExternal()} aria-label="在浏览器打开" data-tip="在浏览器打开" disabled={!mirror?.url}>
+                  <button type="button" className="dock__icon-btn" onClick={() => void openExternal()} aria-label="在浏览器打开" data-tip="在浏览器打开" disabled={!mirror?.url}>
                     <ExternalLink size={13} strokeWidth={1.8} />
                   </button>
                 </div>
               </>
             ) : (
-              <div className="bdock__stage-empty">
+              <div className="dock__stage-empty">
                 <Monitor size={22} strokeWidth={1.5} />
-                <div className="bdock__stage-title">{stageTitle}</div>
-                <p className="bdock__empty-text">{stageHint}</p>
+                <div className="dock__stage-title">{stageTitle}</div>
+                <p className="dock__empty-text">{stageHint}</p>
               </div>
             )}
           </section>
 
-          <section className="bdock__timeline" aria-label="执行时间线">
-            <div className="bdock__timeline-head">
-              <span className="bdock__timeline-title">
+          <section className="dock__timeline" aria-label="执行时间线">
+            <div className="dock__timeline-head">
+              <span className="dock__timeline-title">
                 <Activity size={13} strokeWidth={1.8} aria-hidden="true" />
                 执行时间线
               </span>
-              <span className="bdock__meta">{countText}</span>
+              <span className="dock__meta">{countText}</span>
             </div>
             {shown.length === 0 ? (
-              <div className="bdock__timeline-empty">
+              <div className="dock__timeline-empty">
                 {connected || active ? "模型的下一次浏览器动作会出现在这里。" : "连接扩展后，这里会显示当前任务的浏览器动作。"}
               </div>
             ) : (
-              <ol className="bdock__steps">
+              <ol className="dock__steps">
                 {shown.map((step, index) => (
-                  <li key={`${step.at}-${step.command}-${step.action ?? ""}-${index}`} className={`bdock__step${step.ok ? "" : " is-error"}`}>
-                    <span className="bdock__dot" aria-hidden="true" />
-                    <span className="bdock__time">{formatTime(step.at)}</span>
-                    <span className="bdock__chip">{step.command}</span>
-                    {step.action && <span className="bdock__chip bdock__chip--act">{step.action}</span>}
-                    <span className="bdock__step-target" title={step.url || step.title || ""}>
+                  <li key={`${step.at}-${step.command}-${step.action ?? ""}-${index}`} className={`dock__step${step.ok ? "" : " is-error"}`}>
+                    <span className="dock__dot" aria-hidden="true" />
+                    <span className="dock__time">{formatTime(step.at)}</span>
+                    <span className="dock__chip">{step.command}</span>
+                    {step.action && <span className="dock__chip dock__chip--act">{step.action}</span>}
+                    <span className="dock__step-target" title={step.url || step.title || ""}>
                       {step.title || step.url || (step.tabId !== undefined ? `标签页 #${step.tabId}` : "—")}
                     </span>
-                    {typeof step.textLength === "number" && <span className="bdock__badge">输入 {step.textLength} 字</span>}
-                    {step.ok ? null : <span className="bdock__fail" title={step.error || "失败"}>失败</span>}
+                    {typeof step.textLength === "number" && <span className="dock__badge">输入 {step.textLength} 字</span>}
+                    {step.ok ? null : <span className="dock__fail" title={step.error || "失败"}>失败</span>}
                   </li>
                 ))}
               </ol>
@@ -351,7 +351,7 @@ export function BrowserDockPanel({ sessionId, onToast }: BrowserDockPanelProps) 
         </div>
       )}
 
-      <p className="bdock__hint">镜像每 {POLL_MS / 1000}s 自动刷新；只读，导航与操作由模型执行并写入审计。</p>
+      <p className="dock__hint">镜像每 {POLL_MS / 1000}s 自动刷新；只读，导航与操作由模型执行并写入审计。</p>
     </div>
   );
 }

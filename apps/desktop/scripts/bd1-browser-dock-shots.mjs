@@ -283,25 +283,25 @@ try {
   await dock.waitFor({ state: 'visible', timeout: 20000 });
   check('右侧工作台打开浏览器标签', (await page.getByRole('tab', { name: '浏览器' }).getAttribute('aria-selected')) === 'true');
   await page.waitForTimeout(1200);
-  if (!(await dock.locator('.bdock__shot').count())) console.log('DOCK_DEBUG', (await dock.innerText()).slice(0, 500));
-  await dock.locator('.bdock__shot').waitFor({ state: 'visible', timeout: 30000 });
-  check('舱内显示真实镜像', (await dock.locator('.bdock__shot').count()) === 1);
+  if (!(await dock.locator('.dock__shot').count())) console.log('DOCK_DEBUG', (await dock.innerText()).slice(0, 500));
+  await dock.locator('.dock__shot').waitFor({ state: 'visible', timeout: 30000 });
+  check('舱内显示真实镜像', (await dock.locator('.dock__shot').count()) === 1);
   const address = await dock.getByRole('textbox', { name: '当前受控标签页地址' }).inputValue();
   check('地址只读且为本地 fixture', address === fixtureUrl || address === secondUrl, address);
   // 选中本会话的另一个标签页：镜像必须切到对应页面，而不是一直停在最新那个。
   if (mirrorTabs.length >= 2) {
-    const tabButtons = dock.locator('.bdock__tab');
+    const tabButtons = dock.locator('.dock__tab');
     check('舱内显示受控标签切换', (await tabButtons.count()) === mirrorTabs.length, `${await tabButtons.count()}`);
     // tabs 最近接管在前：nth(0) 是第二个页面，最后一个是最早的页面。
     await tabButtons.nth(mirrorTabs.length - 1).click();
     await page.waitForFunction((url) => {
-      const input = document.querySelector('.bdock__address-input');
+      const input = document.querySelector('.dock__address-input');
       return !!input && input.value === url;
     }, fixtureUrl, { timeout: 15000 });
     check('点击标签切换镜像', (await dock.getByRole('textbox', { name: '当前受控标签页地址' }).inputValue()) === fixtureUrl);
     await tabButtons.nth(0).click();
     await page.waitForFunction((url) => {
-      const input = document.querySelector('.bdock__address-input');
+      const input = document.querySelector('.dock__address-input');
       return !!input && input.value === url;
     }, secondUrl, { timeout: 15000 });
   }

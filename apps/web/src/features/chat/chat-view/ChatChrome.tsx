@@ -18,6 +18,9 @@ export interface ChatChromeProps {
   onOpenBrowser: () => void;
   /** 工作台当前是否停在浏览器类目（顶栏地球按钮据此高亮）。 */
   browserActive: boolean;
+  onOpenComputer: () => void;
+  /** 工作台当前是否停在电脑类目（顶栏电脑按钮据此高亮）。 */
+  computerActive: boolean;
   artifactCount: number;
   onJumpToMessage: (id: string) => void;
   onCloseFind: () => void;
@@ -28,7 +31,7 @@ export interface ChatChromeProps {
 /** Topbar portal (toolbar + find toggle) and the in-chat find bar. */
 export function ChatChrome({
   toolbarSlot, cwd, homeCwd, findOpen, onToggleFind, messages, title, sessionId, onToast, panelOpen, onTogglePanel,
-  onOpenBrowser, browserActive, artifactCount, onJumpToMessage, onCloseFind, onHitsChange, onActiveChange,
+  onOpenBrowser, browserActive, onOpenComputer, computerActive, artifactCount, onJumpToMessage, onCloseFind, onHitsChange, onActiveChange,
 }: ChatChromeProps) {
   return (
     <>
@@ -46,6 +49,8 @@ export function ChatChrome({
           browserActive={browserActive}
           onTogglePanel={onTogglePanel}
           onOpenBrowser={onOpenBrowser}
+          computerActive={computerActive}
+          onOpenComputer={onOpenComputer}
           artifactCount={artifactCount}
           onJumpToMessage={onJumpToMessage}
         />,

@@ -31,6 +31,10 @@ vi.mock("@openbuddy/client/agent-client", async (importOriginal) => {
     checkpointList: vi.fn(async () => []),
     checkpointRead: vi.fn(),
     checkpointRestore: vi.fn(),
+    computerUseStatus: vi.fn(async () => ({ enabled: true, available: true, reason: null, platform: "darwin", grants: ["Safari"], busy: false })),
+    computerUseHistory: vi.fn(async () => []),
+    computerUseSetEnabled: vi.fn(async () => ({ enabled: true, available: true, reason: null, platform: "darwin", grants: ["Safari"], busy: false })),
+    computerUseStop: vi.fn(async () => ({ stopped: true })),
   };
 });
 vi.mock("../../../shared/ui/AppDialog", () => ({ appConfirm: vi.fn(async () => true), appConfirmWithOption: vi.fn(async () => ({ ok: true, checked: true })) }));
@@ -95,6 +99,12 @@ describe("工作台", () => {
     render(themed(<Workbench {...base} artifacts={[]} focus={{ kind: "browser" }} />));
     expect(screen.getByRole("tab", { name: "浏览器" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("region", { name: "浏览器" })).toBeInTheDocument();
+  });
+
+  it("opens the right-side computer dock from the 电脑 tab", async () => {
+    render(themed(<Workbench {...base} artifacts={[]} focus={{ kind: "computer" }} />));
+    expect(screen.getByRole("tab", { name: "电脑" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "电脑" })).toBeInTheDocument();
   });
 
   it("groups artifacts by turn, shows version count, and routes 定位到回合", () => {
