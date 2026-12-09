@@ -109,11 +109,12 @@ describe("ComputerDockPanel（右侧电脑舱）", () => {
   });
 
   it("截图成功但图像被省略时说明原因，而不是说没有截图", async () => {
-    history.mockResolvedValue([step({ command: "screenshot", app: "Safari", ok: true })]);
+    history.mockResolvedValue([step({ command: "screenshot", app: "Safari", ok: true, imageOmitted: true })]);
     render(<ComputerDockPanel sessionId="s1" />);
 
     expect(await screen.findByText("最近一次截图未附带图像")).toBeInTheDocument();
     expect(screen.getByText(/图像过大/)).toBeInTheDocument();
+    expect(screen.getByText("截图已省略")).toBeInTheDocument();
     expect(screen.queryByText("最近一次操作没有截图")).toBeNull();
   });
 

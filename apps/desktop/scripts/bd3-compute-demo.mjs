@@ -262,7 +262,7 @@ try {
   check('至少一步真实成功（链路可用）', (steps ?? []).some((s) => s.ok), `${(steps ?? []).filter((s) => s.ok).length} 成功 / ${(steps ?? []).length} 步`);
   check('snapshot 真实成功（无障碍树可读）', (steps ?? []).some((s) => s.command === 'snapshot' && s.ok), commands.join(','));
   const shotStep = (steps ?? []).find((s) => s.command === 'screenshot');
-  check('截图步骤要么带图像要么有真实失败原因', !!shotStep && (!!shotStep.image || (shotStep.ok === false && !!shotStep.error)), shotStep ? `ok=${shotStep.ok} image=${!!shotStep.image} error=${shotStep.error ?? ''}` : 'missing');
+  check('截图步骤要么带图像、要么明确省略、要么有真实失败原因', !!shotStep && (!!shotStep.image || shotStep.imageOmitted === true || (shotStep.ok === false && !!shotStep.error)), shotStep ? `ok=${shotStep.ok} image=${!!shotStep.image} omitted=${shotStep.imageOmitted === true} error=${shotStep.error ?? ''}` : 'missing');
 
   // 打开电脑舱并核对展示。舱可能已被自动打开并在轮询间隙：等它真正拉到时间线再断言。
   const computerBtn = page.getByRole('button', { name: '电脑操控', exact: true }).first();
@@ -276,9 +276,10 @@ try {
   check(`电脑舱时间线显示 ${expectedCommand}`, dockText.includes(expectedCommand), dockText.slice(0, 200));
   check('电脑舱时间线显示宿主记录的全部步骤', (await stepRows.count()) === (steps ?? []).length, `${await stepRows.count()} 行 / ${(steps ?? []).length} 步`);
   if (!realModel) check('电脑舱时间线显示已成功的 list-apps', dockText.includes('list-apps'), dockText.slice(0, 200));
-  check('电脑舱显示最近一次截图或真实失败标记', (await dock.locator('.dock__shot').count()) === 1 || dockText.includes('失败'), `${await dock.locator('.dock__shot').count()} 张`);
+  const omitted = dockText.includes('截图已省略') || dockText.includes('未附带图像');
+  check('电脑舱显示最近一次截图、省略说明或真实失败标记', (await dock.locator('.dock__shot').count()) === 1 || omitted || dockText.includes('失败'), `${await dock.locator('.dock__shot').count()} 张`);
   const address = dockText.includes('最近一次截图 ·');
-  check('截图标注目标应用与只读', realModel || address || dockText.includes('失败'), dockText.slice(0, 120));
+  check('截图标注目标应用与只读', realModel || address || omitted || dockText.includes('失败'), dockText.slice(0, 120));
   await page.waitForTimeout(400);
   const shot = realModel ? 'release/bd3-compute-demo-real.png' : 'release/bd3-compute-demo.png';
   await page.screenshot({ path: shot });

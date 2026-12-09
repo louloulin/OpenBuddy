@@ -252,7 +252,7 @@ export function ChatView({
   const { panelOpen, setPanelOpen, benchFocus, activeBenchTab, setActiveBenchTab, artifacts, artifactsVersion, refreshArtifacts, showBench, handleOpenArtifacts, revertTurn } = useWorkbenchPanel({ sessionId, streaming, toast });
   const openBrowser = useCallback(() => showBench({ kind: "browser" }), [showBench]);
   const openComputer = useCallback(() => showBench({ kind: "computer" }), [showBench]);
-  const closePanel = useBrowserAutoOpen({ sessionId, messages, showBench, setPanelOpen });
+  const closePanel = useBrowserAutoOpen({ sessionId, messages, showBench, setPanelOpen, activeBenchTab });
   useEffect(() => { setFindOpen(false); }, [sessionId]);
   /**
    * Before regenerating / editing from message `index`: if later turns changed

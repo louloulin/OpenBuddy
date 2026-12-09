@@ -18,6 +18,7 @@ export interface ComputerHistoryStepInput {
   error?: string;
   textLength?: number;
   image?: string;
+  imageOmitted?: boolean;
 }
 
 export class ComputerHistory {
@@ -33,6 +34,7 @@ export class ComputerHistory {
       ...(input.error !== undefined ? { error: input.error.slice(0, MAX_ERROR_LENGTH) } : {}),
       ...(input.textLength !== undefined ? { textLength: input.textLength } : {}),
       ...(input.image !== undefined ? { image: input.image } : {}),
+      ...(input.imageOmitted === true ? { imageOmitted: true } : {}),
     });
   }
 
@@ -48,6 +50,10 @@ export class ComputerHistory {
   }
 
   private push(step: ComputerHistoryStep): void {
+    // 界面只展示最近一张截图；新图进来时丢掉同会话旧图，避免主进程常驻上百 MB base64。
+    if (step.image !== undefined) {
+      for (const existing of this.steps) if (existing.sessionId === step.sessionId) delete existing.image;
+    }
     this.steps.unshift(step);
     // 每个会话独立限量：只裁剪本会话最旧的步骤，保留其它会话的尾巴。
     let excess = 0;

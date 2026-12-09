@@ -44,14 +44,15 @@ export type ComputerUseApp = { name: string; bundleId: string; pid: number; runn
 export interface ComputerUseService {
   /** 同步判断：已启用且随包二进制存在。引擎据此决定是否把工具暴露给模型。 */
   isAvailable(): boolean;
-  status(): Promise<ComputerUseStatus>;
+  status(sessionId?: string): Promise<ComputerUseStatus>;
   setEnabled(enabled: boolean): Promise<ComputerUseStatus>;
   setGrant(app: string, granted: boolean): Promise<ComputerUseStatus>;
   listApps(): Promise<ComputerUseApp[]>;
   /** 电脑操控的执行时间线（与浏览器历史同构，按会话过滤）。 */
   history(sessionId?: string): ComputerHistoryStep[];
   requestAccess(): Promise<{ launched: boolean; message?: string }>;
-  stop(): void;
+  /** 只停本会话正在执行的调用；传会话时必须匹配，避免跨会话误停。 */
+  stop(sessionId?: string): void;
   execute(input: unknown, context: { sessionId: string; toolCallId: string; signal?: AbortSignal }): Promise<ComputerUseResult>;
   endSession(sessionId: string): Promise<void>;
   dispose(): Promise<void>;
@@ -111,6 +112,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
   const log = deps.log ?? (() => {});
   /** 执行时间线：只记命令、目标、成功与否与输入长度，不落输入内容。 */
   const history = new ComputerHistory();
+  /** 已结束的会话：在途调用结束后不得再把步骤写回已清理的历史。 */
+  const endedSessions = new Set<string>();
   /** 参数非法时输入可能不是合法结构，命令名退化为 unknown。 */
   const commandOf = (input: unknown): string =>
     input !== null && typeof input === 'object' && typeof (input as { command?: unknown }).command === 'string'
@@ -122,7 +125,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       : [];
   /** 输入类动作只记长度：跳过开关值与 ref，不落输入内容。 */
   const textLengthOf = (command: string, args: readonly string[]): number | undefined => computerUseTextLength(command, args);
-  const recordStep = (sessionId: string, input: unknown, outcome: { ok: boolean; app?: string; error?: string; image?: string }): void => {
+  const recordStep = (sessionId: string, input: unknown, outcome: { ok: boolean; app?: string; error?: string; image?: string; imageOmitted?: boolean }): void => {
+    if (endedSessions.has(sessionId)) return;
     const command = commandOf(input);
     const textLength = textLengthOf(command, argsOf(input));
     history.recordStep({
@@ -133,6 +137,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       ...(outcome.error !== undefined ? { error: outcome.error } : {}),
       ...(textLength !== undefined ? { textLength } : {}),
       ...(outcome.image !== undefined ? { image: outcome.image } : {}),
+      ...(outcome.imageOmitted === true ? { imageOmitted: true } : {}),
     });
   };
   /** 每条未派发的返回路径都记一条 ok:false，保持时间线诚实。 */
@@ -164,7 +169,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
     for (const sessionId of [...sessionIds]) await endNativeSession(sessionId).catch(() => undefined);
   };
 
-  const status = async (): Promise<ComputerUseStatus> => {
+  const status = async (sessionId?: string): Promise<ComputerUseStatus> => {
     const native = await deps.bridge.status();
     const platform = deps.platform ?? process.platform;
     const detail = native.detail as { permissions?: { screen_recording?: { state?: string } } } | undefined;
@@ -176,7 +181,7 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       platform,
       ...(platform === 'darwin' && detail?.permissions?.screen_recording?.state === 'denied' ? { screenRecordingDenied: true } : {}),
       grants: [...state().grants],
-      busy: active !== undefined,
+      busy: active !== undefined && (sessionId === undefined || active.sessionId === sessionId),
     };
   };
 
@@ -296,12 +301,19 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       const envelope = envelopeOf(result);
       return { launched: envelope?.ok === true, ...(typeof envelope?.error === 'object' && envelope.error && typeof (envelope.error as { message?: unknown }).message === 'string' ? { message: String((envelope.error as { message: string }).message) } : {}) };
     },
-    stop() {
+    stop(sessionId) {
+      // 带会话时只停本会话的调用：另一个会话在跑时，本会话的「停止」不应误伤它。
+      if (sessionId !== undefined && active !== undefined && active.sessionId !== sessionId) {
+        log('stop-skipped', { sessionId, active: active.sessionId });
+        return;
+      }
       active?.controller.abort();
-      log('stop', {});
+      log('stop', { sessionId });
     },
     async execute(input, context) {
       const startedAt = Date.now();
+      // 同一会话被重新启用时允许再次写入（正常删除后不会复用，但防御性恢复）。
+      endedSessions.delete(context.sessionId);
       let parsed: ComputerUseInput;
       try {
         parsed = parseComputerUseInput(input);
@@ -354,12 +366,14 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
         if (!signal.aborted) remember(context.sessionId, parsed, result, apps);
         const image = result.content.find((part) => part.type === 'image');
         const imageUrl = image?.type === 'image' ? `data:${image.mimeType};base64,${image.data}` : undefined;
+        const keepImage = imageUrl !== undefined && imageUrl.length <= MAX_HISTORY_IMAGE_CHARS;
         recordStep(context.sessionId, parsed, {
           ok: result.isError !== true,
           ...(targetApps[0] !== undefined ? { app: targetApps[0] } : {}),
           ...(result.isError === true ? { error: errorMessageOf(result) ?? 'Computer Use failed.' } : {}),
           // 历史随每次轮询回传；过大就整体省略而不是截断 base64，否则会得到坏图。
-          ...(imageUrl !== undefined && imageUrl.length <= MAX_HISTORY_IMAGE_CHARS ? { image: imageUrl } : {}),
+          ...(keepImage ? { image: imageUrl } : {}),
+          ...(imageUrl !== undefined && !keepImage ? { imageOmitted: true } : {}),
         });
         log('executed', { sessionId: context.sessionId, toolCallId: context.toolCallId, command: parsed.command, apps: targetApps, isError: result.isError === true, durationMs: Date.now() - startedAt });
         return result;
@@ -368,6 +382,8 @@ export function createComputerUse(deps: ComputerUseDeps): ComputerUseService {
       }
     },
     async endSession(sessionId) {
+      // 先立墓碑：在途调用的收尾步骤不得写回已删除会话的历史。
+      endedSessions.add(sessionId);
       if (active?.sessionId === sessionId) active.controller.abort();
       await endNativeSession(sessionId);
       // 删除会话后不再残留该会话的电脑操控历史。

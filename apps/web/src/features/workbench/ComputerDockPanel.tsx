@@ -52,7 +52,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
     const my = ++gen.current;
     try {
       const [nextStatus, nextHistory] = await Promise.all([
-        computerUseStatus(),
+        computerUseStatus(sessionId),
         computerUseHistory(sessionId),
       ]);
       if (!alive.current || my !== gen.current) return;
@@ -102,7 +102,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
   const stopAll = async () => {
     setStopping(true);
     try {
-      await computerUseStop();
+      await computerUseStop(sessionId);
       onToast?.("已停止电脑操作");
       await refresh();
     } catch (e) {
@@ -172,7 +172,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
       : granted === 0
         ? "还没有授权的应用"
         : steps.length > 0
-          ? latest?.command === "screenshot" && latest.ok
+          ? latest?.imageOmitted === true
             ? "最近一次截图未附带图像"
             : "最近一次操作没有截图"
           : "等待模型操作应用";
@@ -183,7 +183,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
       : granted === 0
         ? "在「设置 → 设备连接」授权要操作的应用后，模型才能使用电脑操控。"
         : steps.length > 0
-          ? latest?.command === "screenshot" && latest.ok
+          ? latest?.imageOmitted === true
             ? "截图成功但图像过大，已从时间线省略；可重新截图或直接在应用中查看。"
             : latest?.ok
               ? "该操作没有返回截图；时间线里有命令与目标应用。"
@@ -283,6 +283,7 @@ export function ComputerDockPanel({ sessionId, onToast }: ComputerDockPanelProps
                     <span className="dock__chip">{step.command}</span>
                     <span className="dock__step-target" title={step.app ?? ""}>{step.app ?? "—"}</span>
                     {typeof step.textLength === "number" && <span className="dock__badge">输入 {step.textLength} 字</span>}
+                    {step.imageOmitted ? <span className="dock__badge">截图已省略</span> : null}
                     {step.ok ? null : <span className="dock__fail" title={step.error || "失败"}>失败</span>}
                   </li>
                 ))}

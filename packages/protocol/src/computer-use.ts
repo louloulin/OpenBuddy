@@ -66,6 +66,8 @@ export interface ComputerHistoryStep {
   textLength?: number;
   /** 截图缩略图（`data:image/png;base64,...`）。 */
   image?: string;
+  /** 截图成功但图像过大被省略：界面照实说明，而不是假装没有截图。 */
+  imageOmitted?: boolean;
 }
 
 const MAX_ARGS = 256;

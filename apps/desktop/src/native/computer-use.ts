@@ -15,7 +15,8 @@ export function computerUseCommands(native: NativeContext): CommandHandlers {
     return computerUse;
   };
   return {
-    computer_use_status: () => service().status(),
+    computer_use_status: (payload) =>
+      service().status(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
     computer_use_set_enabled: async (payload) => {
       const status = await service().setEnabled(Boolean(payload.enabled));
       // 会话打开时按可用性决定是否注册工具，开关变化后重建会话。
@@ -27,7 +28,10 @@ export function computerUseCommands(native: NativeContext): CommandHandlers {
     computer_use_history: (payload) =>
       service().history(typeof payload.sessionId === 'string' ? payload.sessionId : undefined),
     computer_use_request_access: () => service().requestAccess(),
-    computer_use_stop: () => { service().stop(); return { stopped: true }; },
+    computer_use_stop: (payload) => {
+      service().stop(typeof payload.sessionId === 'string' ? payload.sessionId : undefined);
+      return { stopped: true };
+    },
   };
 }
 

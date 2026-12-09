@@ -302,4 +302,72 @@ describe('desktop computer use service', () => {
     expect(service.history('s1')).toEqual([]);
     expect(service.history('s2')).toHaveLength(1);
   });
+
+  it('scopes busy state and stop to the calling session', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let seenSignal: AbortSignal | undefined;
+    const { service } = fixture({
+      execute: vi.fn(async (input: ComputerUseInput, _sessionId: string, signal?: AbortSignal) => {
+        seenSignal = signal;
+        await gate;
+        return text(snapshotEnvelope(input.command));
+      }),
+    });
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    const run = observe(service);
+    for (let i = 0; i < 200 && !(await service.status('session-a')).busy; i++) await new Promise((r) => setTimeout(r, 2));
+    expect((await service.status('session-a')).busy).toBe(true);
+    expect((await service.status('session-b')).busy).toBe(false);
+    // 另一会话点停止不应中止本会话；本会话点停止才真的中止。
+    service.stop('session-b');
+    expect(seenSignal?.aborted).toBe(false);
+    expect((await service.status('session-a')).busy).toBe(true);
+    service.stop('session-a');
+    expect(seenSignal?.aborted).toBe(true);
+    release();
+    await run;
+    expect((await service.status('session-a')).busy).toBe(false);
+  });
+
+  it('does not write a late step after the session ends', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const { service } = fixture({
+      execute: vi.fn(async (input: ComputerUseInput) => { await gate; return text(snapshotEnvelope(input.command)); }),
+    });
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    const run = observe(service);
+    for (let i = 0; i < 200 && !(await service.status('session-a')).busy; i++) await new Promise((r) => setTimeout(r, 2));
+    await service.endSession('session-a');
+    release();
+    await run;
+    expect(service.history('session-a')).toEqual([]);
+  });
+
+  it('keeps only the latest image and reports an oversized screenshot as omitted', async () => {
+    const png = (bytes: number) => ({
+      content: [
+        { type: 'text' as const, text: JSON.stringify({ ok: true, command: 'screenshot', data: { app: 'TextEdit' } }) },
+        { type: 'image' as const, data: 'A'.repeat(bytes), mimeType: 'image/png' },
+      ],
+    });
+    const { service, bridge } = fixture({ execute: vi.fn(async () => png(32)) });
+    await service.setEnabled(true);
+    await service.setGrant('TextEdit', true);
+    await service.execute({ command: 'screenshot', args: ['--app', 'TextEdit'] }, context);
+    await service.execute({ command: 'screenshot', args: ['--app', 'TextEdit'] }, context);
+    let steps = service.history('session-a');
+    expect(steps[0]!.image).toBeTruthy();
+    // 旧图被新图替换，避免每步都常驻一张 base64。
+    expect(steps[1]!.image).toBeUndefined();
+
+    bridge.execute = vi.fn(async () => png(700_000));
+    await service.execute({ command: 'screenshot', args: ['--app', 'TextEdit'] }, context);
+    steps = service.history('session-a');
+    expect(steps[0]!.image).toBeUndefined();
+    expect(steps[0]!.imageOmitted).toBe(true);
+  });
 });

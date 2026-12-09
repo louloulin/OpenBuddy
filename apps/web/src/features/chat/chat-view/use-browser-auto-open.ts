@@ -14,8 +14,10 @@ export function useBrowserAutoOpen(opts: {
   messages: ChatMessage[];
   showBench: (target: BenchTarget) => void;
   setPanelOpen: (open: boolean) => void;
+  /** 当前工作台停在哪个固定类目：关闭时只标记这一类，避免误伤另一舱的自动打开。 */
+  activeBenchTab: string | null;
 }): () => void {
-  const { sessionId, messages, showBench, setPanelOpen } = opts;
+  const { sessionId, messages, showBench, setPanelOpen, activeBenchTab } = opts;
   const usesTool = (kind: string) => messages.some((message) => (message.parts ?? []).some(
     (part) => part.kind === "tool_call" && (part.toolCall.kind === kind || part.toolCall.title === kind),
   ));
@@ -47,10 +49,11 @@ export function useBrowserAutoOpen(opts: {
   }, [sessionId, usedComputer, computerKey, showBench]);
 
   return useCallback(() => {
-    for (const key of [browserKey, computerKey]) {
-      if (!key) continue;
+    // 只标记用户真正关掉的那个舱；关在工作台其它标签时不写标记，后续工具调用仍可把舱推到眼前。
+    const key = activeBenchTab === "browser" ? browserKey : activeBenchTab === "computer" ? computerKey : null;
+    if (key) {
       try { sessionStorage.setItem(key, "1"); } catch { /* ignore */ }
     }
     setPanelOpen(false);
-  }, [browserKey, computerKey, setPanelOpen]);
+  }, [activeBenchTab, browserKey, computerKey, setPanelOpen]);
 }

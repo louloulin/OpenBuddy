@@ -95,12 +95,14 @@ export interface ComputerUseStatus {
 }
 export interface ComputerUseApp { name: string; bundleId: string; pid: number; running: boolean }
 
-export const computerUseStatus = () => invoke<ComputerUseStatus>("computer_use_status");
+export const computerUseStatus = (sessionId?: string) =>
+  invoke<ComputerUseStatus>("computer_use_status", sessionId ? { sessionId } : {});
 export const computerUseSetEnabled = (enabled: boolean) => invoke<ComputerUseStatus>("computer_use_set_enabled", { enabled });
 export const computerUseSetGrant = (app: string, granted: boolean) => invoke<ComputerUseStatus>("computer_use_set_grant", { app, granted });
 export const computerUseListApps = () => invoke<ComputerUseApp[]>("computer_use_list_apps");
 export const computerUseRequestAccess = () => invoke<{ launched: boolean; message?: string }>("computer_use_request_access");
-export const computerUseStop = () => invoke<{ stopped: boolean }>("computer_use_stop");
+export const computerUseStop = (sessionId?: string) =>
+  invoke<{ stopped: boolean }>("computer_use_stop", sessionId ? { sessionId } : {});
 /** 电脑操控执行历史（最新在前，每会话最多 100 条）；可按会话过滤，供右侧电脑舱使用。 */
 export const computerUseHistory = (sessionId?: string) =>
   invoke<ComputerHistoryStep[]>("computer_use_history", sessionId ? { sessionId } : {});
